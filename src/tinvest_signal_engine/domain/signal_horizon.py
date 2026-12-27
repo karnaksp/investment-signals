@@ -211,6 +211,8 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         # Swing Pattern Lab discovered multi-day detectors (Iter 48: RCR(5/5)<=0.65 & Kendall tau(20)+7d pause TQBR SHORT)
         "swing_rcr_hl_5_65_short",
         "swing_kpause20_7_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 49: CC-vol/Parkinson-MAD crypto 24/7 SHORT)
+        "swing_cc_park15_r115_crypto_short",
     }
 )
 
@@ -352,6 +354,7 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_kflip40_10_vr08_long": "Kendall τ(40)≥0.30 + выход из паузы τ(10)→≥0.40 пробой 5д макс. (SPBFUT, лонг)",
     "swing_rcr_hl_5_65_short": "Сжатие диапазона RCR(5/5) ≤ 0.65 → пробой 5д мин. закрытий вниз (TQBR, шорт)",
     "swing_kpause20_7_short": "Kendall τ(20) ≤ −0.30 + 7д пауза |τ(7)| ≤ 0.35 → пробой 5д мин. вниз (TQBR, шорт)",
+    "swing_cc_park15_r115_crypto_short": "CC-vol(15)/Parkinson-MAD(15) ≥ 1.15 ниже SMA(50) → пробой 5д мин. вниз (крипто 24/7, шорт)",
 }
 
 _DEFAULT_WEB_TERMINAL_URL = "https://www.tbank.ru/terminal/"

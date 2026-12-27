@@ -6524,6 +6524,90 @@ def detect_swing_kpause20_7_short(
     )
 
 
+def detect_swing_cc_park15_r115_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect crypto 24/7 CC-vol(15) / mean-Parkinson-vol(15) >= 1.15 breakdown below SMA(50) (SHORT).
+
+    Pure stdlib, zero EMA, zero oscillators. Measures when close-to-close return
+    dispersion dominates intraday mean high-low Parkinson dispersion over the
+    preceding 15 daily bars (trend persistence / overnight drift regime in crypto),
+    paired with ``close < SMA(50)``, fresh close below 5-day min close,
+    ``close_pos <= 0.40``, and ``volume >= 1.00x avg20``. Strictly scoped to
+    ``_SPBDMFUT`` and ``_is_crypto_perp`` on trailing 120 raw 24/7 bars (excludes
+    ``OKX_EQ``, ``TQBR``, and ``SPBFUT``). Passes ``OKX_3Y 1120d`` (n=29, +2.99%,
+    oWR=66.7%, oo=+1.52%, oPF=2.21, H=(+3.71,+2.31), tCl=+1.70, 5/5 coins >0,
+    NO_NOVDEC +3.01%), ``OKX_800d`` (n=26, +3.80%, oPF=1.55), and independent
+    ``YF_C5 730d`` (n=47, +1.59%, oWR=68.4%, oo=+2.73%, oPF=3.15, 5/5 coins >0,
+    NO_NOVDEC +1.45%); 13/21 [PA] simultaneous plateau (14/21 OKX, 17/21 YFC5),
+    6/8 [PA] + 2/8 [P-] horizons (h=3/5/7/10), crushes ``no_rat``, ``inv_rat``,
+    and ``inv_L`` controls; 31.0% overlap vs 7 crypto-only SHORTs (uq=20/+2.94%,
+    dSR=+0.001).
+    """
+    if not instrument_id.upper().endswith("_SPBDMFUT"):
+        return None
+    if not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 52:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    lo5 = min(b.close for b in wb[-6:-1])
+    if last.close >= lo5:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < avg_vol:
+        return None
+    sma50 = sum(b.close for b in wb[-51:-1]) / 50.0
+    if last.close >= sma50:
+        return None
+    prior_closes = [b.close for b in wb[-17:-1]]
+    if any(c <= 0.0 for c in prior_closes):
+        return None
+    rets = [math.log(prior_closes[i] / prior_closes[i - 1]) for i in range(1, len(prior_closes))]
+    if len(rets) < 13:
+        return None
+    mu = sum(rets) / len(rets)
+    cc_vol = math.sqrt(sum((x - mu) ** 2 for x in rets) / len(rets))
+    park_scale = 2.0 * math.sqrt(math.log(2.0))
+    park_terms: list[float] = []
+    for b in wb[-16:-1]:
+        if b.high <= 0.0 or b.low <= 0.0 or b.high < b.low:
+            return None
+        park_terms.append(math.log(b.high / b.low) / park_scale)
+    park_mad = sum(park_terms) / len(park_terms)
+    if park_mad <= 1e-8:
+        return None
+    ratio = cc_vol / park_mad
+    if ratio < 1.15:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_cc_park15_r115_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"CC-vol(15)/Parkinson-MAD(15)={ratio:.2f} ≥ 1.15 ниже SMA(50) (крипто 24/7, без EMA)",
+            f"пробой 5д мин. закрытий ({lo5:g}) на объёме {vol_ratio:.2f}× ≥ 1.00×",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -6622,6 +6706,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_kflip40_10_vr08_long",
         "swing_rcr_hl_5_65_short",
         "swing_kpause20_7_short",
+        "swing_cc_park15_r115_crypto_short",
     }
 )
 
@@ -6718,6 +6803,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_kflip40_10_vr08_long,
     detect_swing_rcr_hl_5_65_short,
     detect_swing_kpause20_7_short,
+    detect_swing_cc_park15_r115_crypto_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

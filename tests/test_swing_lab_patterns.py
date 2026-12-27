@@ -22,6 +22,7 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_bb_kc_squeeze_short,
     detect_swing_body_comp5_exp15_short,
     detect_swing_bop_shift_short,
+    detect_swing_cc_park15_r115_crypto_short,
     detect_swing_cks8_brk_short,
     detect_swing_clenow_r2_pb_short,
     detect_swing_clshelf6_dry100_s50_short,
@@ -241,10 +242,11 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_kflip40_10_vr08_long",
             "swing_rcr_hl_5_65_short",
             "swing_kpause20_7_short",
+            "swing_cc_park15_r115_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 92
+    assert len(SWING_LAB_DETECTORS) == 93
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 3
     for sig in expected:
@@ -4722,6 +4724,87 @@ def test_swing_kpause20_7_short_trigger_parity_and_guards() -> None:
     weak_cp = DailyBar(brk.ts, brk.open, brk.high, 110.0, brk.close, brk.volume)
     assert detect_swing_kpause20_7_short("SBER", "SBER_TQBR", [*bars, weak_cp]) is None
     assert detect_swing_kpause20_7_short("SBER", "SBER_TQBR", sample[-20:]) is None
+
+
+def test_swing_cc_park15_r115_crypto_short_trigger_parity_and_guards() -> None:
+    start = datetime(2026, 8, 1, tzinfo=UTC)
+    # 115 calm bars trending gently down + 15 alternating big-gap / narrow-range bars (high CC/Parkinson-MAD ratio)
+    closes = [120.0 - j * 0.1 for j in range(115)]
+    swing_vals = [108.0, 102.0, 107.5, 101.5, 107.0, 101.0, 106.5, 100.5, 106.0, 100.0, 105.5, 99.5, 105.0, 99.0, 104.5]
+    closes.extend(swing_vals)
+    bars = [
+        DailyBar(start + timedelta(days=j), c, c + 0.15, c - 0.15, c, 1000.0)
+        for j, c in enumerate(closes)
+    ]
+    brk = DailyBar(start + timedelta(days=len(closes)), 104.0, 104.2, 97.8, 98.0, 1200.0)
+    sample = [*bars, brk]
+
+    cand = detect_swing_cc_park15_r115_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None
+    assert cand.signal_type == "swing_cc_park15_r115_crypto_short"
+    assert cand.direction == "short"
+    assert "swing_cc_park15_r115_crypto_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert "swing_cc_park15_r115_crypto_short" in SWING_SIGNAL_TYPES
+    assert "swing_cc_park15_r115_crypto_short" in SWING_SIGNAL_LABELS_RU
+
+    # Parity with trailing 120-bar live window
+    cand_120 = detect_swing_cc_park15_r115_crypto_short(
+        "BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-120:]
+    )
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Strict SPBDMFUT + _is_crypto_perp gating
+    assert detect_swing_cc_park15_r115_crypto_short("SBER", "SBER_TQBR", sample) is None
+    assert detect_swing_cc_park15_r115_crypto_short("BTCUSDF", "BTCUSDF_SPBFUT", sample) is None
+    assert (
+        detect_swing_cc_park15_r115_crypto_short("AAPLPERPA", "AAPLPERPA_SPBDMFUT", sample) is None
+    )
+
+    # Wide intraday ranges (low CC/Parkinson-MAD ratio) block trigger
+    wide_bars = [
+        DailyBar(b.ts, b.open, b.close + 8.0, b.close - 8.0, b.close, b.volume) for b in bars
+    ]
+    assert (
+        detect_swing_cc_park15_r115_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*wide_bars, brk])
+        is None
+    )
+
+    # Above SMA(50) blocks trigger
+    up_closes = [80.0 + j * 0.1 for j in range(115)] + [x + 12.0 for x in swing_vals]
+    up_bars = [
+        DailyBar(start + timedelta(days=j), c, c + 0.15, c - 0.15, c, 1000.0)
+        for j, c in enumerate(up_closes)
+    ]
+    up_brk = DailyBar(start + timedelta(days=len(up_closes)), 116.0, 116.2, 109.8, 110.0, 1200.0)
+    assert (
+        detect_swing_cc_park15_r115_crypto_short(
+            "BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*up_bars, up_brk]
+        )
+        is None
+    )
+
+    # Low volume (<1.0x avg20), weak close_pos (>0.40), or short history block trigger
+    assert (
+        detect_swing_cc_park15_r115_crypto_short(
+            "BTCUSDPERPA",
+            "BTCUSDPERPA_SPBDMFUT",
+            [*bars, DailyBar(brk.ts, brk.open, brk.high, brk.low, brk.close, 800.0)],
+        )
+        is None
+    )
+    weak_cp = DailyBar(brk.ts, brk.open, brk.high, 90.0, brk.close, brk.volume)
+    assert (
+        detect_swing_cc_park15_r115_crypto_short(
+            "BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", [*bars, weak_cp]
+        )
+        is None
+    )
+    assert (
+        detect_swing_cc_park15_r115_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-40:])
+        is None
+    )
 
 
 
