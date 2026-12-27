@@ -83,7 +83,10 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_obv_brk20_mid_short,
     detect_swing_obv_div_hv120_crypto_long,
     detect_swing_oi_crowd_z_rev_short,
+    detect_swing_oi_djnz5_p10_doip_2grn_red_long,
     detect_swing_oi_djur_surge_short,
+    detect_swing_oi_jlsz_m10_2red_doji_short,
+    detect_swing_oi_jlsz_m10_2red_ib_red_short,
     detect_swing_oi_jlsz_m10_bwick10_short,
     detect_swing_oi_jlsz_m10_nr7dn_short,
     detect_swing_oi_jnz_coiled2_s50_long,
@@ -280,6 +283,9 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_oi_jnz_m10_ib_red_s50_short",
             "swing_oi_jnz_m10_dc_pure_short",
             "swing_oi_jnz_m10_2red_grn_short",
+            "swing_oi_jlsz_m10_2red_doji_short",
+            "swing_oi_jlsz_m10_2red_ib_red_short",
+            "swing_oi_djnz5_p10_doip_2grn_red_long",
             "swing_pb2_hv10_s50_crypto_short",
             "swing_tax_bwick20_short",
             "swing_bwick20_grn_short",
@@ -290,7 +296,7 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
     assert len(SWING_LAB_DETECTORS) == 107
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
-    assert len(SWING_LAB_POSITIONING_DETECTORS) == 10
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 13
     for sig in expected:
         assert sig in SWING_SIGNAL_TYPES
         assert sig in SWING_SIGNAL_LABELS_RU
@@ -6023,6 +6029,162 @@ def test_oi_jnz_m10_2red_grn_short_triggers_guards_and_parity() -> None:
     weak_cp = DailyBar(wd_dates[129], 97.8, 101.0, 97.4, 98.8, 1000.0)  # cp = 1.4 / 3.6 = 38.9%
     assert detect_swing_oi_jnz_m10_2red_grn_short("BRF7", "BRF7_SPBFUT", [*bars, red1, red2, weak_cp], pos_hist) is None
     assert detect_swing_oi_jnz_m10_2red_grn_short("BRF7", "BRF7_SPBFUT", sample[-40:], pos_hist) is None
+
+
+def test_oi_jlsz_m10_2red_doji_short_triggers_guards_and_parity() -> None:
+    wd_dates = _weekdays(130, start=datetime(2026, 5, 4, 0, 0, tzinfo=UTC))
+    bars = [DailyBar(wd_dates[j], 100.0, 102.0, 98.0, 100.0, 1000.0) for j in range(127)]
+    red1 = DailyBar(wd_dates[127], 101.0, 101.5, 98.5, 99.0, 1000.0)
+    red2 = DailyBar(wd_dates[128], 99.2, 99.8, 97.0, 97.6, 1000.0)
+    doji = DailyBar(wd_dates[129], 97.7, 99.0, 97.0, 97.9, 1000.0)  # |0.2|/2.0 = 10%
+    sample = [*bars, red1, red2, doji]
+    pos_hist = [
+        (
+            wd_dates[j].strftime("%Y-%m-%d"),
+            100_000,
+            50.0,
+            0,
+            30_000 if j == 128 else (52_000 if j % 2 == 0 else 48_000),
+            70_000 if j == 128 else (48_000 if j % 2 == 0 else 52_000),
+        )
+        for j in range(129)
+    ]
+
+    cand = detect_swing_oi_jlsz_m10_2red_doji_short("BRF7", "BRF7_SPBFUT", sample, pos_hist)
+    assert cand is not None
+    assert cand.signal_type == "swing_oi_jlsz_m10_2red_doji_short"
+    assert cand.direction == "short"
+    assert "swing_oi_jlsz_m10_2red_doji_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert detect_swing_oi_jlsz_m10_2red_doji_short in SWING_LAB_POSITIONING_DETECTORS
+
+    cand_120 = detect_swing_oi_jlsz_m10_2red_doji_short("BRF7", "BRF7_SPBFUT", sample[-120:], pos_hist)
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Strict t-1 causality, 4-tuple rejection, OI jump guard, Z > -1.0, scope, weekend, big body, 1-red only
+    same_day_only = [
+        *pos_hist[:-1],
+        (wd_dates[128].strftime("%Y-%m-%d"), 100_000, 50.0, 0, 50_000, 50_000),
+        (wd_dates[129].strftime("%Y-%m-%d"), 100_000, 50.0, 0, 30_000, 70_000),
+    ]
+    assert detect_swing_oi_jlsz_m10_2red_doji_short("BRF7", "BRF7_SPBFUT", sample, same_day_only) is None
+    four_tuple = [(r[0], r[1], r[2], r[3]) for r in pos_hist]
+    assert detect_swing_oi_jlsz_m10_2red_doji_short("BRF7", "BRF7_SPBFUT", sample, four_tuple) is None
+    jump_hist = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 300_000, 50.0, 0, 30_000, 70_000)]
+    assert detect_swing_oi_jlsz_m10_2red_doji_short("BRF7", "BRF7_SPBFUT", sample, jump_hist) is None
+    high_z = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 100_000, 50.0, 0, 70_000, 30_000)]
+    assert detect_swing_oi_jlsz_m10_2red_doji_short("BRF7", "BRF7_SPBFUT", sample, high_z) is None
+    assert detect_swing_oi_jlsz_m10_2red_doji_short("SBER", "SBER_TQBR", sample, pos_hist) is None
+    assert detect_swing_oi_jlsz_m10_2red_doji_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample, pos_hist) is None
+    sat = datetime(2026, 10, 31, 0, 0, tzinfo=UTC)
+    assert detect_swing_oi_jlsz_m10_2red_doji_short("BRF7", "BRF7_SPBFUT", [*bars, red1, red2, DailyBar(sat, 97.7, 99.0, 97.0, 97.9, 1000.0)], pos_hist) is None
+    big_body = DailyBar(wd_dates[129], 97.5, 99.0, 97.0, 98.8, 1000.0)  # 65% body
+    assert detect_swing_oi_jlsz_m10_2red_doji_short("BRF7", "BRF7_SPBFUT", [*bars, red1, red2, big_body], pos_hist) is None
+    green1 = DailyBar(wd_dates[127], 99.0, 101.5, 98.5, 101.0, 1000.0)
+    assert detect_swing_oi_jlsz_m10_2red_doji_short("BRF7", "BRF7_SPBFUT", [*bars, green1, red2, doji], pos_hist) is None
+    assert detect_swing_oi_jlsz_m10_2red_doji_short("BRF7", "BRF7_SPBFUT", sample[-40:], pos_hist) is None
+
+
+def test_oi_jlsz_m10_2red_ib_red_short_triggers_guards_and_parity() -> None:
+    wd_dates = _weekdays(130, start=datetime(2026, 5, 4, 0, 0, tzinfo=UTC))
+    bars = [DailyBar(wd_dates[j], 100.0, 102.0, 98.0, 100.0, 1000.0) for j in range(127)]
+    red1 = DailyBar(wd_dates[127], 101.0, 101.5, 98.5, 99.0, 1000.0)
+    red2 = DailyBar(wd_dates[128], 99.2, 100.2, 96.8, 97.4, 1000.0)
+    ib_red = DailyBar(wd_dates[129], 99.0, 99.8, 97.2, 98.0, 1000.0)  # inside red2, close < open
+    sample = [*bars, red1, red2, ib_red]
+    pos_hist = [
+        (
+            wd_dates[j].strftime("%Y-%m-%d"),
+            100_000,
+            50.0,
+            0,
+            30_000 if j == 128 else (52_000 if j % 2 == 0 else 48_000),
+            70_000 if j == 128 else (48_000 if j % 2 == 0 else 52_000),
+        )
+        for j in range(129)
+    ]
+
+    cand = detect_swing_oi_jlsz_m10_2red_ib_red_short("BRF7", "BRF7_SPBFUT", sample, pos_hist)
+    assert cand is not None
+    assert cand.signal_type == "swing_oi_jlsz_m10_2red_ib_red_short"
+    assert cand.direction == "short"
+    assert "swing_oi_jlsz_m10_2red_ib_red_short" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert detect_swing_oi_jlsz_m10_2red_ib_red_short in SWING_LAB_POSITIONING_DETECTORS
+
+    cand_120 = detect_swing_oi_jlsz_m10_2red_ib_red_short("BRF7", "BRF7_SPBFUT", sample[-120:], pos_hist)
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    same_day_only = [
+        *pos_hist[:-1],
+        (wd_dates[128].strftime("%Y-%m-%d"), 100_000, 50.0, 0, 50_000, 50_000),
+        (wd_dates[129].strftime("%Y-%m-%d"), 100_000, 50.0, 0, 30_000, 70_000),
+    ]
+    assert detect_swing_oi_jlsz_m10_2red_ib_red_short("BRF7", "BRF7_SPBFUT", sample, same_day_only) is None
+    ib_green = DailyBar(wd_dates[129], 98.0, 99.8, 97.2, 99.0, 1000.0)
+    assert detect_swing_oi_jlsz_m10_2red_ib_red_short("BRF7", "BRF7_SPBFUT", [*bars, red1, red2, ib_green], pos_hist) is None
+    outside = DailyBar(wd_dates[129], 99.0, 100.8, 97.2, 98.0, 1000.0)
+    assert detect_swing_oi_jlsz_m10_2red_ib_red_short("BRF7", "BRF7_SPBFUT", [*bars, red1, red2, outside], pos_hist) is None
+    assert detect_swing_oi_jlsz_m10_2red_ib_red_short("SBER", "SBER_TQBR", sample, pos_hist) is None
+    assert detect_swing_oi_jlsz_m10_2red_ib_red_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample, pos_hist) is None
+    assert detect_swing_oi_jlsz_m10_2red_ib_red_short("BRF7", "BRF7_SPBFUT", sample[-40:], pos_hist) is None
+
+
+def test_oi_djnz5_p10_doip_2grn_red_long_triggers_guards_and_parity() -> None:
+    wd_dates = _weekdays(130, start=datetime(2026, 5, 4, 0, 0, tzinfo=UTC))
+    bars = [DailyBar(wd_dates[j], 100.0, 102.0, 98.0, 100.0, 1000.0) for j in range(127)]
+    green1 = DailyBar(wd_dates[127], 99.0, 101.5, 98.5, 101.0, 1000.0)
+    green2 = DailyBar(wd_dates[128], 100.8, 103.0, 100.2, 102.5, 1000.0)
+    red_pb = DailyBar(wd_dates[129], 102.4, 102.8, 100.8, 101.2, 1000.0)
+    sample = [*bars, green1, green2, red_pb]
+    # 4-tuple CH-compatible; steady alternating small changes, big 5d surge at t-1 = wd_dates[128]
+    pos_hist = [
+        (
+            wd_dates[j].strftime("%Y-%m-%d"),
+            135_000 if j == 128 else 100_000 + (500 if j % 2 == 0 else -500),
+            50.0,
+            15_000 if j == 128 else (300 if j % 2 == 0 else -300),
+        )
+        for j in range(129)
+    ]
+
+    cand = detect_swing_oi_djnz5_p10_doip_2grn_red_long("BRF7", "BRF7_SPBFUT", sample, pos_hist)
+    assert cand is not None
+    assert cand.signal_type == "swing_oi_djnz5_p10_doip_2grn_red_long"
+    assert cand.direction == "long"
+    assert "swing_oi_djnz5_p10_doip_2grn_red_long" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert detect_swing_oi_djnz5_p10_doip_2grn_red_long in SWING_LAB_POSITIONING_DETECTORS
+
+    cand_120 = detect_swing_oi_djnz5_p10_doip_2grn_red_long("BRF7", "BRF7_SPBFUT", sample[-120:], pos_hist)
+    assert cand_120 is not None
+    assert cand_120.entry_mid == cand.entry_mid
+    assert cand_120.stop_price == cand.stop_price
+
+    # Strict t-1 causality: neutralize wd_dates[128], put surge only on wd_dates[129]
+    same_day_only = [
+        *pos_hist[:-1],
+        (wd_dates[128].strftime("%Y-%m-%d"), 100_000, 50.0, 0),
+        (wd_dates[129].strftime("%Y-%m-%d"), 135_000, 50.0, 15_000),
+    ]
+    assert detect_swing_oi_djnz5_p10_doip_2grn_red_long("BRF7", "BRF7_SPBFUT", sample, same_day_only) is None
+    # Missing OI expansion, missing jur-net surge, OI jump guard (>2.5x), scope, weekend, pattern guards
+    no_oi_exp = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 99_500, 50.0, 15_000)]
+    assert detect_swing_oi_djnz5_p10_doip_2grn_red_long("BRF7", "BRF7_SPBFUT", sample, no_oi_exp) is None
+    no_jn_surge = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 135_000, 50.0, 0)]
+    assert detect_swing_oi_djnz5_p10_doip_2grn_red_long("BRF7", "BRF7_SPBFUT", sample, no_jn_surge) is None
+    jump_oi = [*pos_hist[:-1], (wd_dates[128].strftime("%Y-%m-%d"), 300_000, 50.0, 15_000)]
+    assert detect_swing_oi_djnz5_p10_doip_2grn_red_long("BRF7", "BRF7_SPBFUT", sample, jump_oi) is None
+    assert detect_swing_oi_djnz5_p10_doip_2grn_red_long("SBER", "SBER_TQBR", sample, pos_hist) is None
+    assert detect_swing_oi_djnz5_p10_doip_2grn_red_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample, pos_hist) is None
+    sat = datetime(2026, 10, 31, 0, 0, tzinfo=UTC)
+    assert detect_swing_oi_djnz5_p10_doip_2grn_red_long("BRF7", "BRF7_SPBFUT", [*bars, green1, green2, DailyBar(sat, 102.4, 102.8, 100.8, 101.2, 1000.0)], pos_hist) is None
+    green_end = DailyBar(wd_dates[129], 101.2, 102.8, 100.8, 102.4, 1000.0)
+    assert detect_swing_oi_djnz5_p10_doip_2grn_red_long("BRF7", "BRF7_SPBFUT", [*bars, green1, green2, green_end], pos_hist) is None
+    red1 = DailyBar(wd_dates[127], 101.0, 101.5, 98.5, 99.0, 1000.0)
+    assert detect_swing_oi_djnz5_p10_doip_2grn_red_long("BRF7", "BRF7_SPBFUT", [*bars, red1, green2, red_pb], pos_hist) is None
+    assert detect_swing_oi_djnz5_p10_doip_2grn_red_long("BRF7", "BRF7_SPBFUT", sample[-40:], pos_hist) is None
 
 
 

@@ -247,6 +247,10 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_grn_lo20_cp60_nolw_hv08_short",
         # Swing Pattern Lab discovered multi-day detectors (Iter 62: FUTOI jur-net Z60 2-red + green bounce cp>=0.50 SPBFUT SHORT)
         "swing_oi_jnz_m10_2red_grn_short",
+        # Swing Pattern Lab discovered multi-day detectors (Iter 63: FUTOI jls Z60 2-red doji / red inside bar SPBFUT SHORT + 5d jur-net & OI inflow 2-green red pullback SPBFUT LONG)
+        "swing_oi_jlsz_m10_2red_doji_short",
+        "swing_oi_jlsz_m10_2red_ib_red_short",
+        "swing_oi_djnz5_p10_doip_2grn_red_long",
     }
 )
 
@@ -405,6 +409,9 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_oi_jnz_m10_ib_red_s50_short": "Юрлица MOEX FUTOI (нетто Z₆₀ ≤ −1.00, t-1) + красный внутренний бар ниже SMA(50) (SPBFUT, шорт)",
     "swing_oi_jnz_m10_dc_pure_short": "Юрлица MOEX FUTOI (нетто Z₆₀ ≤ −1.00, t-1) + чистая «Завеса из тёмных облаков» (SPBFUT, шорт)",
     "swing_oi_jnz_m10_2red_grn_short": "Юрлица MOEX FUTOI (нетто Z₆₀ ≤ −1.00, t-1) + зелёный отскок (cp ≥ 50%) после 2 красных свечей (SPBFUT, шорт)",
+    "swing_oi_jlsz_m10_2red_doji_short": "Юрлица MOEX FUTOI (доля лонгов Z₆₀ ≤ −1.00, t-1) + доджи (|тело| ≤ 25%) после 2 красных свечей (SPBFUT, шорт)",
+    "swing_oi_jlsz_m10_2red_ib_red_short": "Юрлица MOEX FUTOI (доля лонгов Z₆₀ ≤ −1.00, t-1) + красный внутренний бар после 2 красных свечей (SPBFUT, шорт)",
+    "swing_oi_djnz5_p10_doip_2grn_red_long": "Приток юрлиц MOEX FUTOI за 5д (Δнетто Z₆₀ ≥ +1.00, ΔOI Z₆₀ ≥ +0.50, t-1) + красный откат после 2 зелёных свечей (SPBFUT, лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
