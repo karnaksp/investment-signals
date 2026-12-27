@@ -2647,6 +2647,36 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Шорт",
         "ПЕРВЫЙ MCVM1 (круговая концентрация фон Мизеса на MACD-осцилляторе, Probe-164, Итерация 165, 0 весов, не-ЦБ будни) CORE-25 10:00→12:00 МСК HB115 (β≥1.15) DN100 SHORT: prev_day MCVM1 E_OIL−F_SV ≥ +0.11752, RES ∈ (-600, -100] б.п. (CONT→SHORT, нативное удержание 60м до 13:00 МСК; h30=+18.2/h60=+53.0/h120=+50.4). ONLY1M BASE n=28(23d): ALL +52.95 TR +66.9 OOS +34.3 WR 66.7% PF 6.26 WF5 5/5 D=0.31 P0=1.0000 P12=0.9950 3/3 yrs+ (+75.9/+27.9/+34.3) br=12/14 ttl=2:+60.8(100%). EX_U(bs6uv495|caxrm18|pkoc2219): OV=14/28 -> rem=14/28(12d) ALL +39.01 TR +40.5 OOS +37.0 WR 83.3% PF 11.10 WF5 5/5 D=0.38 3/3 yrs+ ttl=1:+92.2(100%). 4/5 thr; 5/5 CTRL; CH 5m parity @1200: A=89.7% corr=+0.8829.",
     ),
+    "r2fhv25_fsv_rwhbq01_all6_1430_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ RWHBQ (дискретное затухающее преобразование Гильберта на сырых шагах, Probe-164, Итерация 166, 0 весов, не-ЦБ будни, ПУСТОЙ слот 1430_air UP_L — OV=0/43!) FORTS 12:00→14:30 МСК ALL6 UP45 LONG: 2д RWHBQ F_HV25−F_SV ≥ +0.00583, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 16:30 МСК). ONLY1M BASE n=43(29d): ALL +33.67 TR +12.2 OOS +63.5 WR 83.3% PF 8.55 WF5 5/5 D=0.32 P0=0.9770 P12=0.8735 3/3 yrs+ (+10.1/+9.5/+61.3) br=6/6 ttl=6:+98.1(83%). 5/5 thr; 5/5 CTRL; CH 5m parity @1430: A=86.8% corr=+0.8154.",
+    ),
+    "r2efbnk_fri_gckb111_all6_1530_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ GCKB1 (окно Кайзера-Бесселя I0 с асимметричным чирпом на GCM, Probe-164, Итерация 166, 0 весов, не-ЦБ будни, ПУСТОЙ слот 1530_air UP_S — OV=0/44!) FORTS 13:00→15:30 МСК ALL6 UP45 SHORT: 2д GCKB1 E_BANK−F_RI ≤ -0.11323, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 17:30 МСК). ONLY1M BASE n=44(35d): ALL +30.95 TR +36.9 OOS +22.4 WR 61.1% PF 2.09 WF5 5/5 D=0.26 P0=0.9760 P12=0.8585 3/3 yrs+ (+33.0/+23.3/+36.9) br=6/6 ttl=6:+3.6(50%). 4/5 thr; 5/5 CTRL; CH 5m parity @1530: A=96.0% corr=+0.8245.",
+    ),
+    "r2efmet_fgd_ewrz215_allb_eq_1600_resdn100_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ EWRZ2 (сглаженное ядро Рисса / дробный Гильберт на EMA-осцилляторе, Probe-166, Итерация 166, 0 весов, не-ЦБ будни) CORE-25 14:00→16:00 МСК ALLB DN100 LONG: 2д EWRZ2 E_MET−F_GD ≥ +0.15273, RES ∈ (-600, -100] б.п. (FADE→LONG, удержание 120м до 18:00 МСК). ONLY1M BASE n=42(36d): ALL +60.86 TR +39.7 OOS +91.9 WR 70.6% PF 11.09 WF5 5/5 D=0.52 P0=0.9845 P12=0.9435 3/3 yrs+ (+29.5/+57.0/+114.0) br=9/14 ttl=6:+36.8(83%). EX_U(emgca096): OV=8/42 → rem=34/42 +23.76 OOS +23.2 WR 64.3% PF 2.73 w4 D=0.20 ttl=6:+36.8. 5/5 thr; 5/5 CTRL; CH 5m parity @1600: A=95.7% corr=+0.8607.",
+    ),
+    "r2fri_med_ruch310_nofx4_1600_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ RUCH3 (дискретный ортогональный полином Шарлье C_3 на running-up кривой, Probe-165, Итерация 166, 0 весов, не-ЦБ будни) FORTS 12:00→16:00 МСК NOFX4 UP45 SHORT: 2д RUCH3 F_RI−MED ≥ +0.09596, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 18:00 МСК). ONLY1M BASE n=66(47d): ALL +36.92 TR +29.7 OOS +47.3 WR 63.0% PF 5.04 WF5 4/5 D=0.33 P0=0.9985 P12=0.9645 3/3 yrs+ (+20.0/+0.1/+55.7) br=4/4 ttl=10:+42.9(70%). EX_U(ddef614): OV=7/66 → rem=59/66 +28.76 OOS +47.3 WR 66.7% PF 4.63 w4 D=0.36 ttl=7:+22.1. 4/5 thr; 5/5 CTRL; CH 5m parity @1600: A=91.9% corr=+0.8295.",
+    ),
+    "pdebnk_dom_arpl403_lb85_eq_1500_resup100_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ ARPL4 (полином Лежандра P_4 с проекцией Гудермана на AR(1)-остатках, Probe-162, Итерация 166, 0 весов, не-ЦБ будни) CORE-25 11:00→15:00 МСК LB85 (β≤0.85) UP100 LONG: prev_day ARPL4 E_BANK−E_DOM ≥ +0.03003, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=30(28d): ALL +44.02 TR +33.5 OOS +59.9 WR 58.3% PF 3.87 WF5 5/5 D=0.29 P0=0.9900 P12=0.9425 3/3 yrs+ (+4.7/+28.7/+71.8) br=8/11 ttl=4:+70.9(75%). EX_U6: OV=10/30 → rem=20/30 +39.1 TR +38.5 OOS +40.0 3/3 yrs+ ttl=3:+51.5. 5/5 thr; 5/5 CTRL; CH 5m parity @1500: A=90.3% corr=+0.854.",
+    ),
+    "r2emet_dom_mcgr116_allb_eq_1500_resup100_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ MCGR1 (квазипериодическая фаза золотого сечения на MACD-осцилляторе, Probe-163, Итерация 166, 0 весов, не-ЦБ будни) CORE-25 12:00→15:00 МСК ALLB UP100 LONG: 2д MCGR1 E_MET−E_DOM ≤ -0.16336, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=32(26d): ALL +40.83 TR +14.2 OOS +79.7 WR 76.9% PF 6.06 WF5 4/5 D=0.38 P0=0.9580 P12=0.8700 3/3 yrs+ (+16.8/+19.3/+60.4) br=8/13 ttl=7:+110.6(85.7%). EX_U6+arpl4: OV=14/32 → rem=18/32 +73.6 TR +83.4 OOS +61.5 3/3 yrs+ ttl=4:+146.4. 4/5 thr; 5/5 CTRL; CH 5m parity @1500: A=100.0% corr=+0.934.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
