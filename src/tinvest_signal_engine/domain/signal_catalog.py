@@ -3037,6 +3037,31 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "ПЕРВЫЙ HFJACZ06 (дзета-функция Якоби Z(u,0.65) с odd Kumaraswamy-rational warp на полупроизводной кривой, Probe-179, Итерация 179, 0 весов, не-ЦБ будни) FORTS 11:00→13:30 МСК ALL6 DN45 LONG: prev HFJACZ06 F_LV25−F_CR ≤ −0.11752, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 15:30 МСК). ONLY1M BASE n=35(20d,17d+): ALL +22.04 med +16.1 TR +13.4 OOS +34.9 WR 78.6% PF 13.19 t=+4.02 w4 D=0.36 P0=0.9945 3/3 yrs+ ttl=1:+6.5(100%). EX_U(ddbessi1:5): rem=30/35 (85.7% orth!) ALL +16.97 med +15.7 TR +8.3 OOS +30.0 WR 66.7% PF 6.72 t=+3.06 w5 D=0.45 P0=0.9850 3/3 yrs+. 4/5 thr; 5/5 CTRL; CH 5m parity @1330: A=97.6% corr=+0.8219.",
     ),
+    "pdfsv_med_pdcosint07_allb_eq_1700_resdn100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ PDCOSINT (косинусный интеграл Ci_reg с odd Gudermannian-rational warp на PAVA-производной, Probe-180, Итерация 180, 0 весов, не-ЦБ будни, DIR_EMPTY, native h=60м) CORE-25 15:00→17:00 МСК ALLB DN100 SHORT: prev PDCOSINT F_SV−med ≥ +0.06778, RES ∈ (-600, -100] б.п. (удержание 60м до 18:00 МСК). ONLY1M DIR_EMPTY n=44(31d,20d+): ALL +24.82 med +19.8 TR +26.8 OOS +22.0 WR 66.7% PF 4.10 t=+3.01 w5 D=0.21 P0=0.9970 3/3 yrs+ ttl=5:+29.9(100%). 4/5 thr; 4/5 CTRL (d+10m=+20.81 w4, OPP=None, MID=-27.50 w0, OPD=+16.66 TR=-1.1); CH 5m parity @1700: A=95.2% corr=+0.8185.",
+    ),
+    "r2fhv25_fsi_mcangr316_nofx4_1400_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ MCANGR3 (функция Анжера J_3 с Cauchy-Sinc double-oscillatory warp на MACD-кривой, Probe-180, Итерация 180, 0 весов, не-ЦБ будни) FORTS 12:00→14:00 МСК NOFX4 DN45 LONG: 2д MCANGR3 F_HV25−F_SI ≥ +0.15677, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 16:00 МСК). ONLY1M BASE n=40(32d,17d+): ALL +27.60 TR +19.2 OOS +40.1 WR 56.2% PF 3.10 t=+2.35 w5 D=0.28 P0=0.9690 3/3 yrs+ ttl=5:+74.7(100%). EX_U(hfhg3:10): rem=30/40 (75.0% orth!) ALL +18.67 med +5.5 TR +5.2 OOS +38.9 WR 58.3% PF 2.97 t=+1.52 w5 D=0.38 3/3 yrs+ ttl=2:+120.2(100%). 5/5 thr; 5/5 CTRL; CH 5m parity @1400: A=92.1% corr=+0.8025.",
+    ),
+    "r2efmed_wmlomms214_all6_1600_airdn45_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ WMLOMMS2 (функция Ломмеля s_{2,1} с skewed Gumbel-Max CDF warp на WMA-отклонении, Probe-180, Итерация 180, 0 весов, не-ЦБ будни) FORTS 14:00→16:00 МСК ALL6 DN45 SHORT: 2д WMLOMMS2 med(E)−med(F) ≤ −0.13859, AIR ∈ (-500, -45] б.п. (CONT→SHORT, удержание 120м до 18:00 МСК). ONLY1M BASE n=42(28d,19d+): ALL +35.17 med +27.9 TR +24.3 OOS +51.1 WR 70.6% PF 4.47 t=+2.46 w4 D=0.29 P0=0.9440 3/3 yrs+ ttl=5:+13.3(40%). EX_U(udvr50:2|wmgegen6:7|ewclaus3:8): rem=27/42 (64.3% orth!) ALL +18.77 med +10.3 TR +1.2 OOS +44.3 WR 72.7% PF 4.27 w4 D=0.30 ttl=2:+19.8(50%). 5/5 thr; 5/5 CTRL; CH 5m parity @1600: A=91.7% corr=+0.8378.",
+    ),
+    "pdehvlv_rwgeg80410_nofx4_1600_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ RWGEG804 (полином Гегенбауэра C_8^{(0.4)} с odd Weibull-stretched CDF warp на raw-траектории, Probe-180, Итерация 180, 0 весов, не-ЦБ будни) FORTS 14:00→16:00 МСК NOFX4 UP45 SHORT: prev RWGEG804 E_HV60−E_LV60 ≥ +0.10426, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 18:00 МСК). ONLY1M BASE n=45(34d,18d+): ALL +31.14 TR +18.2 OOS +50.6 WR 55.6% PF 2.50 t=+1.75 w5 D=0.34 P0=0.9585 3/3 yrs+ ttl=8:+11.3(62%). EX_U(ddef6:6|ruch3:8): rem=32/45 (71.1% orth!) ALL +15.46 TR +16.8 OOS +13.4 WR 53.8% PF 1.96 t=+1.04 w3 D=0.33 3/3 yrs+ ttl=6:+43.6(83%). 4/5 thr; 5/5 CTRL; CH 5m parity @1600: A=90.0% corr=+0.8731.",
+    ),
+    "r2ebkdm_ewchebu810_nofx4_1030_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ EWCHEBU8 (полином Чебышёва II рода U_8 с odd Weibull-stretched CDF warp на EMA, Probe-180, Итерация 180, 0 весов, не-ЦБ будни) FORTS 10:00→10:30 МСК NOFX4 DN45 LONG: 2д EWCHEBU8 E_BANK−E_DOM ≤ −0.10097, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 12:30 МСК). ONLY1M BASE n=43(38d,24d+): ALL +26.30 med +29.0 TR +26.6 OOS +25.9 WR 55.6% PF 2.38 t=+2.10 w5 D=0.34 P0=0.9650 3/3 yrs+ ttl=3:+101.1(100%). EX_U(gcpolylog2:9|mcloms10:13|mon_gdsv:1): rem=25/43 (58.1% orth!) ALL +12.92 med +12.6 TR +11.2 OOS +15.5 WR 60.0% PF 2.05 w4 D=0.36 3/3 yrs+ ttl=1:+29.6(100%). 5/5 thr; 5/5 CTRL; CH 5m parity @1030: A=95.8% corr=+0.8190.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
