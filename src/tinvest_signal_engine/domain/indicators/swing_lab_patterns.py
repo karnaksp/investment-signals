@@ -6260,6 +6260,144 @@ def detect_swing_iw5_brk_s50_short(
     )
 
 
+def detect_swing_mmd_20_10_vdu_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect non-EMA Measured Move Down (AB 20d >=3.5*ATR, BC 10d 20-62% retr with VDU) breakdown (TQBR, SHORT).
+
+    Zero EMA, zero SMA(50), zero oscillators. Restricted strictly to ``TQBR`` on
+    weekday-filtered trailing 120 bars (skipping weekend triggers). Passes ``TQ_wd``
+    (+0.95%, oWR=59.0%, oo=+1.00%, oPF=1.85, H=(+0.77,+1.14), tCl=+2.70, ex=+0.38%,
+    4/4 full years >0, NO_NOVDEC +0.71%, days=730 +0.83%, ov=0.81, uq=36/+0.64%,
+    dSR=+0.026, dDD=+0.00pp, maxOv=0.387, ov vs mmd_cl_hv120=4.6%), passes ``TQ_rw``
+    (+0.46%, oPF=1.37, 4/4 years >0, days=730 +0.36%, dSR=+0.034), 22/23 [PA] plateau
+    on ``TQ_wd`` (10/23 on ``TQ_rw``), 4/4 [PA] horizons on ``TQ_wd`` (3/4 on ``TQ_rw``),
+    and crushes ``no_ab``, ``no_retr``, ``no_vdu``, ``hi_vbc``, and ``inv_L`` controls.
+    """
+    if not instrument_id.upper().endswith("_TQBR"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 48:
+        return None
+    i = len(wb) - 1
+    last = wb[i]
+    if _bar_close_pos(last) > 0.40:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < avg_vol:
+        return None
+    bc = wb[i - 10 : i]
+    ab_end = i - 11
+    atr_pre = sum(_true_range(wb[j], wb[j - 1].close) for j in range(ab_end - 13, ab_end + 1)) / 14.0
+    if atr_pre <= 0.0:
+        return None
+    ab = wb[ab_end - 20 : ab_end + 1]
+    a_hi = max(b.close for b in ab[:10])
+    b_lo = min(b.close for b in ab[-10:])
+    leg = a_hi - b_lo
+    if leg <= 0.0 or leg < 3.5 * atr_pre:
+        return None
+    c_hi = max(b.close for b in bc)
+    retr = (c_hi - b_lo) / leg
+    if not (0.20 <= retr <= 0.62):
+        return None
+    bc_min = min(b.close for b in bc)
+    if last.close >= bc_min:
+        return None
+    v_bc = sum(b.volume for b in bc) / 10.0
+    v_ab = sum(b.volume for b in ab) / len(ab)
+    if v_ab <= 0.0 or v_bc > 0.90 * v_ab:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_mmd_20_10_vdu_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Measured Move Down: импульс AB {leg / atr_pre:.1f}×ATR (≥3.5×), откат BC {retr * 100:.0f}% с затуханием объёма",
+            f"пробой мин. закрытий отката BC ({bc_min:g}) на объёме {vol_ratio:.2f}× ≥ 1.00× (без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
+def detect_swing_kflip40_10_vr08_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Detect non-EMA Kendall rank-order regime flip (τ40>=0.30, |τ10_prev|<=0.35 -> τ10_now>=0.40) breakout (SPBFUT, LONG).
+
+    Zero EMA, zero SMA(50), zero oscillators. Restricted strictly to ``SPBFUT`` on
+    weekday-filtered trailing 120 bars (skipping weekend triggers). Passes ``SP2Y``
+    (16×846d continuous FORTS: +0.77%, oWR=60.0%, oo=+0.94%, oPF=1.89, H=(+0.57,+0.97),
+    tCl=+1.96, 4/4 full years >0, NO_NOVDEC +0.51%, SP2Y_NOMET +0.54%, days=730 +0.97%,
+    4/4 [PA] horizons, ov vs starc20/starc_sqz/nr4_vdu85 = 11.5%/3.3%/11.5%, LONG_BOOK
+    SR +0.152) and independent ``YFFUT`` (16×3Y CME/COMEX/NYMEX/ICE: +0.93%, oWR=55.0%,
+    oo=+1.81%, oPF=3.57, H=(+0.29,+1.55), tCl=+1.92, 3/3 years >0, NO_NOVDEC +1.11%,
+    LONG_BOOK SR +0.774), with 11 parameter neighbors [PA] simultaneously on both and
+    all 5 controls (no_long, inv_long, no_chop, no_flip, inv_S) beaten.
+    """
+    if not instrument_id.upper().endswith("_SPBFUT"):
+        return None
+    if not bars or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 45:
+        return None
+    last = wb[-1]
+    if _bar_close_pos(last) < 0.60:
+        return None
+    hi5 = max(b.close for b in wb[-6:-1])
+    if last.close <= hi5:
+        return None
+    avg_vol = _avg_prior_volume(wb, window=20)
+    if avg_vol <= 0.0 or last.volume < 0.80 * avg_vol:
+        return None
+    tau40 = _kendall_tau_time([b.close for b in wb[-41:-1]])
+    if tau40 < 0.30:
+        return None
+    tau10_prev = _kendall_tau_time([b.close for b in wb[-11:-1]])
+    tau10_now = _kendall_tau_time([b.close for b in wb[-10:]])
+    if abs(tau10_prev) > 0.35 or tau10_now < 0.40:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 <= 0.0:
+        return None
+    vol_ratio = last.volume / avg_vol
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_kflip40_10_vr08_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Kendall τ(40)={tau40:.2f} ≥ 0.30 + выход из паузы τ(10) {tau10_prev:.2f} → {tau10_now:.2f} (≥0.40)",
+            f"пробой 5д макс. закрытий ({hi5:g}) на объёме {vol_ratio:.2f}× ≥ 0.80× (без EMA)",
+        ),
+        has_volume_confirm=True,
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -6354,6 +6492,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_htf_p25_f10_long",
         "swing_ols20_snap_short",
         "swing_iw5_brk_s50_short",
+        "swing_mmd_20_10_vdu_short",
+        "swing_kflip40_10_vr08_long",
     }
 )
 
@@ -6446,6 +6586,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_htf_p25_f10_long,
     detect_swing_ols20_snap_short,
     detect_swing_iw5_brk_s50_short,
+    detect_swing_mmd_20_10_vdu_short,
+    detect_swing_kflip40_10_vr08_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
