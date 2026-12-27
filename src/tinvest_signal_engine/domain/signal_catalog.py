@@ -3082,6 +3082,26 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "ПЕРВЫЙ MCBESSK2 (регуляризованная функция Бесселя K_2 с logistic-skew-erf warp на MACD-кривой, Probe-181, Итерация 181, 0 весов, не-ЦБ будни) FORTS 13:00→15:00 МСК ALL6 DN45 LONG: 2д MCBESSK2 E_OIL−F_MX ≥ +0.14361, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=43(34d,20d+): ALL +36.51 TR +39.0 OOS +33.0 WR 61.1% PF 4.02 t=+3.21 w5 D=0.40 P0=0.9950 3/3 yrs+ ttl=5:+8.8(60%). EX_U(gcwhc072:8): rem=35/43 (81.4% orth!) ALL +16.16 med +14.4 TR +11.5 OOS +23.2 WR 57.1% PF 2.71 t=+1.91 w4 D=0.22 ttl=5:+8.8(60%). 2x=+25.9(oo=+22.3,w4); DEL +0..+20m=[36.5,35.6,32.0,28.2,29.9]; BR=4/6; 3/5 thr; 5/5 CTRL; CH 5m parity @1500: A=100.0% corr=+0.8335.",
     ),
+    "pdemetdm_rugeg80409_all6_1500_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "RUGEG804 (полином Гегенбауэра C_8^(0.4) с нечётным Weibull-stretched warp на run-up кривой, Probe-180, Итерация 182, 0 весов, не-ЦБ будни) FORTS 13:00→15:00 МСК ALL6 DN45 LONG: prev RUGEG804 E_MET−E_DOM ≤ -0.09087, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=50(40d,26d+): ALL +26.66 TR +18.7 OOS +38.6 WR 75.0% PF 6.97 t=+3.22 w4 D=0.18 P0=0.9995 3/3 yrs+ ttl=2:+117.2(100%). EX_U(gcwhc072:7|mcbessk2:10): rem=35/50 ALL +28.99 oo=+56.0 WR 78.6% PF 9.63 t=+3.05 w5 D=0.18 P0=0.9995 3/3 yrs+. 2x=+15.94(oo=+27.8,w4); DEL +0/+10/+20m=+26.7/+19.7/+18.9(w4); BR=6/6; 4/5 thr; 5/5 CTRL; CH 5m parity @1500: A=87.1% corr=+0.7995.",
+    ),
+    "r2efdom_fcr_mcclaus212_allb_eq_1500_resdn100_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ MCCLAUS2 (функция Клаузена Cl_2(2*pi*u) с tanh warp на MACD-кривой, Probe-175, Итерация 182, 0 весов, не-ЦБ будни) CORE-25 13:00→15:00 МСК ALLB DN100 LONG: 2д MCCLAUS2 E_DOM−F_CR ≥ +0.12202, residual ∈ (-600, -100] б.п. (FADE→LONG, удержание 120м до 17:00 МСК). ONLY1M BASE n=46(35d,21d+): ALL +37.22 TR +32.9 OOS +43.4 WR 73.7% PF 3.63 t=+2.51 w5 D=0.38 P0=0.9825 3/3 yrs+ ttl=6:+26.9(67%). EX_U(rwjb1:6|rubirns1:8): rem=34/46 ALL +31.66 TR +37.5 OOS +23.3 WR 64.3% PF 1.88 t=+1.77 w4 D=0.28 3/3 yrs+ (caveat: EX_U ttl=3:-46.2). 2x=+23.22(oo=+29.4,w5); DEL +0/+10/+20m=+37.2/+32.9/+38.8; 5/5 thr; 5/5 CTRL; CH 5m parity @1500: A=91.7% corr=+0.9190.",
+    ),
+    "pdfhv25_fmx_rwjac83506_nofx4_1730_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ RWJAC835 (полином Якоби P_8^(0.3,1.5) с skew-Gaussian-quadratic damped warp на raw-пути, Probe-182, Итерация 182, 0 весов, не-ЦБ будни) FORTS 15:00→17:30 МСК NOFX4 UP45 LONG: prev RWJAC835 HV25−F_MX ≥ +0.05694, AIR ∈ [+45, +500) б.п. (CONT→LONG, native h=60м до 18:30 МСК). ONLY1M DIR_EMPTY n=65(48d,32d+): ALL +22.11 TR +12.6 OOS +36.3 WR 65.4% PF 6.01 t=+2.62 w4 D=0.43 P0=0.9940 3/3 yrs+ ttl=11:+4.6(54%). 2x=+11.42(oo=+25.7,w3); DEL +0/+10/+20m=+22.1/+21.4/+9.4; BR=4/4; 3/5 thr; 5/5 CTRL; CH 5m parity @1730: A=90.2% corr=+0.8302.",
+    ),
+    "r2efmet_fsi_hfjacdn111_lb85_eq_1700_resup100_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ HFJACDN1 (эллиптическая функция Якоби dn(3.5*u,0.78) с алгебраическим warp на HF-diff кривой, Probe-176, Итерация 182, 0 весов, не-ЦБ будни) CORE-25 15:00→17:00 МСК LB85 UP100 LONG: 2д HFJACDN1 E_MET−F_SI ≥ +0.10572, beta ≤ 0.85, residual ∈ [+100, +600) б.п. (CONT→LONG, native h=60м до 18:00 МСК). ONLY1M DIR_EMPTY (disjoint от HB115) n=28(25d,17d+): ALL +27.38 TR +34.4 OOS +18.1 WR 66.7% PF 1.87 t=+1.99 w4 D=0.36 P0=0.9700 3/3 yrs+ ttl=2:+34.7(100%). 2x=+13.38(oo=+4.1,w3); DEL +0/+10/+20m=+27.4/+28.2/+17.0; 3/5 thr; 5/5 CTRL; CH 5m parity @1700: A=87.0% corr=+0.7899.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
