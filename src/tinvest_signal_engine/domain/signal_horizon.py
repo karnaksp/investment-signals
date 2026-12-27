@@ -420,6 +420,11 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_retac20_ge25_rc90_out_grn_long",
         "swing_retac20_le25_nr7_red_crypto_short",
         "swing_retac15_ge10_dry95_mstar_crypto_long",
+        "swing_srun20_p110_rc90_nr7_red_short",
+        "swing_retac15_le25_dry80_gc80_piercing_long",
+        "swing_gkp20_ge120_dry80_hi5_fail_short",
+        "swing_vac25_ge15_dry105_rc90_piercing_crypto_long",
+        "swing_gkpr20_ge115_hv10_doji_r2p_crypto_short",
     }
 )
 
@@ -720,6 +725,11 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_retac20_ge25_rc90_out_grn_long": "Персистентность доходностей 20д (ret_ac₂₀ ≥ +0.25) + сжатие диапазона (5/20 ≤ 0.90) + зелёный внешний бар (TQBR, лонг)",
     "swing_retac20_le25_nr7_red_crypto_short": "Возвратность доходностей 20д (ret_ac₂₀ ≤ −0.25) + красный NR7 (крипто 24/7, шорт)",
     "swing_retac15_ge10_dry95_mstar_crypto_long": "Персистентность доходностей 15д (ret_ac₁₅ ≥ +0.10) + сухая утренняя звезда ≤0.95× (крипто 24/7, лонг)",
+    "swing_srun20_p110_rc90_nr7_red_short": "Серийная персистентность роста 20д (srun₂₀ ≥ +1.10) + сжатие диапазона (5/20 ≤ 0.90) + красный NR7 (TQBR, шорт)",
+    "swing_retac15_le25_dry80_gc80_piercing_long": "Возвратность доходностей 15д (ret_ac₁₅ ≤ −0.25) + сжатие гэпов (5/20 ≤ 0.80) + сухой просвет в облаках ≤0.80× (TQBR, лонг)",
+    "swing_gkp20_ge120_dry80_hi5_fail_short": "Шум внутри дня 20д (GK/Parkinson ≥ 1.20) + сухой ложный пробой 5д макс. ≤0.80× (TQBR, шорт)",
+    "swing_vac25_ge15_dry105_rc90_piercing_crypto_long": "Персистентность объёма 25д (vac₂₅ ≥ +0.15) + сжатие диапазона (5/20 ≤ 0.90) + просвет в облаках ≤1.05× (крипто 24/7, лонг)",
+    "swing_gkpr20_ge115_hv10_doji_r2p_crypto_short": "Рост внутридневного шума GK/Parkinson (5/20 ≥ 1.15) + доджи после 2д роста ≥1.00× (крипто 24/7, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",

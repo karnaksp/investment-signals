@@ -19040,6 +19040,384 @@ def detect_swing_retac15_ge10_dry95_mstar_crypto_long(
     )
 
 
+def _mean_signed_return_streak(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Return mean signed consecutive return-sign streak length inside trailing ``window`` bars."""
+    if window < 10 or len(bars) < window + 1:
+        return None
+    tail = bars[-(window + 1) :]
+    st = 0
+    tot = 0
+    for k in range(1, window + 1):
+        prev_c = tail[k - 1].close
+        r = ((tail[k].close / prev_c - 1.0) * 100.0) if prev_c > 0.0 else 0.0
+        if r > 0.0:
+            st = st + 1 if st > 0 else 1
+        elif r < 0.0:
+            st = st - 1 if st < 0 else -1
+        else:
+            st = 0
+        tot += st
+    return tot / window
+
+
+def _gkp_intraday_ratio(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Return Garman-Klass to Parkinson intraday variance ratio over trailing ``window`` bars."""
+    if window < 5 or len(bars) < window:
+        return None
+    ln2 = math.log(2.0)
+    gk_c = 2.0 * ln2 - 1.0
+    pk_d = 4.0 * ln2
+    min_valid = 4 if window <= 5 else max(8, int(window * 0.7))
+    gk_sum = pk_sum = 0.0
+    valid = 0
+    for b in bars[-window:]:
+        if b.high > b.low > 0.0 and b.open > 0.0 and b.close > 0.0:
+            hl = math.log(b.high / b.low)
+            co = math.log(b.close / b.open)
+            gk_sum += max(0.0, 0.5 * hl * hl - gk_c * co * co)
+            pk_sum += (hl * hl) / pk_d
+            valid += 1
+    if valid < min_valid or pk_sum <= 1e-12:
+        return None
+    return gk_sum / pk_sum
+
+
+def _volume_lag1_autocorr(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Return lag-1 Pearson autocorrelation of log1p(volume) over trailing ``window`` bars."""
+    if window < 10 or len(bars) < window:
+        return None
+    lvs = [math.log1p(max(0.0, b.volume)) for b in bars[-window:]]
+    xs = lvs[:-1]
+    ys = lvs[1:]
+    n = len(xs)
+    mx = sum(xs) / n
+    my = sum(ys) / n
+    num = dx = dy = 0.0
+    for a, b_val in zip(xs, ys, strict=True):
+        xa = a - mx
+        yb = b_val - my
+        num += xa * yb
+        dx += xa * xa
+        dy += yb * yb
+    denom = math.sqrt(dx * dy)
+    return num / denom if denom > 1e-12 else None
+
+
+def detect_swing_srun20_p110_rc90_nr7_red_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a red NR7 bar after sustained positive 20d return sign-run persistence under range coil.
+
+    Pure stdlib TQBR SHORT setup (weekday geometry, raw sim, zero volume filter, zero EMA/SMA(50)/VoV/TTM).
+
+    Iter 102 (TQBR _TQBR wd CD5, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA|AP] n=41(o17), tr=+1.17%, oW=64.7%, oo=+2.45%, oP=5.83, all=+1.70%, aW=65.9%, aP=3.39,
+      ex=+0.64%, H=(+0.84,+2.53), tCl=+2.89, shc=0.073, sh+=0.197, T=28 (24:+1.52, 25:+0.75, 26:+2.50),
+      AP730 [PA|AP] (n=31, oW=76.9%, oo=+3.51%, oP=17.77, +1.76%, aP=3.60, ex=+0.64%, tCl=+2.45),
+      10/11 stress [PA|AP] (CD0/CD3/CD7/HZ3/HZ7/HZ10/WD_FUT/NO_MAR/EX_T2T/NND),
+      PLAT=19/27 PA / 14/27 AP,
+      3/3 controls crushed (NO_SRUN +0.06% [--], SRUN_NEG +0.20% [--], NO_RC +0.55% [PA] ex=-0.07%),
+      OV_EX=0.244 (10/41), UQ_DIR=31 [PA|AP] (+1.52%, oP=5.81, ex=+0.30%, tCl=+1.99).
+    """
+    if not bars or bars[-1].ts.weekday() >= 5 or not instrument_id.upper().endswith("_TQBR"):
+        return None
+    ws = _weekday_bars(bars[-120:])
+    if len(ws) < 25:
+        return None
+    last = ws[-1]
+    rngs = [b.high - b.low for b in ws[-20:]]
+    if last.close >= last.open or rngs[-1] >= min(rngs[-7:-1]):
+        return None
+    r20 = sum(rngs) / 20.0
+    if r20 <= 1e-12 or (sum(rngs[-5:]) / 5.0) / r20 > 0.90:
+        return None
+    srun20 = _mean_signed_return_streak(ws, 20)
+    if srun20 is None or srun20 < 1.10:
+        return None
+    atr14 = compute_daily_atr(ws[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_srun20_p110_rc90_nr7_red_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Серийная персистентность роста 20д (srun₂₀ = {srun20:+.2f} ≥ +1.10) и сжатие диапазона (5/20 = {(sum(rngs[-5:]) / 5.0) / r20:.2f} ≤ 0.90)",
+            "красный NR7 без фильтра объёма (TQBR, шорт)",
+        ),
+    )
+
+
+def detect_swing_retac15_le25_dry80_gc80_piercing_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Buy a dry piercing pattern under negative 15d return lag-1 autocorrelation and gap coil.
+
+    Pure stdlib TQBR LONG setup (weekday geometry, raw sim, zero EMA/SMA(50)/VoV/TTM).
+
+    Iter 102 (TQBR _TQBR wd CD5, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA|AP] n=31(o13), tr=+1.20%, oW=76.9%, oo=+1.84%, oP=7.95, all=+1.46%, aW=71.0%, aP=3.83,
+      ex=+0.36%, H=(+0.79,+2.10), tCl=+3.22, shc=0.097, sh+=0.175, T=24 (23:+1.66, 24:+0.91, 25:+2.29, 26:+0.72),
+      AP730 [PA|AP] (n=21, oW=66.7%, oo=+1.07%, oP=3.81, +1.69%, aP=5.10, ex=+0.41%, tCl=+3.05),
+      PLAT=19/27 PA / 18/27 AP,
+      3/3 controls crushed (NO_RAC -0.15%, RAC_POS -0.65%, NO_GC -0.02%),
+      OV_EX=0.387 (12/31), UQ_DIR=19 [PA|AP] (+1.17%, oP=6.34, tCl=+2.07),
+      PORT50 SR 0.433->0.458 (+0.025) DD -68.8%->-68.3% (+0.6pp).
+    """
+    if not bars or bars[-1].ts.weekday() >= 5 or not instrument_id.upper().endswith("_TQBR"):
+        return None
+    ws = _weekday_bars(bars[-120:])
+    if len(ws) < 25:
+        return None
+    prev, last = ws[-2], ws[-1]
+    if not (
+        prev.close < prev.open
+        and last.close > last.open
+        and last.open < prev.close
+        and last.close > (prev.open + prev.close) / 2.0
+        and last.close < prev.open
+    ):
+        return None
+    prev_vols = [b.volume for b in ws[-21:-1] if b.volume > 0.0]
+    if not prev_vols or last.volume <= 0.0:
+        return None
+    avg_vol = sum(prev_vols) / len(prev_vols)
+    if avg_vol <= 0.0 or last.volume / avg_vol > 0.80:
+        return None
+    n = len(ws)
+    gaps = [
+        (abs(ws[j].open - ws[j - 1].close) / ws[j - 1].close) if ws[j - 1].close > 0.0 else 0.0
+        for j in range(n - 20, n)
+    ]
+    g20 = sum(gaps) / 20.0
+    if g20 <= 1e-12 or (sum(gaps[-5:]) / 5.0) / g20 > 0.80:
+        return None
+    retac15 = _return_lag1_autocorr(ws, 15)
+    if retac15 is None or retac15 > -0.25:
+        return None
+    atr14 = compute_daily_atr(ws[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_retac15_le25_dry80_gc80_piercing_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Возвратность доходностей 15д (ret_ac₁₅ = {retac15:+.2f} ≤ −0.25) и сжатие гэпов (5/20 = {(sum(gaps[-5:]) / 5.0) / g20:.2f} ≤ 0.80)",
+            f"сухой просвет в облаках на объёме {last.volume / avg_vol:.2f}× ≤ 0.80× (TQBR, лонг)",
+        ),
+    )
+
+
+def detect_swing_gkp20_ge120_dry80_hi5_fail_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a dry 5d failed-high reversal under high 20d Garman-Klass/Parkinson churn ratio.
+
+    Pure stdlib TQBR SHORT setup (weekday geometry, raw sim, zero compression filter, zero EMA/SMA(50)/VoV/TTM).
+
+    Iter 102 (TQBR _TQBR wd CD5, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA|AP] n=25(o10), tr=+1.28%, oW=70.0%, oo=+1.67%, oP=7.09, all=+1.43%, aW=72.0%, aP=3.24,
+      ex=+0.88%, H=(+1.58,+1.30), tCl=+1.82, shc=0.160, sh+=0.264, T=17 (24:+3.10, 25:+0.05, 26:+1.53),
+      AP730 [PA|AP] (n=19, oW=62.5%, oo=+1.92%, oP=6.60, +0.91%, aP=2.30, ex=+0.58%),
+      RAW_BR/WD_FUT/CD0/CD3/CD7/HZ7/NO_MAR/EX_T2T/NND [PA|AP],
+      PLAT=11/27 PA / 8/27 AP,
+      3/3 controls crushed (NO_GKP -0.05%, GKP_LO -0.25%, NO_VOL +0.12%),
+      OV_EX=0.360 (9/25), UQ_DIR=16 [PA] (+1.37%, oW=85.7%, aW=81.2%, ex=+0.46%).
+    """
+    if not bars or bars[-1].ts.weekday() >= 5 or not instrument_id.upper().endswith("_TQBR"):
+        return None
+    ws = _weekday_bars(bars[-120:])
+    if len(ws) < 25:
+        return None
+    last = ws[-1]
+    prev_hi5 = max(b.high for b in ws[-6:-1])
+    if not (last.high > prev_hi5 and last.close < prev_hi5 and last.close < last.open):
+        return None
+    prev_vols = [b.volume for b in ws[-21:-1] if b.volume > 0.0]
+    if not prev_vols or last.volume <= 0.0:
+        return None
+    avg_vol = sum(prev_vols) / len(prev_vols)
+    if avg_vol <= 0.0 or last.volume / avg_vol > 0.80:
+        return None
+    gkp20 = _gkp_intraday_ratio(ws, 20)
+    if gkp20 is None or gkp20 < 1.20:
+        return None
+    atr14 = compute_daily_atr(ws[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_gkp20_ge120_dry80_hi5_fail_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Шум внутри дня 20д (GK/Parkinson = {gkp20:.2f} ≥ 1.20)",
+            f"сухой ложный пробой 5д макс. на объёме {last.volume / avg_vol:.2f}× ≤ 0.80× (TQBR, шорт)",
+        ),
+    )
+
+
+def detect_swing_vac25_ge15_dry105_rc90_piercing_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Buy a piercing pattern under 25d volume lag-1 autocorrelation and range coil in crypto.
+
+    Pure stdlib crypto-only ``_is_crypto_perp`` LONG setup (raw 24/7, ``OKXEQ:0``,
+    zero EMA/SMA(50)/VoV/TTM).
+
+    Iter 102 (OKX3 3Y raw CD5, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA|AP] n=24(o10), tr=+2.19%, oW=80.0%, oo=+3.76%, oP=9.42, all=+2.84%, aW=75.0%, aP=4.10,
+      H=(+2.61,+3.08), tCl=+2.68, shc=0.292, sh+=0.309, T=5 (24:+2.13, 25:+3.86, 26:+1.17),
+      AP730 [PA|AP] (n=15, oW=83.3%, oo=+3.47%, oP=44.11, +4.14%, aP=8.23),
+      11/11 stress [PA|AP], LOO=5/5 PA & 5/5 AP, PLAT=17/27 PA / 17/27 AP,
+      OV_EX=0.333 (8/24), UQ_DIR=16 [PA|AP] (+3.05%, oW=85.7%, aW=81.2%, aP=3.94),
+      PORT50 SR 2.653->2.733 (+0.080) DD -65.6%->-64.5% (+1.0pp).
+      Caveat: NO_VAC n=25 (+2.36%, oP=2.65) vs n=24 (+2.84%, oP=9.42), VAC_NEG=NONE.
+      CROSS_#3: OKXEQ(5):-0.73%, YFEQ(16):+1.01%, TQBR(159):-0.34%, SP2Y(46):-0.33%.
+    """
+    if not bars or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    ws = bars[-120:]
+    if len(ws) < 30:
+        return None
+    prev, last = ws[-2], ws[-1]
+    if not (
+        prev.close < prev.open
+        and last.close > last.open
+        and last.open < prev.close
+        and last.close > (prev.open + prev.close) / 2.0
+        and last.close < prev.open
+    ):
+        return None
+    prev_vols = [b.volume for b in ws[-21:-1] if b.volume > 0.0]
+    if not prev_vols or last.volume <= 0.0:
+        return None
+    avg_vol = sum(prev_vols) / len(prev_vols)
+    if avg_vol <= 0.0 or last.volume / avg_vol > 1.05:
+        return None
+    rngs = [b.high - b.low for b in ws[-20:]]
+    r20 = sum(rngs) / 20.0
+    if r20 <= 1e-12 or (sum(rngs[-5:]) / 5.0) / r20 > 0.90:
+        return None
+    vac25 = _volume_lag1_autocorr(ws, 25)
+    if vac25 is None or vac25 < 0.15:
+        return None
+    atr14 = compute_daily_atr(ws[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_vac25_ge15_dry105_rc90_piercing_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Персистентность объёма 25д (vac₂₅ = {vac25:+.2f} ≥ +0.15) и сжатие диапазона (5/20 = {(sum(rngs[-5:]) / 5.0) / r20:.2f} ≤ 0.90)",
+            f"просвет в облаках на объёме {last.volume / avg_vol:.2f}× ≤ 1.05× (крипто 24/7, лонг)",
+        ),
+    )
+
+
+def detect_swing_gkpr20_ge115_hv10_doji_r2p_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a high-volume doji after 2d rally under expanding GK/Parkinson churn ratio (5/20) in crypto.
+
+    Pure stdlib crypto-only ``_is_crypto_perp`` SHORT setup (raw 24/7, ``OKXEQ:0``,
+    zero compression filter, zero EMA/SMA(50)/VoV/TTM).
+
+    Iter 102 (OKX3 3Y raw CD5, fee=12 bps, carry=5.5 bps/d, hold=5):
+    - [PA|AP] n=31(o13), tr=+2.14%, oW=61.5%, oo=+1.92%, oP=2.65, all=+2.05%, aW=64.5%, aP=3.04,
+      H=(+2.05,+2.05), tCl=+2.56, shc=0.323, sh+=0.336, T=5 (24:+4.29, 25:+0.35, 26:+2.02),
+      AP730 [PA|AP] (n=24, oW=70.0%, oo=+2.75%, oP=5.10, +1.40%, aP=2.37),
+      11/11 stress [PA|AP], LOO=5/5 PA & 5/5 AP,
+      3/3 controls crushed (NO_GKPR -0.48%, GKPR_LO -0.68%, NO_VOL +0.59% aP=1.33),
+      OV_EX=0.419 (13/31), UQ_DIR=18 [PA|AP] (+2.06%, oW=75.0%, oP=5.19),
+      PORT50 DD -99.4%->-94.1% (+5.3pp).
+      CROSS_#3: OKXEQ(26):-0.69%, YFEQ(46):+0.67%, TQBR(222):-0.10%, SP2Y(69):-0.34%.
+    """
+    if not bars or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    ws = bars[-120:]
+    if len(ws) < 25:
+        return None
+    last = ws[-1]
+    rng0 = last.high - last.low
+    if rng0 <= 0.0:
+        return None
+    bf = abs(last.close - last.open) / rng0
+    if not (bf <= 0.20 and last.close > ws[-3].close):
+        return None
+    prev_vols = [b.volume for b in ws[-21:-1] if b.volume > 0.0]
+    if not prev_vols or last.volume <= 0.0:
+        return None
+    avg_vol = sum(prev_vols) / len(prev_vols)
+    if avg_vol <= 0.0 or last.volume / avg_vol < 1.00:
+        return None
+    g5 = _gkp_intraday_ratio(ws, 5)
+    g20 = _gkp_intraday_ratio(ws, 20)
+    if g5 is None or g20 is None or g20 <= 1e-12:
+        return None
+    gkpr20 = g5 / g20
+    if gkpr20 < 1.15:
+        return None
+    atr14 = compute_daily_atr(ws[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_gkpr20_ge115_hv10_doji_r2p_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Рост внутридневного шума GK/Parkinson (5/20 = {gkpr20:.2f} ≥ 1.15)",
+            f"доджи после 2д роста на объёме {last.volume / avg_vol:.2f}× ≥ 1.00× (крипто 24/7, шорт)",
+        ),
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -19297,6 +19675,11 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_retac20_ge25_rc90_out_grn_long",
         "swing_retac20_le25_nr7_red_crypto_short",
         "swing_retac15_ge10_dry95_mstar_crypto_long",
+        "swing_srun20_p110_rc90_nr7_red_short",
+        "swing_retac15_le25_dry80_gc80_piercing_long",
+        "swing_gkp20_ge120_dry80_hi5_fail_short",
+        "swing_vac25_ge15_dry105_rc90_piercing_crypto_long",
+        "swing_gkpr20_ge115_hv10_doji_r2p_crypto_short",
         "swing_pb2_hv10_s50_crypto_short",
         "swing_tax_bwick20_short",
         "swing_bwick20_grn_short",
@@ -19518,6 +19901,11 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_retac20_ge25_rc90_out_grn_long,
     detect_swing_retac20_le25_nr7_red_crypto_short,
     detect_swing_retac15_ge10_dry95_mstar_crypto_long,
+    detect_swing_srun20_p110_rc90_nr7_red_short,
+    detect_swing_retac15_le25_dry80_gc80_piercing_long,
+    detect_swing_gkp20_ge120_dry80_hi5_fail_short,
+    detect_swing_vac25_ge15_dry105_rc90_piercing_crypto_long,
+    detect_swing_gkpr20_ge115_hv10_doji_r2p_crypto_short,
     detect_swing_g2_uwick40_vr08_s50_crypto_short,
 )
 
