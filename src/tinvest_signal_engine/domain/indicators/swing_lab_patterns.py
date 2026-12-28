@@ -34382,6 +34382,302 @@ def _clv_rqa_lam(bars: Sequence[DailyBar], window: int) -> float | None:
     return _rqa_laminarity([_bar_clv(b) for b in bars[-window:]])
 
 
+
+def _qtile_sorted_123(sorted_vals: Sequence[float], p: float) -> float:
+    n = len(sorted_vals)
+    pos = p * (n - 1)
+    lo = int(math.floor(pos))
+    hi = min(n - 1, lo + 1)
+    frac = pos - lo
+    return sorted_vals[lo] + frac * (sorted_vals[hi] - sorted_vals[lo])
+
+
+def _bowley_skew_123(xs: Sequence[float]) -> float | None:
+    """Robust quartile-based Bowley skewness."""
+    if len(xs) < 8:
+        return None
+    s = sorted(xs)
+    q25 = _qtile_sorted_123(s, 0.25)
+    q50 = _qtile_sorted_123(s, 0.50)
+    q75 = _qtile_sorted_123(s, 0.75)
+    iqr = q75 - q25
+    if iqr <= 1e-18:
+        return None
+    return (q75 + q25 - 2.0 * q50) / iqr
+
+
+def _moors_kurt_123(xs: Sequence[float]) -> float | None:
+    """Robust octile-based Moors kurtosis."""
+    if len(xs) < 10:
+        return None
+    s = sorted(xs)
+    iqr = _qtile_sorted_123(s, 0.75) - _qtile_sorted_123(s, 0.25)
+    if iqr <= 1e-18:
+        return None
+    return ((_qtile_sorted_123(s, 0.875) - _qtile_sorted_123(s, 0.625)) + (_qtile_sorted_123(s, 0.375) - _qtile_sorted_123(s, 0.125))) / iqr
+
+
+def _rqa_diag_entropy_123(xs: Sequence[float], eps_mult: float = 0.6) -> float | None:
+    """Normalized Shannon entropy of RQA diagonal line lengths (>= 2, excl. main diagonal)."""
+    n = len(xs)
+    if n < 8:
+        return None
+    mu = sum(xs) / n
+    var = sum((x - mu) ** 2 for x in xs) / n
+    if var <= 1e-18:
+        return None
+    eps = eps_mult * math.sqrt(var)
+    rec = [[1 if abs(xs[i] - xs[j]) <= eps else 0 for j in range(n)] for i in range(n)]
+    dlens: dict[int, int] = {}
+    dtot = 0
+    for k in range(1, n - 1):
+        run = 0
+        for i in range(n - k):
+            if rec[i][i + k]:
+                run += 1
+            else:
+                if run >= 2:
+                    dlens[run] = dlens.get(run, 0) + 1
+                    dtot += 1
+                run = 0
+        if run >= 2:
+            dlens[run] = dlens.get(run, 0) + 1
+            dtot += 1
+    if dtot <= 1:
+        return 0.0
+    return -sum((c / dtot) * math.log(c / dtot) for c in dlens.values()) / math.log(max(2, n - 2))
+
+
+def _rqa_trapping_time_123(xs: Sequence[float], eps_mult: float = 0.6) -> float | None:
+    """Normalized RQA trapping time (mean vertical line length >= 2 divided by window length)."""
+    n = len(xs)
+    if n < 8:
+        return None
+    mu = sum(xs) / n
+    var = sum((x - mu) ** 2 for x in xs) / n
+    if var <= 1e-18:
+        return None
+    eps = eps_mult * math.sqrt(var)
+    rec = [[1 if abs(xs[i] - xs[j]) <= eps else 0 for j in range(n)] for i in range(n)]
+    vlens: list[int] = []
+    for j in range(n):
+        run = 0
+        for i in range(n):
+            if i != j and rec[i][j]:
+                run += 1
+            else:
+                if run >= 2:
+                    vlens.append(run)
+                run = 0
+        if run >= 2:
+            vlens.append(run)
+    return (sum(vlens) / len(vlens)) / n if vlens else 0.0
+
+
+def _diversity_entropy_123(xs: Sequence[float], n_bins: int = 5) -> float | None:
+    """Normalized Diversity Entropy (Wang et al. 2020) over cosine similarity of consecutive 2D vectors."""
+    n = len(xs)
+    if n < 8:
+        return None
+    mu = sum(xs) / n
+    y = [x - mu for x in xs]
+    cos_vals: list[float] = []
+    for i in range(n - 2):
+        ax, ay = y[i], y[i + 1]
+        bx, by = y[i + 1], y[i + 2]
+        na = math.sqrt(ax * ax + ay * ay)
+        nb = math.sqrt(bx * bx + by * by)
+        if na <= 1e-18 or nb <= 1e-18:
+            continue
+        c = max(-1.0, min(1.0, (ax * bx + ay * by) / (na * nb)))
+        cos_vals.append(c)
+    if len(cos_vals) < 4:
+        return None
+    bins = [0] * n_bins
+    for c in cos_vals:
+        idx = int(0.5 * (c + 1.0) * n_bins)
+        bins[n_bins - 1 if idx >= n_bins else (0 if idx < 0 else idx)] += 1
+    tot = len(cos_vals)
+    ent = -sum((v / tot) * math.log(v / tot) for v in bins if v > 0)
+    return ent / math.log(n_bins)
+
+
+def _median_cross_rate_123(xs: Sequence[float]) -> float | None:
+    """Fraction of adjacent steps crossing the window median."""
+    n = len(xs)
+    if n < 8:
+        return None
+    med = _qtile_sorted_123(sorted(xs), 0.50)
+    sg = [1 if x >= med else -1 for x in xs]
+    return sum(1 for i in range(1, n) if sg[i] != sg[i - 1]) / (n - 1)
+
+
+def _spec_crest_123(xs: Sequence[float]) -> float | None:
+    """DFT spectral crest factor (peak power / mean power, excluding DC)."""
+    n = len(xs)
+    if n < 8:
+        return None
+    mu = sum(xs) / n
+    y = [x - mu for x in xs]
+    m = n // 2
+    if m < 3:
+        return None
+    two_pi_n = 2.0 * math.pi / n
+    pows: list[float] = []
+    for k in range(1, m + 1):
+        re = 0.0
+        im = 0.0
+        for t in range(n):
+            ang = two_pi_n * k * t
+            re += y[t] * math.cos(ang)
+            im -= y[t] * math.sin(ang)
+        pows.append(re * re + im * im)
+    pmu = sum(pows) / len(pows)
+    return (max(pows) / pmu) if pmu > 1e-18 else None
+
+
+def _inc_entropy_123(xs: Sequence[float]) -> float | None:
+    """Normalized Increment Entropy (Liu et al. 2016) with sign x 3-bin magnitude words (m=2)."""
+    n = len(xs)
+    if n < 8:
+        return None
+    ds = [xs[i] - xs[i - 1] for i in range(1, n)]
+    m = len(ds)
+    rms = math.sqrt(sum(d * d for d in ds) / m)
+    if rms <= 1e-18:
+        return None
+    syms: list[tuple[int, int]] = []
+    for d in ds:
+        sg = 1 if d > 0 else (-1 if d < 0 else 0)
+        mag = 2 if abs(d) >= rms else (1 if abs(d) >= 0.4 * rms else 0)
+        syms.append((sg, mag))
+    cnt: dict[tuple[tuple[int, int], tuple[int, int]], int] = {}
+    for i in range(len(syms) - 1):
+        word = (syms[i], syms[i + 1])
+        cnt[word] = cnt.get(word, 0) + 1
+    tot = len(syms) - 1
+    if tot < 3:
+        return None
+    ent = -sum((v / tot) * math.log(v / tot) for v in cnt.values())
+    return ent / math.log(max(2, tot))
+
+
+def _jac_overlap_series_123(bars: Sequence[DailyBar], window: int) -> list[float] | None:
+    if len(bars) < window + 1:
+        return None
+    sub = bars[-(window + 1) :]
+    vals: list[float] = []
+    for i in range(1, len(sub)):
+        a, b = sub[i - 1], sub[i]
+        ov = max(0.0, min(a.high, b.high) - max(a.low, b.low))
+        un = max(a.high, b.high) - min(a.low, b.low)
+        vals.append((ov / un) if un > 1e-12 else 0.0)
+    return vals
+
+
+def _lw_bowley_skew(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Bowley skewness of lower-wick ratio series."""
+    if len(bars) < window:
+        return None
+    return _bowley_skew_123([_bar_lw(b) for b in bars[-window:]])
+
+
+def _uw_bowley_skew(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Bowley skewness of upper-wick ratio series."""
+    if len(bars) < window:
+        return None
+    return _bowley_skew_123([_bar_uw(b) for b in bars[-window:]])
+
+
+def _cs_moors_kurt(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Moors octile kurtosis of Corwin-Schultz spread series."""
+    s = _cs_spread_series(bars, window)
+    return _moors_kurt_123(s) if s is not None else None
+
+
+def _clv_rqa_diag_ent(bars: Sequence[DailyBar], window: int) -> float | None:
+    """RQA diagonal-line entropy of CLV series."""
+    if len(bars) < window:
+        return None
+    return _rqa_diag_entropy_123([_bar_clv(b) for b in bars[-window:]])
+
+
+def _lw_rqa_diag_ent(bars: Sequence[DailyBar], window: int) -> float | None:
+    """RQA diagonal-line entropy of lower-wick ratio series."""
+    if len(bars) < window:
+        return None
+    return _rqa_diag_entropy_123([_bar_lw(b) for b in bars[-window:]])
+
+
+def _clv_rqa_trap_time(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Normalized RQA trapping time of CLV series."""
+    if len(bars) < window:
+        return None
+    return _rqa_trapping_time_123([_bar_clv(b) for b in bars[-window:]])
+
+
+def _uw_diversity_ent(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Diversity Entropy of upper-wick ratio series."""
+    if len(bars) < window:
+        return None
+    return _diversity_entropy_123([_bar_uw(b) for b in bars[-window:]])
+
+
+def _roc_diversity_ent(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Diversity Entropy of intraday log(C/O) series."""
+    if len(bars) < window:
+        return None
+    return _diversity_entropy_123([_bar_roc(b) for b in bars[-window:]])
+
+
+def _lw_diversity_ent(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Diversity Entropy of lower-wick ratio series."""
+    if len(bars) < window:
+        return None
+    return _diversity_entropy_123([_bar_lw(b) for b in bars[-window:]])
+
+
+def _bf_diversity_ent(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Diversity Entropy of body-fill ratio series."""
+    if len(bars) < window:
+        return None
+    return _diversity_entropy_123([(abs(b.close - b.open) / (b.high - b.low)) if b.high > b.low else 0.0 for b in bars[-window:]])
+
+
+def _jac_med_cross_rate(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Median-crossing rate of adjacent-bar Jaccard overlap series."""
+    s = _jac_overlap_series_123(bars, window)
+    return _median_cross_rate_123(s) if s is not None else None
+
+
+def _uw_med_cross_rate(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Median-crossing rate of upper-wick ratio series."""
+    if len(bars) < window:
+        return None
+    return _median_cross_rate_123([_bar_uw(b) for b in bars[-window:]])
+
+
+def _lw_spec_crest(bars: Sequence[DailyBar], window: int) -> float | None:
+    """DFT spectral crest factor of lower-wick ratio series."""
+    if len(bars) < window:
+        return None
+    return _spec_crest_123([_bar_lw(b) for b in bars[-window:]])
+
+
+def _roc_inc_entropy(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Increment Entropy of intraday log(C/O) series."""
+    if len(bars) < window:
+        return None
+    return _inc_entropy_123([_bar_roc(b) for b in bars[-window:]])
+
+
+def _clv_inc_entropy(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Increment Entropy of CLV series."""
+    if len(bars) < window:
+        return None
+    return _inc_entropy_123([_bar_clv(b) for b in bars[-window:]])
+
+
 def detect_swing_ar_dvl1_15_ge34_gc85_hv10_nr4_grn_long(
     ticker: str,
     instrument_id: str,
@@ -36008,6 +36304,866 @@ def detect_swing_oi_jn60_p075_clv_lam_20_le47_brk5_grn_long(
     )
 
 
+
+def detect_swing_lw_bow_12_ge38_gc85_dry80_maru_grn_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a dry green marubozu (vol <= 0.80x) under gap coil <= 0.85 & LW Bowley skew >= +0.38 (TQBR).
+
+    Iter 123 (exact 514-AP CD5): n=136(T=61), WR=56.62%, +0.888%, PF=1.70, oo=+0.594%(56.4%),
+    ovA=0.382, uqA=84/+0.42%, tCl=+1.07, ctrl=4/4, PLAT=4(9)/27, 4/4y>+0.36%, [7/8].
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    rng = last.high - last.low
+    if rng <= 0.0 or last.close <= last.open or (last.close - last.open) / rng < 0.70:
+        return None
+    gc = _gap_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if gc is None or gc > 0.85 or vr is None or vr > 0.80:
+        return None
+    fv = _lw_bowley_skew(wb, 12)
+    if fv is None or fv < 0.38:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_lw_bow_12_ge38_gc85_dry80_maru_grn_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Асимметрия Боули нижней тени 12д (lw_bow = {fv:+.2f} ≥ +0.38) и сжатие гэпов gc={gc:.2f} ≤ 0.85",
+            f"тихий зелёный марубозу при объёме {vr:.2f}× ≤ 0.80× (TQBR, лонг)",
+        ),
+    )
+
+
+def detect_swing_cs_mor_15_le56_bc90_hv09_brk5_grn_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a green 5d-high breakout (vol >= 0.90x) under body coil <= 0.90 & CS Moors kurtosis <= 0.56 (TQBR).
+
+    Iter 123 (exact 514-AP CD5): n=117(T=58), WR=56.41%, +0.776%, PF=1.58, oo=+0.973%(63.8%),
+    ovA=0.436, uqA=66/+0.27%, tCl=+1.62, ctrl=4/4, PLAT=6(6)/27, [8/8].
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    if last.high - last.low <= 0.0 or last.close <= last.open:
+        return None
+    if last.close <= max(b.high for b in wb[-6:-1]):
+        return None
+    bc = _body_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if bc is None or bc > 0.90 or vr is None or vr < 0.90:
+        return None
+    fv = _cs_moors_kurt(wb, 15)
+    if fv is None or fv > 0.56:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_cs_mor_15_le56_bc90_hv09_brk5_grn_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Низкий эксцесс Мурса CS-спреда 15д (cs_mor = {fv:.2f} ≤ 0.56) и сжатие тел bc={bc:.2f} ≤ 0.90",
+            f"зелёный пробой 5д макс. при объёме {vr:.2f}× ≥ 0.90× (TQBR, лонг)",
+        ),
+    )
+
+
+def detect_swing_cs_mor_12_le56_gc85_mstar_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a morning star under gap coil <= 0.85 & CS Moors kurtosis <= 0.56 (TQBR).
+
+    Iter 123 (exact 514-AP CD5): n=139(T=61), WR=58.27%, +0.843%, PF=1.65, oo=+1.333%(62.5%),
+    ovA=0.432, ovD=0.410, uqD=AP/82/+0.79%, dSR=+0.006, PLAT=7(7)/27, [6/8].
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last, p1, p2 = wb[-1], wb[-2], wb[-3]
+    p2_rng = p2.high - p2.low
+    p1_rng = p1.high - p1.low
+    if last.high - last.low <= 0.0 or last.close <= last.open or p2_rng <= 0.0 or p1_rng <= 0.0:
+        return None
+    if not (
+        p2.close < p2.open
+        and abs(p2.close - p2.open) / p2_rng >= 0.45
+        and abs(p1.close - p1.open) / p1_rng <= 0.35
+        and last.close > 0.5 * (p2.open + p2.close)
+    ):
+        return None
+    gc = _gap_coil_5_20(wb)
+    if gc is None or gc > 0.85:
+        return None
+    fv = _cs_moors_kurt(wb, 12)
+    if fv is None or fv > 0.56:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_cs_mor_12_le56_gc85_mstar_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Низкий эксцесс Мурса CS-спреда 12д (cs_mor = {fv:.2f} ≤ 0.56) и сжатие гэпов gc={gc:.2f} ≤ 0.85",
+            "утренняя звезда (TQBR, лонг)",
+        ),
+    )
+
+
+def detect_swing_clv_ren_15_le14_cc90_dry85_lo5_fail_grn_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a green failed 5d-low break (vol <= 0.85x) under CLV coil <= 0.90 & CLV RQA diag entropy <= 0.14 (TQBR).
+
+    Iter 123 (exact 514-AP CD5): n=60(T=43), WR=61.67%, +0.878%, PF=1.79, oo=+1.411%(70.8%),
+    ovA=0.417, uqA=AP/35/+0.34%, tCl=+1.88, dSR=+0.010, ctrl=4/4, PLAT=8(10)/27, [6/8].
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    if last.high - last.low <= 0.0 or last.close <= last.open:
+        return None
+    lo5 = min(b.low for b in wb[-6:-1])
+    if not (last.low < lo5 and last.close > lo5):
+        return None
+    cc = _clv_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if cc is None or cc > 0.90 or vr is None or vr > 0.85:
+        return None
+    fv = _clv_rqa_diag_ent(wb, 15)
+    if fv is None or fv > 0.14:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_clv_ren_15_le14_cc90_dry85_lo5_fail_grn_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Низкая диагональная энтропия RQA CLV 15д (clv_ren = {fv:.2f} ≤ 0.14) и сжатие CLV cc={cc:.2f} ≤ 0.90",
+            f"тихий зелёный ложный пробой 5д мин. при объёме {vr:.2f}× ≤ 0.85× (TQBR, лонг)",
+        ),
+    )
+
+
+def detect_swing_lw_ren_15_le14_rc90_hv09_twzr_bot_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a tweezer bottom (vol >= 0.90x) under range coil <= 0.90 & LW RQA diag entropy <= 0.14 (TQBR).
+
+    Iter 123 (exact 514-AP CD5): n=47(T=31), WR=61.70%, +0.835%, PF=1.94, oo=+0.829%(57.9%),
+    ovA=0.426, uqA=AP/27/+0.44%, uqD=AP/29/+0.66%, tCl=+1.84, dSR=+0.001, ctrl=4/4, PLAT=5(8)/27, [8/8].
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last, p1 = wb[-1], wb[-2]
+    tol = 0.002 * max(last.close, 1e-9)
+    if last.high - last.low <= 0.0 or not (p1.close < p1.open and last.close > last.open and abs(last.low - p1.low) <= tol):
+        return None
+    rc = _range_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if rc is None or rc > 0.90 or vr is None or vr < 0.90:
+        return None
+    fv = _lw_rqa_diag_ent(wb, 15)
+    if fv is None or fv > 0.14:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_lw_ren_15_le14_rc90_hv09_twzr_bot_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Низкая диагональная энтропия RQA нижней тени 15д (lw_ren = {fv:.2f} ≤ 0.14) и сжатие диапазона rc={rc:.2f} ≤ 0.90",
+            f"пинцет-дно при объёме {vr:.2f}× ≥ 0.90× (TQBR, лонг)",
+        ),
+    )
+
+
+def detect_swing_uw_div_20_le83_rc90_dry80_bull_harami_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a quiet bullish harami (vol <= 0.80x) under range coil <= 0.90 & UW Diversity Entropy <= 0.83 (TQBR).
+
+    Iter 123 (exact 514-AP CD5): n=181(T=60), WR=54.14%, +0.627%, PF=1.50, oo=+0.532%(52.1%),
+    ovA=0.381, tCl=+1.60, dSR=+0.007, ctrl=4/4, PLAT=5(6)/27, 4/4y>+0.52%, [5/8].
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last, p1 = wb[-1], wb[-2]
+    if last.high - last.low <= 0.0:
+        return None
+    body = abs(last.close - last.open)
+    p1_body = abs(p1.close - p1.open)
+    if not (
+        p1.close < p1.open
+        and last.close > last.open
+        and max(last.open, last.close) <= p1.open
+        and min(last.open, last.close) >= p1.close
+        and body < p1_body
+    ):
+        return None
+    rc = _range_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if rc is None or rc > 0.90 or vr is None or vr > 0.80:
+        return None
+    fv = _uw_diversity_ent(wb, 20)
+    if fv is None or fv > 0.83:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_uw_div_20_le83_rc90_dry80_bull_harami_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Низкая энтропия разнообразия верхней тени 20д (uw_div = {fv:.2f} ≤ 0.83) и сжатие диапазона rc={rc:.2f} ≤ 0.90",
+            f"тихое бычье харами при объёме {vr:.2f}× ≤ 0.80× (TQBR, лонг)",
+        ),
+    )
+
+
+def detect_swing_jac_mcr_12_le37_gc85_dry85_hang_man_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a quiet hanging man (vol <= 0.85x) under gap coil <= 0.85 & Jaccard MCR <= 0.37 (TQBR).
+
+    Iter 123 (exact 514-AP CD5): n=151(T=57), WR=64.24%, +0.789%, PF=1.63, oo=+0.786%(60.7%),
+    ovA=0.450, ovD=0.417, uqA=83/+0.35%, tCl=+1.67, PLAT=10(12)/27, 4/4y>+0.33%, [8/8].
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    rng = last.high - last.low
+    if rng <= 0.0:
+        return None
+    body = abs(last.close - last.open)
+    uw = last.high - max(last.open, last.close)
+    lw = min(last.open, last.close) - last.low
+    if not (body > 0.0 and body / rng <= 0.35 and lw >= 2.0 * body and uw <= 0.25 * rng):
+        return None
+    gc = _gap_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if gc is None or gc > 0.85 or vr is None or vr > 0.85:
+        return None
+    fv = _jac_med_cross_rate(wb, 12)
+    if fv is None or fv > 0.37:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_jac_mcr_12_le37_gc85_dry85_hang_man_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Низкая частота пересечения медианы перекрытий Жаккара 12д (jac_mcr = {fv:.2f} ≤ 0.37) и сжатие гэпов gc={gc:.2f} ≤ 0.85",
+            f"тихий повешенный при объёме {vr:.2f}× ≤ 0.85× (TQBR, шорт)",
+        ),
+    )
+
+
+def detect_swing_roc_div_25_le86_bc90_dry80_evstar_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a quiet evening star (vol <= 0.80x) under body coil <= 0.90 & ROC Diversity Entropy <= 0.86 (TQBR).
+
+    Iter 123 (exact 514-AP CD5): n=26(T=22), WR=65.38%, +1.264%, PF=2.01, oo=+1.985%(81.8%),
+    ovA=0.385, uqA=16/+1.15%, ctrl=4/4, PLAT=15(17)/27, 3/3y>+0.34%, [4/8].
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last, p1, p2 = wb[-1], wb[-2], wb[-3]
+    p2_rng = p2.high - p2.low
+    p1_rng = p1.high - p1.low
+    if last.high - last.low <= 0.0 or last.close >= last.open or p2_rng <= 0.0 or p1_rng <= 0.0:
+        return None
+    if not (
+        p2.close > p2.open
+        and abs(p2.close - p2.open) / p2_rng >= 0.45
+        and abs(p1.close - p1.open) / p1_rng <= 0.35
+        and last.close < 0.5 * (p2.open + p2.close)
+    ):
+        return None
+    bc = _body_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if bc is None or bc > 0.90 or vr is None or vr > 0.80:
+        return None
+    fv = _roc_diversity_ent(wb, 25)
+    if fv is None or fv > 0.86:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_roc_div_25_le86_bc90_dry80_evstar_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Низкая энтропия разнообразия доходности 25д (roc_div = {fv:.2f} ≤ 0.86) и сжатие тел bc={bc:.2f} ≤ 0.90",
+            f"тихая вечерняя звезда при объёме {vr:.2f}× ≤ 0.80× (TQBR, шорт)",
+        ),
+    )
+
+
+def detect_swing_uw_bow_15_ge47_dry85_nr7_red_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a quiet red NR7 bar (vol <= 0.85x) under UW Bowley skewness >= +0.47 (TQBR).
+
+    Iter 123 (exact 514-AP CD5): n=562(T=71), WR=58.90%, +0.546%, PF=1.39, oo=+0.961%(60.0%),
+    ovA=0.436, tCl=+2.02, ctrl=4/3, PLAT=5(5)/9, 4/4y>+0.06%, [7/8].
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    rng = last.high - last.low
+    if rng <= 0.0 or last.close >= last.open:
+        return None
+    if rng > min(b.high - b.low for b in wb[-7:-1]) + 1e-12:
+        return None
+    vr = _vol_ratio_20(wb)
+    if vr is None or vr > 0.85:
+        return None
+    fv = _uw_bowley_skew(wb, 15)
+    if fv is None or fv < 0.47:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_uw_bow_15_ge47_dry85_nr7_red_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Асимметрия Боули верхней тени 15д (uw_bow = {fv:+.2f} ≥ +0.47)",
+            f"тихий красный NR7 при объёме {vr:.2f}× ≤ 0.85× (TQBR, шорт)",
+        ),
+    )
+
+
+def detect_swing_bf_div_25_ge97_hv10_nr4_red_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a red NR4 bar (vol >= 1.00x) under body-fill Diversity Entropy >= 0.97 (TQBR).
+
+    Iter 123 (exact 514-AP CD5): n=191(T=66), WR=59.69%, +0.476%, PF=1.34, oo=+0.464%(54.5%),
+    ovA=0.445, tCl=+1.63, ctrl=4/3, 4/4y>+0.20%, [5/8].
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    rng = last.high - last.low
+    if rng <= 0.0 or last.close >= last.open:
+        return None
+    if rng > min(b.high - b.low for b in wb[-4:-1]) + 1e-12:
+        return None
+    vr = _vol_ratio_20(wb)
+    if vr is None or vr < 1.00:
+        return None
+    fv = _bf_diversity_ent(wb, 25)
+    if fv is None or fv < 0.97:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_bf_div_25_ge97_hv10_nr4_red_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Высокая энтропия разнообразия тела 25д (bf_div = {fv:.2f} ≥ 0.97)",
+            f"красный NR4 при объёме {vr:.2f}× ≥ 1.00× (TQBR, шорт)",
+        ),
+    )
+
+
+def detect_swing_lw_scr_10_le192_cc90_hv10_brk5_grn_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a crypto perp green 5d-high breakout (vol >= 1.00x) under CLV coil <= 0.90 & LW spectral crest <= 1.92 (OKX3).
+
+    Strictly ``_SPBDMFUT`` + ``_is_crypto_perp``, non-gap, OKXEQ:0.
+    Iter 123 (exact 514-AP CD5): n=27(T=5), WR=66.67%, +2.544%, PF=2.81, oo=+0.792%(63.6%),
+    ovD=0.407, uqD=aP/16/+3.96%, tCl=+2.04, dSR=+0.073, dDD=+2.80pp, ctrl=4/4, PLAT=6(9)/27, LOO=4(5)/5, 4/4y>+0.30%, [7/8].
+    """
+    if not bars or not instrument_id.upper().endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    ws = bars[-120:]
+    if len(ws) < 35:
+        return None
+    last = ws[-1]
+    if last.high - last.low <= 0.0 or last.close <= last.open:
+        return None
+    if last.close <= max(b.high for b in ws[-6:-1]):
+        return None
+    cc = _clv_coil_5_20(ws)
+    vr = _vol_ratio_20(ws)
+    if cc is None or cc > 0.90 or vr is None or vr < 1.00:
+        return None
+    fv = _lw_spec_crest(ws, 10)
+    if fv is None or fv > 1.92:
+        return None
+    atr14 = compute_daily_atr(ws[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_lw_scr_10_le192_cc90_hv10_brk5_grn_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Низкий спектральный крест-фактор нижней тени 10д (lw_scr = {fv:.2f} ≤ 1.92) и сжатие CLV cc={cc:.2f} ≤ 0.90",
+            f"зелёный пробой 5д макс. на объёме {vr:.2f}× ≥ 1.00× (крипто 24/7, лонг)",
+        ),
+    )
+
+
+def detect_swing_lw_div_30_le90_bc90_dry90_doji30_r5n_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a crypto perp doji after 5d drop (vol <= 0.90x) under body coil <= 0.90 & LW Diversity Entropy <= 0.90 (OKX3).
+
+    Strictly ``_SPBDMFUT`` + ``_is_crypto_perp``, non-gap, OKXEQ:0.
+    Iter 123 (exact 514-AP CD5): n=30(T=5), WR=66.67%, +1.902%, PF=2.66, oo=+1.536%(75.0%),
+    ovD=0.433, uqD=aP/17/+0.96%, tCl=+2.14, dSR=+0.049, ctrl=4/4, PLAT=5(15)/27, LOO=4(5)/5, 3/3y>+1.06%, [7/8].
+    """
+    if not bars or not instrument_id.upper().endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    ws = bars[-120:]
+    if len(ws) < 35:
+        return None
+    last = ws[-1]
+    rng = last.high - last.low
+    if rng <= 0.0 or abs(last.close - last.open) / rng > 0.30 or last.close >= ws[-6].close:
+        return None
+    bc = _body_coil_5_20(ws)
+    vr = _vol_ratio_20(ws)
+    if bc is None or bc > 0.90 or vr is None or vr > 0.90:
+        return None
+    fv = _lw_diversity_ent(ws, 30)
+    if fv is None or fv > 0.90:
+        return None
+    atr14 = compute_daily_atr(ws[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_lw_div_30_le90_bc90_dry90_doji30_r5n_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Низкая энтропия разнообразия нижней тени 30д (lw_div = {fv:.2f} ≤ 0.90) и сжатие тел bc={bc:.2f} ≤ 0.90",
+            f"доджи после 5д падения при объёме {vr:.2f}× ≤ 0.90× (крипто 24/7, лонг)",
+        ),
+    )
+
+
+def detect_swing_clv_tt_12_le17_rc90_dry80_twzr_bot_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a crypto perp tweezer bottom (vol <= 0.80x) under range coil <= 0.90 & CLV RQA trapping time <= 0.17 (OKX3).
+
+    Strictly ``_SPBDMFUT`` + ``_is_crypto_perp``, non-gap, OKXEQ:0.
+    Iter 123 (exact 514-AP CD5): n=23(T=5), WR=69.57%, +1.676%, PF=2.10, oo=+2.096%(80.0%),
+    ovD=0.435, uqD=13/+0.09%, dSR=+0.005, ctrl=4/4, PLAT=5(7)/27, LOO=1(4)/5, 4/4y>+1.33%, [4/8].
+    """
+    if not bars or not instrument_id.upper().endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    ws = bars[-120:]
+    if len(ws) < 35:
+        return None
+    last, p1 = ws[-1], ws[-2]
+    tol = 0.002 * max(last.close, 1e-9)
+    if last.high - last.low <= 0.0 or not (p1.close < p1.open and last.close > last.open and abs(last.low - p1.low) <= tol):
+        return None
+    rc = _range_coil_5_20(ws)
+    vr = _vol_ratio_20(ws)
+    if rc is None or rc > 0.90 or vr is None or vr > 0.80:
+        return None
+    fv = _clv_rqa_trap_time(ws, 12)
+    if fv is None or fv > 0.17:
+        return None
+    atr14 = compute_daily_atr(ws[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_clv_tt_12_le17_rc90_dry80_twzr_bot_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Низкое время захвата RQA CLV 12д (clv_tt = {fv:.2f} ≤ 0.17) и сжатие диапазона rc={rc:.2f} ≤ 0.90",
+            f"пинцет-дно при объёме {vr:.2f}× ≤ 0.80× (крипто 24/7, лонг)",
+        ),
+    )
+
+
+def detect_swing_uw_mcr_15_ge57_dry105_sweep10_red_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a crypto perp red 10d-high sweep (vol <= 1.05x) under UW median-crossing rate >= 0.57 (OKX3).
+
+    Strictly ``_SPBDMFUT`` + ``_is_crypto_perp``, non-gap, OKXEQ:0.
+    Iter 123 (exact 514-AP CD5): n=27(T=5), WR=70.37%, +1.928%, PF=3.01, oo=+1.776%(72.7%),
+    ovA=0.444, ovD=0.444, uqA=15/+0.58%, tCl=+2.13, dSR=+0.002, ctrl=4/3, PLAT=2(5)/9, LOO=4(5)/5, 4/4y>+0.25%, [7/8].
+    """
+    if not bars or not instrument_id.upper().endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    ws = bars[-120:]
+    if len(ws) < 35:
+        return None
+    last = ws[-1]
+    if last.high - last.low <= 0.0 or last.close >= last.open:
+        return None
+    hi10 = max(b.high for b in ws[-11:-1])
+    if not (last.high > hi10 and last.close < hi10):
+        return None
+    vr = _vol_ratio_20(ws)
+    if vr is None or vr > 1.05:
+        return None
+    fv = _uw_med_cross_rate(ws, 15)
+    if fv is None or fv < 0.57:
+        return None
+    atr14 = compute_daily_atr(ws[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_uw_mcr_15_ge57_dry105_sweep10_red_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Высокая частота пересечения медианы верхней тени 15д (uw_mcr = {fv:.2f} ≥ 0.57)",
+            f"красный вынос 10д макс. при объёме {vr:.2f}× ≤ 1.05× (крипто 24/7, шорт)",
+        ),
+    )
+
+
+def detect_swing_roc_inc_30_le81_dry105_bear_harami_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a crypto perp bearish harami (vol <= 1.05x) under ROC Increment Entropy <= 0.81 (OKX3).
+
+    Strictly ``_SPBDMFUT`` + ``_is_crypto_perp``, non-gap, OKXEQ:0.
+    Iter 123 (exact 514-AP CD5): n=50(T=5), WR=64.00%, +1.565%, PF=2.03, oo=+1.492%(70.0%),
+    ovD=0.440, uqD=28/+0.25%, tCl=+1.84, dDD=+4.26pp, ctrl=4/3, PLAT=6(7)/9, LOO=4(5)/5, [7/8].
+    """
+    if not bars or not instrument_id.upper().endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    ws = bars[-120:]
+    if len(ws) < 35:
+        return None
+    last, p1 = ws[-1], ws[-2]
+    if last.high - last.low <= 0.0:
+        return None
+    body = abs(last.close - last.open)
+    p1_body = abs(p1.close - p1.open)
+    if not (
+        p1.close > p1.open
+        and last.close < last.open
+        and max(last.open, last.close) <= p1.close
+        and min(last.open, last.close) >= p1.open
+        and body < p1_body
+    ):
+        return None
+    vr = _vol_ratio_20(ws)
+    if vr is None or vr > 1.05:
+        return None
+    fv = _roc_inc_entropy(ws, 30)
+    if fv is None or fv > 0.81:
+        return None
+    atr14 = compute_daily_atr(ws[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_roc_inc_30_le81_dry105_bear_harami_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Низкая энтропия приращений доходности 30д (roc_inc = {fv:.2f} ≤ 0.81)",
+            f"медвежье харами при объёме {vr:.2f}× ≤ 1.05× (крипто 24/7, шорт)",
+        ),
+    )
+
+
+def detect_swing_clv_ren_10_ge33_dry105_hi5_fail_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a crypto perp failed 5d-high break (vol <= 1.05x) under CLV RQA diag entropy >= 0.33 (OKX3).
+
+    Strictly ``_SPBDMFUT`` + ``_is_crypto_perp``, non-gap, OKXEQ:0.
+    Iter 123 (exact 514-AP CD5): n=25(T=5), WR=64.00%, +1.078%, PF=1.71, oo=+0.990%(60.0%),
+    ovA=0.360, ovD=0.320, uqA=16/+0.15%, ctrl=4/3, LOO=2(4)/5, 4/4y>+0.10%, [6/8].
+    """
+    if not bars or not instrument_id.upper().endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    ws = bars[-120:]
+    if len(ws) < 35:
+        return None
+    last = ws[-1]
+    if last.high - last.low <= 0.0 or last.close >= last.open:
+        return None
+    hi5 = max(b.high for b in ws[-6:-1])
+    if not (last.high > hi5 and last.close < hi5):
+        return None
+    vr = _vol_ratio_20(ws)
+    if vr is None or vr > 1.05:
+        return None
+    fv = _clv_rqa_diag_ent(ws, 10)
+    if fv is None or fv < 0.33:
+        return None
+    atr14 = compute_daily_atr(ws[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_clv_ren_10_ge33_dry105_hi5_fail_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Высокая диагональная энтропия RQA CLV 10д (clv_ren = {fv:.2f} ≥ 0.33)",
+            f"ложный пробой 5д макс. при объёме {vr:.2f}× ≤ 1.05× (крипто 24/7, шорт)",
+        ),
+    )
+
+
+def detect_swing_oi_jn60_p075_clv_inc_15_le88_lo5_fail_grn_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Long a green failed 5d-low break under FUTOI jur_net Z60 >= +0.75 & CLV Increment Entropy <= 0.88 (SPBFUT).
+
+    Pure stdlib non-``dOI`` ``_SPBFUT`` LONG setup (outside ``maru_grn_L``) with full-window 60d OI jump guard (0.4..2.5).
+    Iter 123 (FUTOI 3Y DUAL CD5, 2026-12-25, exact 514-AP):
+    - SP2Y [AP]: n=41(T=13), WR=53.7%, +0.426%, PF=1.40, H=(+0.28,+0.57), ctrl=4/4, PLAT=16/27, LOSO=10/13.
+    - SP_FRONT [AP]: n=20(T=12), WR=60.0%, +0.472%, PF=1.55, H=(+0.09,+0.86), ovA=0.400, ovD=0.300, uq=12/+0.62%, dSR=+0.087.
+    """
+    iu = instrument_id.upper()
+    if not bars or not positioning_history or not iu.endswith("_SPBFUT") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    if last.high - last.low <= 0.0 or last.close <= last.open:
+        return None
+    lo5 = min(b.low for b in wb[-6:-1])
+    if not (last.low < lo5 and last.close > lo5):
+        return None
+    fv = _clv_inc_entropy(wb, 15)
+    if fv is None or fv > 0.88:
+        return None
+    lv = _causal_retail_and_jur_net_level_zscores(
+        positioning_history,
+        last.ts.date().isoformat(),
+        window=60,
+    )
+    if lv is None or lv[1] < 0.75:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_oi_jn60_p075_clv_inc_15_le88_lo5_fail_grn_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Набор лонга юрлицами MOEX FUTOI (Z₆₀ jn = {lv[1]:+.2f} ≥ +0.75, t−1)",
+            f"низкая энтропия приращений CLV 15д (clv_inc = {fv:.2f} ≤ 0.88) + зелёный возврат выше 5д мин. (SPBFUT, лонг)",
+        ),
+    )
+
+
 SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
         "swing_tight_3bar_coil_short",
@@ -36521,6 +37677,23 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_lw_dvl1_30_ge19_hv10_bull_harami_crypto_long",
         "swing_roc_hir_12_lem16_dry105_hang_man_crypto_short",
         "swing_oi_jn60_p075_clv_lam_20_le47_brk5_grn_long",
+        "swing_lw_bow_12_ge38_gc85_dry80_maru_grn_long",
+        "swing_cs_mor_15_le56_bc90_hv09_brk5_grn_long",
+        "swing_cs_mor_12_le56_gc85_mstar_long",
+        "swing_clv_ren_15_le14_cc90_dry85_lo5_fail_grn_long",
+        "swing_lw_ren_15_le14_rc90_hv09_twzr_bot_long",
+        "swing_uw_div_20_le83_rc90_dry80_bull_harami_long",
+        "swing_jac_mcr_12_le37_gc85_dry85_hang_man_short",
+        "swing_roc_div_25_le86_bc90_dry80_evstar_short",
+        "swing_uw_bow_15_ge47_dry85_nr7_red_short",
+        "swing_bf_div_25_ge97_hv10_nr4_red_short",
+        "swing_lw_scr_10_le192_cc90_hv10_brk5_grn_crypto_long",
+        "swing_lw_div_30_le90_bc90_dry90_doji30_r5n_crypto_long",
+        "swing_clv_tt_12_le17_rc90_dry80_twzr_bot_crypto_long",
+        "swing_uw_mcr_15_ge57_dry105_sweep10_red_crypto_short",
+        "swing_roc_inc_30_le81_dry105_bear_harami_crypto_short",
+        "swing_clv_ren_10_ge33_dry105_hi5_fail_crypto_short",
+        "swing_oi_jn60_p075_clv_inc_15_le88_lo5_fail_grn_long",
         "swing_pb2_hv10_s50_crypto_short",
         "swing_tax_bwick20_short",
         "swing_bwick20_grn_short",
@@ -36965,6 +38138,22 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_cs_dco_30_le17_hv09_twzr_bot_crypto_long,
     detect_swing_lw_dvl1_30_ge19_hv10_bull_harami_crypto_long,
     detect_swing_roc_hir_12_lem16_dry105_hang_man_crypto_short,
+    detect_swing_lw_bow_12_ge38_gc85_dry80_maru_grn_long,
+    detect_swing_cs_mor_15_le56_bc90_hv09_brk5_grn_long,
+    detect_swing_cs_mor_12_le56_gc85_mstar_long,
+    detect_swing_clv_ren_15_le14_cc90_dry85_lo5_fail_grn_long,
+    detect_swing_lw_ren_15_le14_rc90_hv09_twzr_bot_long,
+    detect_swing_uw_div_20_le83_rc90_dry80_bull_harami_long,
+    detect_swing_jac_mcr_12_le37_gc85_dry85_hang_man_short,
+    detect_swing_roc_div_25_le86_bc90_dry80_evstar_short,
+    detect_swing_uw_bow_15_ge47_dry85_nr7_red_short,
+    detect_swing_bf_div_25_ge97_hv10_nr4_red_short,
+    detect_swing_lw_scr_10_le192_cc90_hv10_brk5_grn_crypto_long,
+    detect_swing_lw_div_30_le90_bc90_dry90_doji30_r5n_crypto_long,
+    detect_swing_clv_tt_12_le17_rc90_dry80_twzr_bot_crypto_long,
+    detect_swing_uw_mcr_15_ge57_dry105_sweep10_red_crypto_short,
+    detect_swing_roc_inc_30_le81_dry105_bear_harami_crypto_short,
+    detect_swing_clv_ren_10_ge33_dry105_hi5_fail_crypto_short,
     detect_swing_g2_uwick40_vr08_s50_crypto_short,
 )
 
@@ -37052,6 +38241,7 @@ SWING_LAB_POSITIONING_DETECTORS: tuple[SwingLabPositioningDetectorFn, ...] = (
     detect_swing_oi_lsp60_p125_clv_ac3_25_lem093_hang_man_short,
     detect_swing_oi_rl60_m075_bf_de_15_ge91_sweep10_grn_long,
     detect_swing_oi_jn60_p075_clv_lam_20_le47_brk5_grn_long,
+    detect_swing_oi_jn60_p075_clv_inc_15_le88_lo5_fail_grn_long,
 )
 
 
