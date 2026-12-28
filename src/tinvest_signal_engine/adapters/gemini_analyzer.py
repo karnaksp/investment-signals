@@ -180,12 +180,15 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
         )
 
         url = f"{GEMINI_API_BASE}/models/{self._gatekeeper_model}:generateContent"
+        gen_cfg: dict[str, Any] = {
+            "maxOutputTokens": 64,
+            "temperature": 0.0,
+        }
+        if "lite" not in self._gatekeeper_model.lower() and "pro" not in self._gatekeeper_model.lower():
+            gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "maxOutputTokens": 6,
-                "temperature": 0.0,
-            },
+            "generationConfig": gen_cfg,
         }
 
         try:
@@ -897,15 +900,17 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
 - "direction_hint": string ("BULLISH" | "BEARISH" | "MIXED" | "NEUTRAL")
 """
         url = f"{GEMINI_API_BASE}/models/{self._analyzer_model}:generateContent"
+        is_pro_model = "pro" in self._analyzer_model.lower()
+        gen_cfg: dict[str, Any] = {
+            "responseMimeType": "application/json",
+            "maxOutputTokens": 1400 if is_pro_model else 900,
+            "temperature": 0.15,
+            "thinkingConfig": {"thinkingBudget": 256 if is_pro_model else 0},
+        }
         payload: dict[str, Any] = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"parts": [{"text": user_prompt}]}],
-            "generationConfig": {
-                "responseMimeType": "application/json",
-                "maxOutputTokens": 900,
-                "temperature": 0.15,
-                "thinkingConfig": {"thinkingBudget": 0},
-            },
+            "generationConfig": gen_cfg,
         }
         try:
             resp = self._post_with_fallback(url, payload)
@@ -919,9 +924,10 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             candidates = data.get("candidates") or []
             if not candidates:
                 return None
-            raw_text = (
-                candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
-            )
+            parts = candidates[0].get("content", {}).get("parts", [])
+            raw_text = "".join(
+                str(p.get("text") or "") for p in parts if not p.get("thought")
+            ).strip()
             if raw_text.startswith("```"):
                 raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.IGNORECASE).strip()
             parsed = json.loads(raw_text)
@@ -971,7 +977,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             current_model = match.group(1)
 
         models_to_try = [current_model]
-        for fb in ("gemini-flash-lite-latest", "gemini-3-flash-preview"):
+        for fb in ("gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3-flash-preview"):
             if fb not in models_to_try:
                 models_to_try.append(fb)
 
@@ -982,9 +988,17 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 else url
             )
             curr_payload = dict(payload)
-            if "lite" in model.lower() and "thinkingConfig" in curr_payload.get("generationConfig", {}):
+            if "thinkingConfig" in curr_payload.get("generationConfig", {}):
                 gen_cfg = dict(curr_payload.get("generationConfig", {}))
-                gen_cfg.pop("thinkingConfig", None)
+                if "lite" in model.lower():
+                    gen_cfg.pop("thinkingConfig", None)
+                elif "pro" in model.lower():
+                    tc = dict(gen_cfg.get("thinkingConfig") or {})
+                    if tc.get("thinkingBudget") == 0:
+                        tc["thinkingBudget"] = 256
+                        gen_cfg["thinkingConfig"] = tc
+                    if int(gen_cfg.get("maxOutputTokens") or 0) < 1200:
+                        gen_cfg["maxOutputTokens"] = 1400
                 curr_payload["generationConfig"] = gen_cfg
 
             for attempt in range(2):

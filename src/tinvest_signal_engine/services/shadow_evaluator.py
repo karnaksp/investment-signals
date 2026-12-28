@@ -2483,11 +2483,15 @@ def _enrich_breaking_news_candidate_html(
         position_warning=cand.position_warning,
         market_context_lines=_build_breaking_news_market_context(cluster.tickers, moex_prices),
     )
-    model_name = os.getenv("GEMINI_ANALYZER_MODEL") or "gemini-flash-lite-latest"
+    model_name = (
+        os.getenv("BREAKING_NEWS_ANALYZER_MODEL")
+        or os.getenv("GEMINI_BREAKING_NEWS_MODEL")
+        or "gemini-pro-latest"
+    )
     analyzer = GeminiLlmAnalyzer(
         api_key=api_key,
         analyzer_model=model_name,
-        timeout_seconds=float(os.getenv("BREAKING_NEWS_LLM_TIMEOUT_SECONDS") or "12.0"),
+        timeout_seconds=float(os.getenv("BREAKING_NEWS_LLM_TIMEOUT_SECONDS") or "25.0"),
     )
     try:
         digest = analyzer.synthesize_breaking_news(context)
@@ -2572,11 +2576,11 @@ def _check_breaking_news_llm_gate(rc: Any, cand: Any) -> bool | None:
 
     from tinvest_signal_engine.adapters.gemini_analyzer import GeminiLlmAnalyzer
 
-    gate_model = os.getenv("BREAKING_NEWS_GATE_MODEL") or "gemini-flash-lite-latest"
+    gate_model = os.getenv("BREAKING_NEWS_GATE_MODEL") or "gemini-flash-latest"
     analyzer = GeminiLlmAnalyzer(
         api_key=api_key,
         gatekeeper_model=gate_model,
-        timeout_seconds=float(os.getenv("BREAKING_NEWS_GATE_TIMEOUT_SECONDS") or "8.0"),
+        timeout_seconds=float(os.getenv("BREAKING_NEWS_GATE_TIMEOUT_SECONDS") or "12.0"),
     )
     try:
         verdict = analyzer.is_breaking_news_publishable(
