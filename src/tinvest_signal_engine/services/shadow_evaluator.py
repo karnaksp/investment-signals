@@ -149,8 +149,17 @@ def _backfill_missing_prices_from_levels(
     return merged
 
 
+_MOEX_PRICES_TTL_SECONDS = 3600
+_MOEX_LEVELS_TTL_SECONDS = 21600
+_MOEX_LEVELS_REFRESH_BELOW_TTL = 18000
+_MOEX_LEVELS_FAILURE_BACKOFF_SECONDS = 300.0
+_MOEX_LEVELS_RETRY_AFTER_MONO: float = 0.0
+
+
 def refresh_moex_caches_in_redis(rc: Any) -> tuple[dict[str, dict[str, float]], dict[str, dict[str, float]]]:
-    """Fetch latest MOEX prices (every tick) and PDH/PDL levels (TTL 15m) from ClickHouse."""
+    """Fetch latest MOEX prices (fast, every tick) and PDH/PDL levels (hourly, 6h TTL with backoff)."""
+    global _MOEX_LEVELS_RETRY_AFTER_MONO
+
     from tinvest_signal_engine.config import load_secret
     from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapter
 
@@ -170,24 +179,14 @@ def refresh_moex_caches_in_redis(rc: Any) -> tuple[dict[str, dict[str, float]], 
 
     today_msk = (datetime.now(tz=UTC) + timedelta(hours=3)).date()
     adapter = ClickHouseMoexStatsAdapter(
-        base_url=ch_url, database=ch_db, username=ch_user, password=ch_pass
+        base_url=ch_url,
+        database=ch_db,
+        username=ch_user,
+        password=ch_pass,
+        timeout_seconds=15.0,
     )
     try:
-        try:
-            levels_ttl = int(rc.ttl(KEY_MOEX_LEVELS))
-        except Exception:
-            levels_ttl = -2
-        if not levels or levels_ttl < 300:
-            fresh_levels = adapter.fetch_prev_day_levels()
-            if fresh_levels:
-                fresh_levels = {
-                    k: v
-                    for k, v in fresh_levels.items()
-                    if not is_expired_quarterly_forts_contract(k, today=today_msk)
-                }
-            if fresh_levels:
-                rc.set(KEY_MOEX_LEVELS, json.dumps(fresh_levels, ensure_ascii=False), ex=1800)
-                levels = fresh_levels
+        # Step A: fast latest prices first (~2.8s) so live UI/signals never wait on heavy 7d scan.
         fresh_prices = adapter.fetch_latest_prices()
         if fresh_prices:
             fresh_prices = {
@@ -199,8 +198,52 @@ def refresh_moex_caches_in_redis(rc: Any) -> tuple[dict[str, dict[str, float]], 
             fresh_prices = _backfill_missing_prices_from_levels(
                 fresh_prices, levels, today=today_msk
             )
-            rc.set(KEY_MOEX_PRICES, json.dumps(fresh_prices, ensure_ascii=False), ex=900)
+            rc.set(
+                KEY_MOEX_PRICES,
+                json.dumps(fresh_prices, ensure_ascii=False),
+                ex=_MOEX_PRICES_TTL_SECONDS,
+            )
             prices = fresh_prices
+
+        # Step B: heavy 7d PDH/PDL scan once per hour with 6h stale-while-revalidate TTL and 5m failure backoff.
+        try:
+            levels_ttl = int(rc.ttl(KEY_MOEX_LEVELS))
+        except Exception:
+            levels_ttl = -2
+        now_mono = time.monotonic()
+        if (not levels or levels_ttl < _MOEX_LEVELS_REFRESH_BELOW_TTL) and now_mono >= _MOEX_LEVELS_RETRY_AFTER_MONO:
+            fresh_levels = adapter.fetch_prev_day_levels()
+            if fresh_levels:
+                fresh_levels = {
+                    k: v
+                    for k, v in fresh_levels.items()
+                    if not is_expired_quarterly_forts_contract(k, today=today_msk)
+                }
+            if fresh_levels:
+                rc.set(
+                    KEY_MOEX_LEVELS,
+                    json.dumps(fresh_levels, ensure_ascii=False),
+                    ex=_MOEX_LEVELS_TTL_SECONDS,
+                )
+                levels = fresh_levels
+                _MOEX_LEVELS_RETRY_AFTER_MONO = 0.0
+                if fresh_prices:
+                    backfilled = _backfill_missing_prices_from_levels(
+                        fresh_prices, levels, today=today_msk
+                    )
+                    if len(backfilled) > len(fresh_prices):
+                        rc.set(
+                            KEY_MOEX_PRICES,
+                            json.dumps(backfilled, ensure_ascii=False),
+                            ex=_MOEX_PRICES_TTL_SECONDS,
+                        )
+                        prices = backfilled
+            else:
+                _MOEX_LEVELS_RETRY_AFTER_MONO = now_mono + _MOEX_LEVELS_FAILURE_BACKOFF_SECONDS
+                logger.warning(
+                    "MOEX prev-day levels refresh returned empty; backing off for %ds",
+                    int(_MOEX_LEVELS_FAILURE_BACKOFF_SECONDS),
+                )
     finally:
         adapter.close()
     return prices, levels

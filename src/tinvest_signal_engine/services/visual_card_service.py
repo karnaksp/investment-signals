@@ -85,7 +85,7 @@ def _build_ch_adapter() -> ClickHouseMoexStatsAdapter | None:
     if not (ch_url and ch_pass):
         return None
     return ClickHouseMoexStatsAdapter(
-        base_url=ch_url, database=ch_db, username=ch_user, password=ch_pass, timeout_seconds=5.0
+        base_url=ch_url, database=ch_db, username=ch_user, password=ch_pass, timeout_seconds=12.0
     )
 
 

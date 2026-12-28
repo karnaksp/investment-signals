@@ -66,7 +66,7 @@ def test_market_pulse_fallback_scopes_per_instrument_latest_day() -> None:
     adapter = ClickHouseMoexStatsAdapter(base_url="http://localhost:8123", password="x")
     queries: list[str] = []
 
-    def fake_query(sql: str) -> list[dict[str, object]]:
+    def fake_query(sql: str, **_kw: object) -> list[dict[str, object]]:
         queries.append(sql)
         return []
 
@@ -80,7 +80,7 @@ def test_market_pulse_fallback_scopes_per_instrument_latest_day() -> None:
 def test_fetch_prev_day_levels_avoids_two_day_shift_off_hours() -> None:
     adapter = ClickHouseMoexStatsAdapter(base_url="http://localhost:8123", password="x")
 
-    def fake_query(_sql: str) -> list[dict[str, object]]:
+    def fake_query(_sql: str, **_kw: object) -> list[dict[str, object]]:
         return [
             {"instrument_id": "SBER_TQBR", "d": "2026-12-22", "hi": 268.0, "lo": 262.0, "cl": 266.0, "op": 263.0, "main_cl": 265.5},
             {"instrument_id": "SBER_TQBR", "d": "2026-12-23", "hi": 274.5, "lo": 267.0, "cl": 273.8, "op": 267.5, "main_cl": 273.5},

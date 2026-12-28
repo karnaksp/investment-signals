@@ -348,3 +348,34 @@ def test_check_signal_lifecycles_runs_swing_even_when_intraday_empty(monkeypatch
     sent = shadow_evaluator.check_signal_lifecycles_once(rc)
     assert called == [True]
     assert sent == 3
+
+
+def test_extract_live_price_never_matches_different_futures_expiration() -> None:
+    prices = {
+        "GZU7_SPBFUT": {"last": 10014.5, "ticks_60m": 636.0},
+        "GZH7_SPBFUT": {"last": 9348.0, "ticks_60m": 2081.0},
+        "SRU7_SPBFUT": {"last": 27277.5, "ticks_60m": 654.0},
+        "SRH7_SPBFUT": {"last": 28245.5, "ticks_60m": 1464.0},
+        "BMG7_SPBFUT": {"last": 88.035, "ticks_60m": 2399.0},
+        "BMF7_SPBFUT": {"last": 89.945, "ticks_60m": 3149.0},
+    }
+    assert swing_scanner_service._extract_live_price(prices, "GZH7") == 9348.0
+    assert swing_scanner_service._extract_live_price(prices, "SRH7") == 28245.5
+    assert swing_scanner_service._extract_live_price(prices, "BMF7") == 89.945
+    # Absent expiration must return 0.0 instead of falling back to another contract month.
+    assert swing_scanner_service._extract_live_price(prices, "GZM7") == 0.0
+    assert swing_scanner_service._extract_live_price(prices, "SBER") == 0.0
+
+
+def test_select_swing_universe_prefers_most_liquid_front_contract_by_ticks() -> None:
+    prices = {
+        "GZU7_SPBFUT": {"last": 10014.5, "ticks_60m": 636.0},
+        "GZH7_SPBFUT": {"last": 9348.0, "ticks_60m": 2081.0},
+        "GZM7_SPBFUT": {"last": 9663.5, "ticks_60m": 1042.0},
+        "BMG7_SPBFUT": {"last": 88.035, "ticks_60m": 2399.0},
+        "BMF7_SPBFUT": {"last": 89.945, "ticks_60m": 3149.0},
+    }
+    universe = swing_scanner_service.select_swing_universe(prices)
+    selected = {t for t, _, _ in universe}
+    assert "GZH7" in selected and "GZU7" not in selected and "GZM7" not in selected
+    assert "BMF7" in selected and "BMG7" not in selected

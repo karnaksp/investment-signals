@@ -401,20 +401,22 @@ def test_refresh_moex_caches_proactively_renews_levels_before_ttl_expiry(monkeyp
     fake_cls = _FakeAdapter
     monkeypatch.setattr(mp, "ClickHouseMoexStatsAdapter", fake_cls)
 
-    # Case 1: levels present but TTL < 300s -> must proactively refresh!
+    monkeypatch.setattr(se, "_MOEX_LEVELS_RETRY_AFTER_MONO", 0.0)
+
+    # Case 1: levels present but TTL below refresh threshold -> must proactively refresh!
     fake_cls.calls = {"levels": 0, "prices": 0}
     rc_low = _FakeRedis(ttl_val=120)
     se.refresh_moex_caches_in_redis(rc_low)
     assert fake_cls.calls["levels"] == 1
-    assert (se.KEY_MOEX_PRICES, 900) in rc_low.sets
-    assert (se.KEY_MOEX_LEVELS, 1800) in rc_low.sets
+    assert (se.KEY_MOEX_PRICES, se._MOEX_PRICES_TTL_SECONDS) in rc_low.sets
+    assert (se.KEY_MOEX_LEVELS, se._MOEX_LEVELS_TTL_SECONDS) in rc_low.sets
 
-    # Case 2: levels present and TTL >= 300s -> skip ClickHouse levels query!
+    # Case 2: levels present and TTL fresh (>= refresh threshold) -> skip ClickHouse levels query!
     fake_cls.calls = {"levels": 0, "prices": 0}
-    rc_ok = _FakeRedis(ttl_val=900)
+    rc_ok = _FakeRedis(ttl_val=se._MOEX_LEVELS_REFRESH_BELOW_TTL + 600)
     se.refresh_moex_caches_in_redis(rc_ok)
     assert fake_cls.calls["levels"] == 0
-    assert (se.KEY_MOEX_PRICES, 900) in rc_ok.sets
+    assert (se.KEY_MOEX_PRICES, se._MOEX_PRICES_TTL_SECONDS) in rc_ok.sets
 
 
 def test_stage247_evaluate_live_shadow_session_gate_and_cooldown() -> None:

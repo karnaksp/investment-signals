@@ -192,7 +192,13 @@ def select_swing_universe(moex_prices: Mapping[str, Mapping[str, Any]]) -> list[
             perps.append((ticker, inst_id, class_code))
         elif class_code == "SPBFUT":
             root = canonical_swing_root(ticker)
-            vol = float((rec or {}).get("volume") or (rec or {}).get("turnover_rub") or 0.0)
+            vol = float(
+                (rec or {}).get("volume")
+                or (rec or {}).get("turnover_rub")
+                or (rec or {}).get("ticks_60m")
+                or (rec or {}).get("ticks_5m")
+                or 0.0
+            )
             forts_by_root.setdefault(root, []).append((ticker, inst_id, vol))
 
     forts: list[tuple[str, str, str]] = []
@@ -685,13 +691,15 @@ def _send_swing_close_reply(
 
 
 def _extract_live_price(prices: Mapping[str, Mapping[str, Any]], ticker: str) -> float:
-    target_t = (ticker or "").upper()
-    target_root = canonical_swing_root(target_t)
+    """Return live price matching strictly by exact ticker (never cross-expiration root fallback)."""
+    target_t = (ticker or "").upper().split("_", maxsplit=1)[0].strip()
+    if not target_t:
+        return 0.0
     for iid, rec in prices.items():
         if not isinstance(rec, Mapping):
             continue
-        t_part = iid.split("_", maxsplit=1)[0].upper()
-        if t_part == target_t or (target_root and canonical_swing_root(t_part) == target_root):
+        t_part = iid.split("_", maxsplit=1)[0].upper().strip()
+        if t_part == target_t or iid.upper().strip() == target_t:
             for key in ("last", "price", "close", "last_price"):
                 raw = rec.get(key)
                 if raw is None:

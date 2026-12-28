@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import math
 import os
 import re
 import threading
@@ -106,7 +107,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         database: str = "signal_engine",
         username: str = "investment_signals",
         password: str = "",
-        timeout_seconds: float = 5.0,
+        timeout_seconds: float = 15.0,
     ) -> None:
         if not _SAFE_CH_IDENT_RE.fullmatch(database):
             raise ValueError(f"Invalid ClickHouse database identifier: {database!r}")
@@ -114,18 +115,25 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         self._database = database
         self._username = username
         self._password = password
-        self._client = httpx.Client(timeout=timeout_seconds, trust_env=False)
+        self._timeout_seconds = float(timeout_seconds)
+        self._client = httpx.Client(timeout=self._timeout_seconds, trust_env=False)
 
     def close(self) -> None:
         with contextlib.suppress(Exception):
             self._client.close()
 
-    def _query_json(self, sql: str) -> list[dict[str, Any]]:
+    def _query_json(self, sql: str, *, timeout_seconds: float | None = None) -> list[dict[str, Any]]:
+        eff_timeout = float(timeout_seconds if timeout_seconds is not None else self._timeout_seconds)
         resp = self._client.post(
             self._base_url,
-            params={"database": self._database},
+            params={
+                "database": self._database,
+                "cancel_http_readonly_queries_on_client_close": "1",
+                "max_execution_time": str(max(1, math.ceil(eff_timeout))),
+            },
             content=f"{sql} FORMAT JSONEachRow".encode(),
             auth=(self._username, self._password),
+            timeout=eff_timeout,
         )
         if resp.status_code != 200:
             return []
@@ -149,6 +157,7 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
             day_str = day_obj.strftime("%Y-%m-%d")
             day_start_utc = (datetime(day_obj.year, day_obj.month, day_obj.day, tzinfo=msk_tz) - timedelta(hours=1)).astimezone(UTC)
             since = day_start_utc.strftime("%Y-%m-%d %H:%M:%S")
+            since_date = day_start_utc.strftime("%Y-%m-%d")
             sql = f"""
             SELECT
                 instrument_id,
@@ -166,7 +175,8 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
                        ((toFloat64(ask_price) - toFloat64(bid_price)) / ((toFloat64(bid_price) + toFloat64(ask_price)) / 2.0)) * 10000.0,
                        NULL) AS spread_bps
                 FROM {self._database}.market_reference_ticks
-                WHERE event_at >= toDateTime('{since}')
+                WHERE toDate(event_at) >= toDate('{since_date}')
+                  AND event_at >= toDateTime('{since}')
                   AND toDate(event_at, 'Europe/Moscow') = toDate('{day_str}')
             )
             WHERE px > 0
@@ -379,18 +389,25 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
             """
 
         out: dict[str, dict[str, float]] = {}
+        since_day_date = day_start_utc.strftime("%Y-%m-%d")
         try:
             fast_sql = _build_sql(
-                f"event_at >= toDateTime('{since_day}') "
+                f"toDate(event_at) >= toDate('{since_day_date}') "
+                f"AND event_at >= toDateTime('{since_day}') "
                 f"AND toDate(event_at, 'Europe/Moscow') = toDate('{day_str}')"
             )
-            _parse_rows(self._query_json(fast_sql), out, overwrite=True)
+            _parse_rows(self._query_json(fast_sql, timeout_seconds=15.0), out, overwrite=True)
             if len(out) < min_instruments:
-                since_fallback = (now - timedelta(hours=lookback_hours)).strftime("%Y-%m-%d %H:%M:%S")
-                fallback_sql = _build_latest_day_fallback_sql(f"event_at >= toDateTime('{since_fallback}')")
-                _parse_rows(self._query_json(fallback_sql), out, overwrite=False)
+                since_fallback_dt = now - timedelta(hours=lookback_hours)
+                since_fallback = since_fallback_dt.strftime("%Y-%m-%d %H:%M:%S")
+                since_fallback_date = since_fallback_dt.strftime("%Y-%m-%d")
+                fallback_sql = _build_latest_day_fallback_sql(
+                    f"toDate(event_at) >= toDate('{since_fallback_date}') "
+                    f"AND event_at >= toDateTime('{since_fallback}')"
+                )
+                _parse_rows(self._query_json(fallback_sql, timeout_seconds=30.0), out, overwrite=False)
         except Exception as exc:
-            logger.debug("ClickHouse latest prices unavailable: %s", exc)
+            logger.warning("ClickHouse latest prices unavailable: %s", exc)
             return out
         return out
 
@@ -400,7 +417,9 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         now = at or datetime.now(tz=UTC)
         if now.tzinfo is None:
             now = now.replace(tzinfo=UTC)
-        since = (now - timedelta(days=lookback_days)).strftime("%Y-%m-%d %H:%M:%S")
+        since_dt = now - timedelta(days=lookback_days)
+        since = since_dt.strftime("%Y-%m-%d %H:%M:%S")
+        since_date = since_dt.strftime("%Y-%m-%d")
         sql = f"""
         SELECT
             instrument_id,
@@ -418,16 +437,17 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
                    (toFloat64(bid_price) + toFloat64(ask_price)) / 2.0,
                    if(last_price > 0, toFloat64(last_price), toFloat64(trade_price))) AS px
             FROM {self._database}.market_reference_ticks
-            WHERE event_at >= toDateTime('{since}')
+            WHERE toDate(event_at) >= toDate('{since_date}')
+              AND event_at >= toDateTime('{since}')
         )
         WHERE px > 0
         GROUP BY instrument_id, d
         ORDER BY instrument_id, d
         """
         try:
-            rows = self._query_json(sql)
+            rows = self._query_json(sql, timeout_seconds=45.0)
         except Exception as exc:
-            logger.debug("ClickHouse prev-day levels unavailable: %s", exc)
+            logger.warning("ClickHouse prev-day levels unavailable: %s", exc)
             return {}
         by_inst: dict[str, list[dict[str, Any]]] = {}
         for row in rows:
