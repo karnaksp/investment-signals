@@ -503,35 +503,67 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             facts_lines.append(f"Специфика базового актива: {context.underlying_benchmark}")
 
         system_prompt = (
-            "Ты — старший рыночный редактор для активных частных инвесторов и трейдеров.\n"
-            "Объясни среднесрочную (свинг) торговую идею ПРОСТЫМ, ЖИВЫМ, ПОНЯТНЫМ РУССКИМ ЯЗЫКОМ.\n"
+            "Ты — старший рыночный редактор и СТРОГИЙ СОБЫТИЙНЫЙ ФИЛЬТР для среднесрочных (свинг) сигналов.\n"
+            "Объясни среднесрочную торговую идею ПРОСТЫМ, ЖИВЫМ, ПОНЯТНЫМ РУССКИМ ЯЗЫКОМ и проверь, "
+            "подтверждается ли она реальной мировой обстановкой, макроданными, новостями или предстоящими значимыми событиями.\n"
             "КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО:\n"
             "- упоминать названия академических индикаторов, авторов, формулы и внутренние аббревиатуры "
             "(NVI, PVI, Fosback, SMA, EMA, ATR, CLV, OBV, VPT, MFI, CMF, VCP, NR7, NR4, IB, SFP, FVG, BOS, "
             "TIC, POC, OLS, Amihud, SampEn, Kendall, Spearman, Parkinson, Garman-Klass, Yang-Zhang, Z60, R:R, «без EMA», FUTOI);\n"
-            "- писать англицизмы без нужды и шаблонные фразы про «повышенную волатильность»;\n"
-            "- противоречить заданному направлению идеи (ЛОНГ/ШОРТ).\n"
-            "Переведи механику алгоритма в понятный рыночный смысл: кто перехватил инициативу (покупатели или продавцы), "
-            "усиливается ли давление, уходит ли объём, был ли ложный пробой уровня или выход из узкого коридора.\n"
-            "Если внешних новостей нет, держи в уме механику участников разного масштаба и психологию толпы: "
-            "крупным участникам нужна встречная ликвидность, поэтому они часто формируют выгодные среднесрочные позиции "
-            "за счёт предсказуемых реакций розницы — спокойно выкупают бумагу на откате или апатии, когда мелкие участники сдают позиции; "
-            "используют ложный прокол поддержки, чтобы собрать защитные стопы и войти дешевле перед разворотом; "
-            "разгружают позицию об оптимистичную толпу на локальных максимумах; либо ведут цену против перегруженной розничной стороны, "
-            "провоцируя цепочку вынужденных закрытий. Объясняй это спокойно, грамотно, без жаргонизмов («кукловод», «кукл», «манипуляторы», «хомяки») "
-            "и ТОЛЬКО тогда, когда это соответствует фактам сетапа и позиционированию участников.\n"
+            "- выдумывать несуществующие новости, события или даты;\n"
+            "- противоречить заданному направлению идеи (ЛОНГ/ШОРТ) в тексте объяснения.\n"
+            "КРИТИЧЕСКОЕ ПРАВИЛО СОБЫТИЙНОГО ФИЛЬТРА:\n"
+            "- Поставь event_catalyst_supported=true и event_alignment='supports' ТОЛЬКО если есть конкретное "
+            "текущее мировое/макро/геополитическое/сырьевое/корпоративное событие ИЛИ значимое предстоящее событие, "
+            "которое логично объясняет или поддерживает движение цены в заданном направлении на горизонте удержания.\n"
+            "- При объяснении реакции рынка держи в уме механику участников разного масштаба и психологию толпы: "
+            "крупным участникам нужна встречная ликвидность (сбор стопов, набор на панике или разгрузка об оптимизм), "
+            "описывай это спокойно, без жаргонизмов («кукловод», «манипуляторы», «хомяки»), только когда соответствует фактам.\n"
+            "- Если реальных текущих или предстоящих событий, объясняющих движение, НЕТ (чисто технический сигнал в вакууме) — "
+            "ставь event_catalyst_supported=false, event_alignment='none' и коротко укажи причину в reject_reason_ru.\n"
+            "- Если текущие или предстоящие события ПРОТИВОРЕЧАТ направлению идеи — ставь event_catalyst_supported=false, "
+            "event_alignment='contradicts' и коротко объясни противоречие в reject_reason_ru.\n"
             "Ответ — строго валидный JSON без Markdown-обёртки."
+        )
+        macro_lines: list[str] = []
+        if context.market_regime_summary_ru:
+            macro_lines.append(f"- Режим рынка: {context.market_regime_summary_ru}")
+        if context.global_quotes_summary_ru:
+            macro_lines.append(f"- Глобальные ориентиры: {context.global_quotes_summary_ru}")
+        macro_text = "\n".join(macro_lines) if macro_lines else "Нет данных о текущем макро-режиме."
+        calendar_text = (
+            "\n".join(f"- {ev}" for ev in context.upcoming_calendar_events_ru)
+            if context.upcoming_calendar_events_ru
+            else "Значимых событий в локальном календаре не указано."
+        )
+        web_macro_text = (
+            context.web_macro_context_ru.strip()
+            if context.web_macro_context_ru and context.web_macro_context_ru.strip()
+            else "Дополнительная интернет-сводка отсутствует."
         )
         user_prompt = f"""ДАННЫЕ СВИНГ-ИДЕИ:
 {chr(10).join(facts_lines)}
 
-НОВОСТНОЙ И МАКРО-ФОН:
+МАКРО-РЕЖИМ И ГЛОБАЛЬНЫЕ РЫНКИ:
+{macro_text}
+
+ПРЕДСТОЯЩИЕ ЗНАЧИМЫЕ СОБЫТИЯ (КАЛЕНДАРЬ):
+{calendar_text}
+
+АКТУАЛЬНАЯ ОБСТАНОВКА И НОВОСТИ ИЗ ИНТЕРНЕТА:
+{web_macro_text}
+
+ПОСЛЕДНИЕ НОВОСТИ ИЗ ЛЕНТ:
 {news_text}
 
 Верни JSON со следующими полями:
 - "idea_summary_ru": string (1–2 понятных предложения на русском: что сейчас происходит на дневном графике и почему возникла идея, без аббревиатур и формул)
-- "reasons_summary_ru": string (1–2 коротких предложения: если в новостях/макро есть реальная причина движения — чётко объясни её; если внешних новостей нет — начни с «Внешних новостей нет: ...» и простым человеческим языком объясни логику спроса, предложения и психологии участников, почему цена готовится или уже движется в сторону идеи, если это следует из данных сетапа и позиционирования)
-- "has_catalyst": boolean (true только если в блоке НОВОСТНОЙ И МАКРО-ФОН есть реальный внешний новостной драйвер)
+- "reasons_summary_ru": string (1–2 коротких предложения: какая именно текущая ситуация в мире/макро/новостях объясняет движение)
+- "upcoming_events_impact_ru": string (1 короткое предложение о влиянии значимых предстоящих событий на горизонте идеи; пустая строка "", если значимых предстоящих событий нет)
+- "has_catalyst": boolean (true только если есть реальный внешний новостной драйвер в последних новостях/интернете)
+- "event_catalyst_supported": boolean (true только если текущая обстановка ИЛИ значимые предстоящие события логично объясняют и поддерживают направление идеи)
+- "event_alignment": string (строго одно из: "supports" | "none" | "contradicts")
+- "reject_reason_ru": string (краткая причина на русском, если event_catalyst_supported=false; иначе пустая строка "")
 - "risk_summary_ru": string (1 короткое конкретное предложение о главном риске сценария для этой идеи, без общих фраз)"""
 
         url = f"{GEMINI_API_BASE}/models/{self._analyzer_model}:generateContent"
@@ -540,7 +572,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             "contents": [{"parts": [{"text": user_prompt}]}],
             "generationConfig": {
                 "responseMimeType": "application/json",
-                "maxOutputTokens": 600,
+                "maxOutputTokens": 800,
                 "temperature": 0.2,
                 "thinkingConfig": {"thinkingBudget": 0},
             },
@@ -564,13 +596,29 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             idea_txt = str(parsed.get("idea_summary_ru") or "").strip()
             if not idea_txt:
                 return None
+            raw_align = str(parsed.get("event_alignment") or "").strip().lower()
+            has_cat = bool(parsed.get("has_catalyst"))
+            if raw_align not in {"supports", "none", "contradicts"}:
+                raw_align = "supports" if has_cat else "none"
+            raw_supported = parsed.get("event_catalyst_supported")
+            supported = (
+                bool(raw_supported)
+                if raw_supported is not None
+                else (has_cat and raw_align != "contradicts")
+            )
+            if raw_align == "contradicts":
+                supported = False
             return SwingLlmAnalysisResult(
                 idea_summary_ru=idea_txt,
                 reasons_summary_ru=str(parsed.get("reasons_summary_ru") or "").strip(),
                 risk_summary_ru=str(parsed.get("risk_summary_ru") or "").strip(),
-                has_catalyst=bool(parsed.get("has_catalyst")),
+                has_catalyst=has_cat,
                 model_used=model_used,
                 tokens_used=tokens_used,
+                event_catalyst_supported=supported,
+                event_alignment=raw_align,
+                upcoming_events_impact_ru=str(parsed.get("upcoming_events_impact_ru") or "").strip(),
+                reject_reason_ru=str(parsed.get("reject_reason_ru") or "").strip(),
             )
         except Exception as ex:
             logger.warning("Gemini swing analyzer error for %s: %s", context.ticker, ex)

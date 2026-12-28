@@ -235,6 +235,7 @@ def run_bond_swing_scan_once(
     max_per_day: int = 3,
     rc: Any | None = None,
     now_utc: datetime | None = None,
+    event_catalyst_gate: bool | None = None,
 ) -> dict[str, Any]:
     """Scan liquid TQOB/TQCB bonds using registered Bond Pattern Lab detectors into SWING."""
     if not BOND_LAB_DETECTORS:
@@ -251,8 +252,10 @@ def run_bond_swing_scan_once(
         resolve_effective_swing_approval,
     )
     from tinvest_signal_engine.services.swing_scanner_service import (
+        _evaluate_swing_event_gate_and_enrich,
         _load_or_refresh_swing_winrates,
         _reconcile_active_swings,
+        _resolve_swing_event_gate_config,
         _resolve_swing_telegram_target,
         _send_swing_alert,
         fetch_moex_iss_daily_bars,
@@ -344,12 +347,32 @@ def run_bond_swing_scan_once(
     eligible = eligible[: max(0, int(max_per_day))]
 
     sent = 0
+    skipped_no_event_catalyst = 0
+    gate_enabled, gate_fail_closed = _resolve_swing_event_gate_config(event_catalyst_gate)
     if send and topic_configured and token is not None and chat_id is not None and thread_id is not None:
         wr_map = _load_or_refresh_swing_winrates(redis_client)
         for cand in eligible:
             active = store.get_active_swing(cand.ticker)
             if decide_swing_position_action(active, cand) == "SKIP_ACTIVE":
                 continue
+            pre_llm: dict[str, Any] | None = None
+            if gate_enabled:
+                allowed, pre_llm, gate_dec = _evaluate_swing_event_gate_and_enrich(
+                    cand,
+                    gate_enabled=gate_enabled,
+                    fail_closed=gate_fail_closed,
+                    rc=redis_client,
+                )
+                if not allowed:
+                    skipped_no_event_catalyst += 1
+                    logger.info(
+                        "Bond SWING event-catalyst gate blocked %s (%s): %s [%s]",
+                        cand.ticker,
+                        cand.signal_type,
+                        gate_dec.reason_code,
+                        gate_dec.reason_ru,
+                    )
+                    continue
             msg_id = _send_swing_alert(
                 cand,
                 token=token,
@@ -360,6 +383,7 @@ def run_bond_swing_scan_once(
                     signal_type=cand.signal_type,
                     instrument_id=cand.instrument_id,
                 ),
+                precomputed_llm=pre_llm,
             )
             if msg_id is None:
                 continue
@@ -412,5 +436,6 @@ def run_bond_swing_scan_once(
         "candidates": len(candidates),
         "eligible": len(eligible),
         "sent": sent,
+        "skipped_no_event_catalyst": skipped_no_event_catalyst,
         "topic_configured": topic_configured,
     }

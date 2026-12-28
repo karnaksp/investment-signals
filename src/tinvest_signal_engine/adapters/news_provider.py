@@ -568,6 +568,127 @@ class GeminiWebSearchNewsProvider(NewsProviderPort):
         self._cache[cache_key] = (now, result)
         return result[:limit]
 
+    def search_swing_macro_and_events(
+        self,
+        *,
+        ticker: str,
+        instrument_name: str = "",
+        direction: str = "long",
+        holding_window_ru: str = "",
+        limit: int = 3,
+    ) -> tuple[NewsArticle, ...]:
+        """Search live internet for current world backdrop AND upcoming scheduled events."""
+        clean_t = (ticker or "").upper().split("_")[0].strip()
+        if not self._api_key or not clean_t:
+            return ()
+
+        cache_key = f"swing:{_canonical_search_cache_key(clean_t)}"
+        now = time.time()
+        cached = self._cache.get(cache_key)
+        if cached and (now - cached[0]) < self._ttl:
+            return cached[1][:limit]
+
+        resolved_name, _asset_cls = resolve_instrument_info(clean_t)
+        display_name = (instrument_name or resolved_name or clean_t).strip()
+        benchmark_note = resolve_benchmark_note(clean_t)
+        query_hint = get_search_query_for_ticker(clean_t)
+        dir_label = "рост (ЛОНГ)" if str(direction).strip().lower() == "long" else "снижение (ШОРТ)"
+        horizon = (holding_window_ru or "3–14 дней").strip()
+        prompt = (
+            f"Выполни поиск в Google для среднесрочного торгового анализа инструмента "
+            f"{display_name} ({clean_t}), гипотеза: {dir_label}, горизонт {horizon}.\n"
+            + (f"Базовый актив / привязка: {benchmark_note}\n" if benchmark_note else "")
+            + f"Поисковый ориентир: {query_hint}.\n"
+            "Собери СТРОГО по фактам (без воды и дисклеймеров) 2 пункта:\n"
+            "1) Ключевые мировые, макроэкономические, геополитические, сырьевые или корпоративные события "
+            "за последние 3–5 дней, влияющие на этот актив или сектор.\n"
+            "2) Значимые ПРЕДСТОЯЩИЕ события в ближайшие 7–14 дней (заседания ЦБ РФ/ФРС, инфляция, отчётности, "
+            "дивиденды, ОПЕК+, аукционы Минфина, геополитика/санкции, экспирации), способные повлиять на цену.\n"
+            "Если ни значимых текущих, ни предстоящих событий нет — ответь строго: НЕТ_ДАННЫХ."
+        )
+        req_body: dict[str, Any] = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "tools": [{"google_search": {}}],
+            "generationConfig": {
+                "temperature": 0.1,
+                "maxOutputTokens": 650,
+            },
+        }
+        headers = {"x-goog-api-key": self._api_key}
+        result: tuple[NewsArticle, ...] = ()
+
+        for candidate_model in self._models:
+            url = f"{GEMINI_API_BASE}/models/{candidate_model}:generateContent"
+            try:
+                resp = self._client.post(
+                    url, headers=headers, json=req_body, timeout=self._timeout
+                )
+                if resp.status_code != 200:
+                    logger.warning(
+                        "GeminiWebSearchNewsProvider swing search %s returned HTTP %s for %s",
+                        candidate_model,
+                        resp.status_code,
+                        clean_t,
+                    )
+                    if resp.status_code in {401, 403}:
+                        break
+                    continue
+                body = resp.json()
+                candidates = body.get("candidates") or []
+                if not candidates:
+                    continue
+                cand = candidates[0]
+                parts = cand.get("content", {}).get("parts") or []
+                text = "".join(
+                    str(p.get("text") or "")
+                    for p in parts
+                    if isinstance(p, dict) and not p.get("thought")
+                ).strip()
+                if not text or "НЕТ_ДАННЫХ" in text.upper():
+                    result = ()
+                    break
+                text_clean = " ".join(text.split())
+                grounding_meta = cand.get("groundingMetadata") or {}
+                chunks = grounding_meta.get("groundingChunks") or []
+                source_urls: list[tuple[str, str]] = []
+                seen_urls: set[str] = set()
+                for ch in chunks:
+                    if not isinstance(ch, dict):
+                        continue
+                    web = ch.get("web") or {}
+                    uri = str(web.get("uri") or "").strip()
+                    if not uri or not is_safe_http_url(uri) or uri in seen_urls:
+                        continue
+                    seen_urls.add(uri)
+                    label = _clean_grounding_source_label(str(web.get("title") or ""), uri)
+                    source_urls.append((label, uri))
+                    if len(source_urls) >= 3:
+                        break
+                primary_source = source_urls[0][0] if source_urls else "Веб-поиск"
+                primary_url = source_urls[0][1] if source_urls else ""
+                result = (
+                    NewsArticle(
+                        title=f"Мировой фон и предстоящие события ({clean_t})",
+                        summary=text_clean[:1200],
+                        source=primary_source,
+                        url=primary_url,
+                        ticker=clean_t,
+                        source_urls=tuple(source_urls),
+                    ),
+                )
+                break
+            except Exception as ex:
+                logger.warning(
+                    "GeminiWebSearchNewsProvider swing search error (%s) for %s: %s",
+                    candidate_model,
+                    clean_t,
+                    type(ex).__name__,
+                )
+                continue
+
+        self._cache[cache_key] = (now, result)
+        return result[:limit]
+
 
 class CompositeNewsProvider(NewsProviderPort):
     """Queries multiple providers in priority order."""

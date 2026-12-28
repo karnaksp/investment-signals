@@ -150,6 +150,8 @@ class SignalLlmEnrichmentUseCase:
         budget_store: Any | None = None,
         market_regime_provider: Callable[[], str] | None = None,
         positioning_provider: Callable[[str, str], str] | None = None,
+        calendar_provider: Callable[[], Sequence[str]] | None = None,
+        global_quotes_provider: Callable[[], str] | None = None,
         fallback_news_providers: Sequence[NewsProviderPort] = (),
     ) -> None:
         self._news_provider = news_provider
@@ -169,6 +171,8 @@ class SignalLlmEnrichmentUseCase:
         self._budget_store = budget_store
         self._market_regime_provider = market_regime_provider
         self._positioning_provider = positioning_provider
+        self._calendar_provider = calendar_provider
+        self._global_quotes_provider = global_quotes_provider
         self._last_analysis_at: dict[str, float] = {}
         self._analysis_cache: dict[str, dict[str, Any]] = {}
         self._news_relevance_cache: dict[tuple[str, str], bool] = {}
@@ -1110,13 +1114,16 @@ class SignalLlmEnrichmentUseCase:
 
         ticker = str(getattr(cand, "ticker", "") or "").upper().strip()
         signal_type = str(getattr(cand, "signal_type", "") or "").strip()
+        direction = str(getattr(cand, "direction", "long") or "long")
+        holding_window_ru = str(getattr(cand, "holding_window_ru", "") or "")
         inst_id = str(getattr(cand, "instrument_id", "") or "")
         class_code = inst_id.split("_", maxsplit=1)[1] if "_" in inst_id else ""
+        inst_name, asset_class = resolve_instrument_info(ticker, class_code)
 
-        # Stage 1: Internal bot/NewsHub feeds (48h window for multi-day swing context)
+        # Stage 1: Internal bot/NewsHub feeds (72h window for multi-day swing context)
         relevant_news: list[NewsArticle] = []
         try:
-            raw_news = self._news_provider.get_recent_news(ticker, max_age_hours=48, limit=6)
+            raw_news = self._news_provider.get_recent_news(ticker, max_age_hours=72, limit=6)
             relevant_news = self._select_relevant_news(
                 ticker=ticker,
                 signal_type=signal_type,
@@ -1126,11 +1133,13 @@ class SignalLlmEnrichmentUseCase:
         except Exception as ex:
             logger.warning("Swing Stage-1 news lookup failed for %s: %s", ticker, ex)
 
-        # Stage 2/3: Google News RSS -> Gemini Google Search Grounding fallback
+        # Stage 2: Google News fallback when internal feeds are empty
         if not relevant_news and self._fallback_news_providers:
             for fb_provider in self._fallback_news_providers:
+                if callable(getattr(fb_provider, "search_swing_macro_and_events", None)):
+                    continue
                 try:
-                    fb_raw = fb_provider.get_recent_news(ticker, max_age_hours=48, limit=4)
+                    fb_raw = fb_provider.get_recent_news(ticker, max_age_hours=72, limit=4)
                 except Exception as ex:
                     logger.warning(
                         "Swing fallback news provider %s failed for %s: %s",
@@ -1148,17 +1157,72 @@ class SignalLlmEnrichmentUseCase:
                 if relevant_news:
                     break
 
+        # Stage 3: ALWAYS query live internet for world backdrop & upcoming events on SWING setups
+        web_macro_context_parts: list[str] = []
+        seen_titles = {a.title.strip().lower() for a in relevant_news if a.title}
+        for fb_provider in self._fallback_news_providers:
+            swing_search_fn = getattr(fb_provider, "search_swing_macro_and_events", None)
+            if not callable(swing_search_fn):
+                continue
+            try:
+                web_items = swing_search_fn(
+                    ticker=ticker,
+                    instrument_name=inst_name,
+                    direction=direction,
+                    holding_window_ru=holding_window_ru,
+                )
+            except Exception as ex:
+                logger.warning(
+                    "Swing live web macro search %s failed for %s: %s",
+                    type(fb_provider).__name__,
+                    ticker,
+                    ex,
+                )
+                continue
+            for art in web_items:
+                summary_txt = str(getattr(art, "summary", "") or getattr(art, "title", "") or "").strip()
+                if summary_txt:
+                    web_macro_context_parts.append(summary_txt)
+                t_key = str(getattr(art, "title", "") or "").strip().lower()
+                if t_key and t_key not in seen_titles:
+                    seen_titles.add(t_key)
+                    relevant_news.append(art)
+
+        regime_summary = ""
+        if self._market_regime_provider is not None:
+            try:
+                regime_summary = str(self._market_regime_provider() or "").strip()
+            except Exception:
+                regime_summary = ""
+
+        global_quotes_summary = ""
+        if self._global_quotes_provider is not None:
+            try:
+                global_quotes_summary = str(self._global_quotes_provider() or "").strip()
+            except Exception:
+                global_quotes_summary = ""
+
+        calendar_events: tuple[str, ...] = ()
+        if self._calendar_provider is not None:
+            try:
+                calendar_events = tuple(
+                    str(item).strip()
+                    for item in (self._calendar_provider() or ())
+                    if str(item).strip()
+                )[:8]
+            except Exception:
+                calendar_events = ()
+
         from tinvest_signal_engine.domain.signal_horizon import (
             humanize_swing_positioning_ru,
             humanize_swing_setup_ru,
         )
 
-        inst_name, asset_class = resolve_instrument_info(ticker, class_code)
         context = SwingLlmContext(
             ticker=ticker,
             signal_type=signal_type,
-            direction=str(getattr(cand, "direction", "long") or "long"),
-            holding_window_ru=str(getattr(cand, "holding_window_ru", "") or ""),
+            direction=direction,
+            holding_window_ru=holding_window_ru,
             instrument_name=inst_name,
             asset_class=asset_class,
             entry_low=float(getattr(cand, "entry_low", 0.0) or 0.0),
@@ -1172,10 +1236,14 @@ class SignalLlmEnrichmentUseCase:
             human_setup_hint_ru=humanize_swing_setup_ru(cand),
             raw_pattern_notes_ru="; ".join(str(r) for r in (getattr(cand, "confluence_reasons_ru", ()) or ())[:4]),
             positioning_summary_ru=humanize_swing_positioning_ru(
-                positioning_note_ru, str(getattr(cand, "direction", "") or "")
+                positioning_note_ru, direction
             ),
             underlying_benchmark=resolve_benchmark_note(ticker),
-            news_items=tuple(relevant_news[:3]),
+            news_items=tuple(relevant_news[:4]),
+            market_regime_summary_ru=regime_summary,
+            global_quotes_summary_ru=global_quotes_summary,
+            upcoming_calendar_events_ru=calendar_events,
+            web_macro_context_ru="\n".join(web_macro_context_parts[:2]),
         )
         try:
             result = analyze_fn(context)
@@ -1189,11 +1257,22 @@ class SignalLlmEnrichmentUseCase:
                 feature="signal_enrichment",
                 tokens_used=max(0, int(result.tokens_used or 0)) or 900,
             )
+        raw_align = str(getattr(result, "event_alignment", "") or "").strip().lower()
+        if raw_align not in {"supports", "none", "contradicts"}:
+            raw_align = "supports" if bool(getattr(result, "has_catalyst", False)) else "none"
+        supported = bool(
+            getattr(result, "event_catalyst_supported", False)
+            or (getattr(result, "has_catalyst", False) and raw_align != "contradicts")
+        )
         return {
             "idea_summary_ru": str(result.idea_summary_ru or "").strip(),
-            "reasons_html": format_swing_reasons_html(result, news_items=relevant_news[:3]),
+            "reasons_html": format_swing_reasons_html(result, news_items=relevant_news[:4]),
             "risk_summary_ru": str(result.risk_summary_ru or "").strip(),
             "model_used": str(result.model_used or ""),
+            "event_catalyst_supported": supported,
+            "event_alignment": raw_align,
+            "upcoming_events_impact_ru": str(getattr(result, "upcoming_events_impact_ru", "") or "").strip(),
+            "reject_reason_ru": str(getattr(result, "reject_reason_ru", "") or "").strip(),
         }
 
 

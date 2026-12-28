@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
     from datetime import datetime
 
 
@@ -306,6 +306,10 @@ class SwingLlmContext:
     positioning_summary_ru: str = ""
     underlying_benchmark: str = ""
     news_items: tuple[NewsArticle, ...] = ()
+    market_regime_summary_ru: str = ""
+    global_quotes_summary_ru: str = ""
+    upcoming_calendar_events_ru: tuple[str, ...] = ()
+    web_macro_context_ru: str = ""
 
 
 @dataclass(frozen=True)
@@ -318,6 +322,73 @@ class SwingLlmAnalysisResult:
     has_catalyst: bool = False
     model_used: str = ""
     tokens_used: int = 0
+    event_catalyst_supported: bool = False
+    event_alignment: str = "none"  # "supports" | "none" | "contradicts"
+    upcoming_events_impact_ru: str = ""
+    reject_reason_ru: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class SwingEventGateDecision:
+    """Verdict of the mandatory world-event & macro catalyst gate for SWING signals."""
+
+    allow_delivery: bool
+    reason_code: str
+    reason_ru: str
+    alignment: str
+
+
+def evaluate_swing_event_catalyst_gate(
+    enrichment: Mapping[str, object] | None,
+    *,
+    gate_enabled: bool = True,
+    fail_closed: bool = True,
+) -> SwingEventGateDecision:
+    """Decide whether a medium-term SWING setup has sufficient world-event backing."""
+    if not gate_enabled:
+        return SwingEventGateDecision(
+            allow_delivery=True,
+            reason_code="event_gate_disabled",
+            reason_ru="Событийный фильтр для SWING отключён.",
+            alignment="disabled",
+        )
+    if not enrichment:
+        if fail_closed:
+            return SwingEventGateDecision(
+                allow_delivery=False,
+                reason_code="event_gate_unavailable",
+                reason_ru="Не удалось проверить внешний новостной и событийный фон (fail-closed).",
+                alignment="unavailable",
+            )
+        return SwingEventGateDecision(
+            allow_delivery=True,
+            reason_code="event_gate_unavailable_fail_open",
+            reason_ru="Событийный фильтр недоступен; пропуск по fail-open.",
+            alignment="unavailable",
+        )
+    alignment = str(enrichment.get("event_alignment") or "").strip().lower()
+    supported = bool(enrichment.get("event_catalyst_supported"))
+    reject_note = str(enrichment.get("reject_reason_ru") or "").strip()
+    if alignment == "contradicts":
+        return SwingEventGateDecision(
+            allow_delivery=False,
+            reason_code="event_contradicts_direction",
+            reason_ru=reject_note or "Текущие или предстоящие события противоречат направлению сигнала.",
+            alignment="contradicts",
+        )
+    if supported and alignment in {"", "supports"}:
+        return SwingEventGateDecision(
+            allow_delivery=True,
+            reason_code="event_catalyst_confirmed",
+            reason_ru="Сигнал подтверждён актуальной обстановкой или значимыми предстоящими событиями.",
+            alignment="supports",
+        )
+    return SwingEventGateDecision(
+        allow_delivery=False,
+        reason_code="no_event_catalyst",
+        reason_ru=reject_note or "Нет значимых текущих или предстоящих событий, объясняющих движение.",
+        alignment=alignment or "none",
+    )
 
 
 def format_swing_reasons_html(
@@ -325,10 +396,15 @@ def format_swing_reasons_html(
     *,
     news_items: Sequence[NewsArticle] = (),
 ) -> str:
-    """Format SWING `Причины` line with clickable italic source links when backed by news."""
+    """Format SWING `Причины` line with upcoming events and clickable italic source links."""
     driver_text = (result.reasons_summary_ru or "").strip()
+    upcoming_text = (result.upcoming_events_impact_ru or "").strip()
     src_suffix = ""
-    if news_items and (result.has_catalyst or not _is_no_external_news_statement(driver_text)):
+    if news_items and (
+        result.has_catalyst
+        or result.event_catalyst_supported
+        or not _is_no_external_news_statement(driver_text)
+    ):
         from tinvest_signal_engine.domain.news_intelligence import (
             format_news_article_sources_html,
         )
@@ -342,9 +418,14 @@ def format_swing_reasons_html(
                 break
         if unique_links:
             src_suffix = f" <i>({', '.join(unique_links)})</i>"
+    upcoming_suffix = ""
+    if upcoming_text and upcoming_text.lower() not in driver_text.lower():
+        upcoming_suffix = f" Предстоящие события: {html.escape(upcoming_text)}"
     if driver_text and not _is_generic_filler(driver_text):
-        return f"{html.escape(driver_text)}{src_suffix}"
-    if result.has_catalyst and src_suffix:
+        return f"{html.escape(driver_text)}{upcoming_suffix}{src_suffix}"
+    if upcoming_text:
+        return f"Предстоящие события: {html.escape(upcoming_text)}{src_suffix}"
+    if (result.has_catalyst or result.event_catalyst_supported) and src_suffix:
         return f"Подтверждено новостным фоном{src_suffix}"
     return ""
 

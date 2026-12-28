@@ -452,6 +452,7 @@ def test_swing_scanner_never_leaks_without_dedicated_thread(monkeypatch: Any) ->
         rc=rc,
         send=True,
         approved_strategies=frozenset({"swing_volatility_squeeze_breakout_long"}),
+        event_catalyst_gate=False,
     )
     assert res2["topic_configured"] is True
     assert res2["sent"] == 1
@@ -539,6 +540,7 @@ def test_swing_no_daily_cap_and_dry_run_does_not_pollute_active(monkeypatch: Any
         rc=rc,
         send=True,
         approved_strategies=frozenset({"swing_volatility_squeeze_breakout_long"}),
+        event_catalyst_gate=False,
     )
     assert live["sent"] == 6
     assert len(sent_calls) == 6
@@ -605,6 +607,7 @@ def test_swing_conflict_blocking_reversal_and_realization_clear(monkeypatch: Any
         rc=rc,
         send=True,
         approved_strategies=frozenset({"swing_volatility_squeeze_breakout_long"}),
+        event_catalyst_gate=False,
     )
     assert r_same["sent"] == 0
     assert r_same["skipped_active"] == 1
@@ -668,6 +671,7 @@ def test_swing_conflict_blocking_reversal_and_realization_clear(monkeypatch: Any
         rc=rc,
         send=True,
         approved_strategies=frozenset({"swing_volatility_squeeze_breakout_long"}),
+        event_catalyst_gate=False,
     )
     assert r_rev["reversed"] == 1
     assert r_rev["sent"] == 1

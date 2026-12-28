@@ -74,6 +74,8 @@ def create_llm_enrichment_service(
     budget_store: Any | None = None
     regime_provider = None
     positioning_provider = None
+    calendar_provider = None
+    global_quotes_provider = None
 
     try:
         from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
@@ -103,6 +105,38 @@ def create_llm_enrichment_service(
                 return snap.compact_badge_ru
 
             regime_provider = _read_regime
+
+            def _read_calendar() -> tuple[str, ...]:
+                try:
+                    events = regime_store.load_calendar()
+                    out: list[str] = []
+                    for ev in events[:8]:
+                        lbl = str(getattr(ev, "date_label", "") or "").strip()
+                        title = str(getattr(ev, "title", "") or "").strip()
+                        if title:
+                            out.append(f"{lbl}: {title}" if lbl else title)
+                    return tuple(out)
+                except Exception:
+                    return ()
+
+            def _read_global_quotes() -> str:
+                try:
+                    quotes = regime_store.load_global_quotes()
+                    parts: list[str] = []
+                    for q in quotes[:8]:
+                        name = str(getattr(q, "label", "") or getattr(q, "symbol", "") or "").strip()
+                        price = getattr(q, "price", None)
+                        chg = getattr(q, "change_pct", None)
+                        if not name or price is None:
+                            continue
+                        chg_txt = f" ({float(chg):+.2f}%)" if chg is not None else ""
+                        parts.append(f"{name}: {float(price):g}{chg_txt}")
+                    return " · ".join(parts)
+                except Exception:
+                    return ""
+
+            calendar_provider = _read_calendar
+            global_quotes_provider = _read_global_quotes
 
             import time as _time
 
@@ -161,6 +195,8 @@ def create_llm_enrichment_service(
         budget_store=budget_store,
         market_regime_provider=regime_provider,
         positioning_provider=positioning_provider,
+        calendar_provider=calendar_provider,
+        global_quotes_provider=global_quotes_provider,
     )
 
     logger.info(

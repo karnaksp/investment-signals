@@ -343,6 +343,7 @@ def test_swing_scanner_skips_unshortable_eutr_short_only(monkeypatch: pytest.Mon
         min_confluence=3,
         approved_strategies=approved,
         shortability_snapshot=snap,
+        event_catalyst_gate=False,
     )
 
     assert result["skipped_unshortable"] == 1

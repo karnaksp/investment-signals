@@ -543,6 +543,90 @@ def _load_or_refresh_swing_winrates(rc: Any) -> dict[str, Any]:
     return data
 
 
+KEY_SWING_EVENT_GATE_LOG = "swing:event_gate:log:v1"
+
+
+def _resolve_swing_event_gate_config(
+    explicit_enabled: bool | None = None,
+) -> tuple[bool, bool]:
+    """Return ``(gate_enabled, fail_closed)`` for the SWING world-event catalyst gate."""
+    if explicit_enabled is not None:
+        gate_enabled = bool(explicit_enabled)
+    else:
+        gate_enabled = (
+            os.getenv("SWING_EVENT_CATALYST_GATE_ENABLED", "true").strip().lower()
+            in {"1", "true", "yes"}
+        )
+    fail_closed = (
+        os.getenv("SWING_EVENT_CATALYST_GATE_FAIL_CLOSED", "true").strip().lower()
+        in {"1", "true", "yes"}
+    )
+    return gate_enabled, fail_closed
+
+
+def _evaluate_swing_event_gate_and_enrich(
+    cand: SwingCandidate,
+    *,
+    positioning_note_ru: str = "",
+    gate_enabled: bool = True,
+    fail_closed: bool = True,
+    rc: Any | None = None,
+) -> tuple[bool, dict[str, Any], Any]:
+    """Query live internet/macro LLM enrichment and apply the SWING event-catalyst gate."""
+    import json as _json
+
+    from tinvest_signal_engine.domain.signal_llm import (
+        evaluate_swing_event_catalyst_gate,
+    )
+
+    swing_llm: dict[str, Any] = {}
+    if gate_enabled:
+        try:
+            from tinvest_signal_engine.adapters.signal_llm_factory import (
+                get_global_llm_service,
+            )
+
+            llm_svc = get_global_llm_service()
+            if llm_svc is not None:
+                swing_llm = (
+                    llm_svc.enrich_swing_candidate(
+                        cand, positioning_note_ru=positioning_note_ru
+                    )
+                    or {}
+                )
+        except Exception as exc:
+            logger.warning("Swing event-catalyst LLM check failed for %s: %s", cand.ticker, exc)
+            swing_llm = {}
+
+    decision = evaluate_swing_event_catalyst_gate(
+        swing_llm,
+        gate_enabled=gate_enabled,
+        fail_closed=fail_closed,
+    )
+    if rc is not None and gate_enabled:
+        try:
+            rec = _json.dumps(
+                {
+                    "at": datetime.now(tz=UTC).isoformat(),
+                    "ticker": cand.ticker,
+                    "signal_type": cand.signal_type,
+                    "direction": cand.direction,
+                    "allow": decision.allow_delivery,
+                    "reason_code": decision.reason_code,
+                    "alignment": decision.alignment,
+                    "reason_ru": decision.reason_ru[:240],
+                },
+                ensure_ascii=False,
+            )
+            rc.lpush(KEY_SWING_EVENT_GATE_LOG, rec)
+            rc.ltrim(KEY_SWING_EVENT_GATE_LOG, 0, 99)
+            if hasattr(rc, "expire"):
+                rc.expire(KEY_SWING_EVENT_GATE_LOG, 7 * 86_400)
+        except Exception as exc:
+            logger.debug("Swing event-gate audit log skipped: %s", exc)
+    return decision.allow_delivery, swing_llm, decision
+
+
 def _send_swing_alert(
     cand: SwingCandidate,
     *,
@@ -552,6 +636,7 @@ def _send_swing_alert(
     attach_feedback_buttons: bool | None = None,
     positioning_note_ru: str = "",
     win_rate_pct: float | None = None,
+    precomputed_llm: Mapping[str, Any] | None = None,
 ) -> int | None:
     from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
     from tinvest_signal_engine.config import is_signal_feedback_buttons_enabled
@@ -567,19 +652,20 @@ def _send_swing_alert(
     class_code = cand.instrument_id.split("_", maxsplit=1)[1] if "_" in cand.instrument_id else "TQBR"
     term_url = t_invest_terminal_open_chart_url(ticker=cand.ticker, class_code=class_code)
     inv_url = t_invest_instrument_url(ticker=cand.ticker, class_code=class_code)
-    swing_llm: dict[str, str] = {}
-    try:
-        from tinvest_signal_engine.adapters.signal_llm_factory import (
-            get_global_llm_service,
-        )
-
-        llm_svc = get_global_llm_service()
-        if llm_svc is not None:
-            swing_llm = llm_svc.enrich_swing_candidate(
-                cand, positioning_note_ru=positioning_note_ru
+    swing_llm: dict[str, Any] = dict(precomputed_llm) if precomputed_llm is not None else {}
+    if precomputed_llm is None:
+        try:
+            from tinvest_signal_engine.adapters.signal_llm_factory import (
+                get_global_llm_service,
             )
-    except Exception as exc:
-        logger.debug("Swing LLM enrichment skipped for %s: %s", cand.ticker, exc)
+
+            llm_svc = get_global_llm_service()
+            if llm_svc is not None:
+                swing_llm = llm_svc.enrich_swing_candidate(
+                    cand, positioning_note_ru=positioning_note_ru
+                )
+        except Exception as exc:
+            logger.debug("Swing LLM enrichment skipped for %s: %s", cand.ticker, exc)
 
     eff_wr = win_rate_pct
     if eff_wr is None:
@@ -838,6 +924,7 @@ def run_swing_scan_once(
     approved_strategies: frozenset[str] | None = None,
     approved_by_class: Mapping[str, frozenset[str]] = DEFAULT_APPROVED_SWING_BY_CLASS,
     shortability_snapshot: ShortabilitySnapshot | None = None,
+    event_catalyst_gate: bool | None = None,
 ) -> dict[str, object]:
     """Scan all tracked assets on 1D horizon, update Shadow/ActiveSwingState, and send to dedicated SWING topic."""
     from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
@@ -1073,7 +1160,9 @@ def run_swing_scan_once(
 
     sent = 0
     skipped_active = 0
+    skipped_no_event_catalyst = 0
     reversed_count = 0
+    gate_enabled, gate_fail_closed = _resolve_swing_event_gate_config(event_catalyst_gate)
     if send and not topic_configured:
         logger.info("SWING_TELEGRAM_MESSAGE_THREAD_ID not configured; swing signals stored in Shadow/Redis only")
     else:
@@ -1108,6 +1197,25 @@ def run_swing_scan_once(
                         requested_ticker=cand.ticker,
                         z_scores=f_z,
                     )
+            pre_llm: dict[str, Any] | None = None
+            if gate_enabled:
+                allowed, pre_llm, gate_dec = _evaluate_swing_event_gate_and_enrich(
+                    cand,
+                    positioning_note_ru=pos_note,
+                    gate_enabled=gate_enabled,
+                    fail_closed=gate_fail_closed,
+                    rc=redis_client,
+                )
+                if not allowed:
+                    skipped_no_event_catalyst += 1
+                    logger.info(
+                        "Swing event-catalyst gate blocked %s (%s): %s [%s]",
+                        cand.ticker,
+                        cand.signal_type,
+                        gate_dec.reason_code,
+                        gate_dec.reason_ru,
+                    )
+                    continue
             msg_id = _send_swing_alert(
                 cand,
                 token=token,
@@ -1119,6 +1227,7 @@ def run_swing_scan_once(
                     signal_type=cand.signal_type,
                     instrument_id=cand.instrument_id,
                 ),
+                precomputed_llm=pre_llm,
             )
             if msg_id is None:
                 continue
@@ -1235,6 +1344,7 @@ def run_swing_scan_once(
                 send=send,
                 rc=redis_client,
                 now_utc=now,
+                event_catalyst_gate=event_catalyst_gate,
             )
         except Exception as exc:
             logger.warning("Bond swing scan failed (non-fatal): %s", type(exc).__name__)
@@ -1247,6 +1357,7 @@ def run_swing_scan_once(
         "sent": sent,
         "skipped_active": skipped_active,
         "skipped_unshortable": skipped_unshortable,
+        "skipped_no_event_catalyst": skipped_no_event_catalyst,
         "reversed": reversed_count,
         "topic_configured": topic_configured,
         "top_candidates": [c.to_dict() for c in candidates[:8]],
