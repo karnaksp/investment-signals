@@ -25,6 +25,7 @@ def run_once(*, policy: DbHygienePolicy | None = None) -> DbHygieneReport:
         batch_size=int(os.getenv("DB_HYGIENE_BATCH_SIZE") or "10000"),
         max_batches_per_table=int(os.getenv("DB_HYGIENE_MAX_BATCHES") or "200"),
         batch_pause_seconds=float(os.getenv("DB_HYGIENE_BATCH_PAUSE_SECONDS") or "0.05"),
+        max_purge_seconds=float(os.getenv("DB_HYGIENE_MAX_PURGE_SECONDS") or "330"),
     )
     connection = connect(
         host=settings.postgres_host,
@@ -33,19 +34,23 @@ def run_once(*, policy: DbHygienePolicy | None = None) -> DbHygieneReport:
         user=settings.postgres_username,
         password=settings.postgres_password,
         autocommit=True,
+        options="-c statement_timeout=60000 -c lock_timeout=5000",
     )
     try:
         use_case = DbHygieneUseCase(
             store=PostgresDbHygieneStore(connection),
             policy=effective_policy,
             sleeper=time.sleep,
+            monotonic=time.monotonic,
         )
         report = use_case.run()
         logger.info(
-            "DB hygiene completed observations=%s processed_events=%s deliveries=%s vacuumed=%s",
+            "DB hygiene completed observations=%s processed_events=%s deliveries=%s "
+            "budget_exhausted=%s vacuumed=%s",
             report.purged_observations,
             report.purged_processed_events,
             report.purged_deliveries,
+            report.budget_exhausted,
             ",".join(report.vacuumed_tables),
         )
         return report

@@ -19,6 +19,7 @@ class DbHygienePolicy:
     batch_size: int = 10_000
     max_batches_per_table: int = 200
     batch_pause_seconds: float = 0.05
+    max_purge_seconds: float | None = None
 
     def __post_init__(self) -> None:
         if self.observation_retention_hours < 24:
@@ -33,6 +34,8 @@ class DbHygienePolicy:
             raise ValueError("max_batches_per_table must be between 1 and 500")
         if self.batch_pause_seconds < 0:
             raise ValueError("batch_pause_seconds must be non-negative")
+        if self.max_purge_seconds is not None and self.max_purge_seconds <= 0:
+            raise ValueError("max_purge_seconds must be positive")
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,3 +48,4 @@ class DbHygieneReport:
     purged_deliveries: int
     vacuumed_tables: tuple[str, ...]
     table_sizes_bytes: dict[str, int]
+    budget_exhausted: bool = False

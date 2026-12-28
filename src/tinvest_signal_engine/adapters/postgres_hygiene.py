@@ -49,18 +49,19 @@ class PostgresDbHygieneStore(DbHygieneStorePort):
         with self._connection.cursor() as cursor:
             cursor.execute(
                 """
-                WITH snapshot_events AS MATERIALIZED (
-                    SELECT source_event_id
-                    FROM detector_state_snapshots
-                    WHERE source_event_id IS NOT NULL
-                ),
-                purgeable AS MATERIALIZED (
+                WITH purgeable AS MATERIALIZED (
                     SELECT inbox.ctid
                     FROM processed_events AS inbox
-                    LEFT JOIN snapshot_events AS snapshot
-                      ON snapshot.source_event_id = inbox.event_id
                     WHERE inbox.processed_at < %s
-                      AND snapshot.source_event_id IS NULL
+                      AND NOT (
+                          inbox.event_id = ANY(
+                              ARRAY(
+                                  SELECT source_event_id
+                                  FROM detector_state_snapshots
+                                  WHERE source_event_id IS NOT NULL
+                              )
+                          )
+                      )
                       AND NOT EXISTS (
                           SELECT 1
                           FROM detector_observation_outbox AS outbox
@@ -101,17 +102,21 @@ class PostgresDbHygieneStore(DbHygieneStorePort):
     def vacuum_analyze(self, tables: tuple[str, ...]) -> tuple[str, ...]:
         done: list[str] = []
         with self._connection.cursor() as cursor:
-            for raw_name in tables:
-                table = _safe_identifier(raw_name)
-                cursor.execute(
-                    "SELECT to_regclass(%s)",
-                    (f"public.{table}",),
-                )
-                exists_row = cursor.fetchone()
-                if not exists_row or exists_row[0] is None:
-                    continue
-                cursor.execute(f"VACUUM (ANALYZE) public.{table}")
-                done.append(table)
+            cursor.execute("SET statement_timeout = 180000")
+            try:
+                for raw_name in tables:
+                    table = _safe_identifier(raw_name)
+                    cursor.execute(
+                        "SELECT to_regclass(%s)",
+                        (f"public.{table}",),
+                    )
+                    exists_row = cursor.fetchone()
+                    if not exists_row or exists_row[0] is None:
+                        continue
+                    cursor.execute(f"VACUUM (ANALYZE) public.{table}")
+                    done.append(table)
+            finally:
+                cursor.execute("RESET statement_timeout")
         return tuple(done)
 
     def fetch_table_sizes_bytes(self, tables: tuple[str, ...]) -> dict[str, int]:

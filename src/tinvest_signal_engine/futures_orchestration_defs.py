@@ -256,17 +256,18 @@ daily_channel_performance_dashboard_schedule = ScheduleDefinition(
 @op(
     name="run_db_hygiene",
     tags={"component": "db-hygiene"},
-    retry_policy=RetryPolicy(max_retries=1, delay=120),
 )
 def run_db_hygiene_op(context) -> None:
     from tinvest_signal_engine.services.db_hygiene import run_once as run_db_hygiene
 
     report = run_db_hygiene()
-    context.log.info(
-        "DB hygiene: obs=%s events=%s deliveries=%s vacuumed=%s",
+    log_fn = context.log.warning if report.budget_exhausted else context.log.info
+    log_fn(
+        "DB hygiene: obs=%s events=%s deliveries=%s budget_exhausted=%s vacuumed=%s",
         report.purged_observations,
         report.purged_processed_events,
         report.purged_deliveries,
+        report.budget_exhausted,
         ",".join(report.vacuumed_tables),
     )
 

@@ -82,6 +82,9 @@ def test_db_hygiene_and_shadow_audit_scheduled_in_orchestration_defs() -> None:
 
     assert "db_hygiene_job" in jobs
     assert jobs["db_hygiene_job"].executor_def is in_process_executor
+    assert jobs["db_hygiene_job"].tags.get("dagster/max_runtime") == "600"
+    run_op = next(n for n in jobs["db_hygiene_job"].all_node_defs if n.name == "run_db_hygiene")
+    assert run_op.retry_policy is None
     assert "db_hygiene" in scheds
     assert scheds["db_hygiene"].cron_schedule == "15 2 * * *"
     assert scheds["db_hygiene"].execution_timezone == "Europe/Moscow"
