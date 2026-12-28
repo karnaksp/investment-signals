@@ -1268,3 +1268,171 @@ def test_ofz_kink_z30_vol_reclaim_long_fires_and_guards() -> None:
         for idx, dt in enumerate(dates)
     }
     assert fn("SU26224RMFS4", "SU26224RMFS4_TQOB", bars, rgbi_bars=rgbi, coupon_pct=10.0, ofz_curve_by_date=wide_curve) is None
+
+
+def _make_block_bars(
+    *,
+    last_val: float = 90_000_000.0,
+    last_nt: int = 100,
+    hist_val: float = 30_000_000.0,
+    hist_nt: int = 100,
+    last_yield: float = 17.2,
+    last_open: float = 98.4,
+    last_high: float = 98.6,
+    last_low: float = 97.6,
+    last_close: float = 98.2,
+    coupon_pct: float | None = 16.0,
+    rgbi_last: float = 109.0,
+    shift_last_rgbi_days: int = 0,
+):
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+
+    base = datetime(2026, 10, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    for i in range(28):
+        ts = base + timedelta(days=i)
+        is_last = i == 27
+        o, h, lo, c = (
+            (last_open, last_high, last_low, last_close)
+            if is_last
+            else (99.0, 99.2, 98.9, 99.05)
+        )
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=o,
+                high=h,
+                low=lo,
+                close=c,
+                volume=1000.0,
+                value_rub=last_val if is_last else hist_val,
+                yield_close=last_yield if is_last else 17.0,
+                duration_days=540.0 if is_last else 541.0,
+                coupon_pct=coupon_pct,
+                num_trades=last_nt if is_last else hist_nt,
+            )
+        )
+        rg_c = rgbi_last if is_last else 109.0
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg_c, high=rg_c + 0.1, low=rg_c - 0.1, close=rg_c, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_corp_block_absorb_long_fires_and_guards() -> None:
+    sig = "bond_corp_block_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_block_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    # val_ratio = 3.0x, avg_trade_ratio = 3.0x (0.90M vs 0.30M), hammer absorption
+    bars, rgbi = _make_block_bars(last_val=90_000_000.0, last_nt=100, hist_val=30_000_000.0, hist_nt=100)
+    cands = detect_bond_lab_candidates(
+        "RU000A10BLK",
+        "RU000A10BLK_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="РЖД 1Р-55R",
+        coupon_pct=16.0,
+        duration_days=540.0,
+        days_to_maturity=600,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 5
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Retail panic: same 3.0x value, but 3.0x trade count -> avg_trade_ratio = 1.0x -> REJECTED!
+    bars_ret, rgbi_ret = _make_block_bars(last_val=90_000_000.0, last_nt=300, hist_val=30_000_000.0, hist_nt=100)
+    assert fn("RU000A10BLK", "RU000A10BLK_TQCB", bars_ret, rgbi_bars=rgbi_ret, coupon_pct=16.0) is None
+    # Missing num_trades (0) rejected cleanly
+    bars_nt0, rgbi_nt0 = _make_block_bars(last_nt=0)
+    assert fn("RU000A10BLK", "RU000A10BLK_TQCB", bars_nt0, rgbi_bars=rgbi_nt0, coupon_pct=16.0) is None
+    # Turnover < 40M rejected
+    bars_lv, rgbi_lv = _make_block_bars(last_val=35_000_000.0, last_nt=10, hist_val=15_000_000.0, hist_nt=100)
+    assert fn("RU000A10BLK", "RU000A10BLK_TQCB", bars_lv, rgbi_bars=rgbi_lv, coupon_pct=16.0) is None
+    # Yield > 20% rejected (quality cap against distressed corporate blowups)
+    bars_hy, rgbi_hy = _make_block_bars(last_yield=21.5)
+    assert fn("RU000A10BLK", "RU000A10BLK_TQCB", bars_hy, rgbi_bars=rgbi_hy, coupon_pct=16.0) is None
+    # TQOB, FX alias, RGBI selloff, date misalignment rejected
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=12.0) is None
+    assert fn("RU000A10CNY", "RU000A10CNY_TQCB", bars, rgbi_bars=rgbi, alias="Полюс CNY", coupon_pct=16.0) is None
+    bars_rg, rgbi_rg = _make_block_bars(rgbi_last=107.5)
+    assert fn("RU000A10BLK", "RU000A10BLK_TQCB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=16.0) is None
+    bars_mis, rgbi_mis = _make_block_bars(shift_last_rgbi_days=1)
+    assert fn("RU000A10BLK", "RU000A10BLK_TQCB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=16.0) is None
+
+
+def test_fetch_moex_iss_bond_universe_filters_floaters_before_top_n() -> None:
+    from tinvest_signal_engine.services.bond_scanner_service import (
+        fetch_moex_iss_bond_universe,
+    )
+
+    class FakeResp:
+        def __init__(self, payload):
+            self.status_code = 200
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    class FakeClient:
+        def get(self, url, params=None):
+            if "/TQOB/" in url:
+                return FakeResp(
+                    {
+                        "securities": {
+                            "columns": ["SECID", "SHORTNAME", "MATDATE", "COUPONPERCENT", "CURRENCYID", "FACEUNIT"],
+                            "data": [
+                                ["SU29031RMFS0", "ОФЗ 29031", "2035-01-01", None, "SUR", "SUR"],
+                                ["RU000A10DQA8", "ОФЗ 33 CNY", "2030-01-01", 7.0, "CNY", "CNY"],
+                                ["SU52002RMFS1", "ОФЗ 52002", "2028-01-01", 2.5, "SUR", "SUR"],
+                                ["SU26248RMFS3", "ОФЗ 26248", "2040-05-16", 12.25, "SUR", "SUR"],
+                            ],
+                        },
+                        "marketdata": {
+                            "columns": ["SECID", "LAST", "VALTODAY", "YIELD", "DURATION"],
+                            "data": [
+                                ["SU29031RMFS0", 99.0, 900_000_000.0, None, None],
+                                ["RU000A10DQA8", 99.0, 500_000_000.0, 7.0, 1000.0],
+                                ["SU52002RMFS1", 98.0, 400_000_000.0, 2.5, 500.0],
+                                ["SU26248RMFS3", 76.0, 80_000_000.0, 17.5, 2170.0],
+                            ],
+                        },
+                    }
+                )
+            return FakeResp(
+                {
+                    "securities": {
+                        "columns": ["SECID", "SHORTNAME", "MATDATE", "COUPONPERCENT", "CURRENCYID", "FACEUNIT"],
+                        "data": [
+                            ["RU000A10FLT1", "Флоатер1", "2029-01-01", None, "SUR", "SUR"],
+                            ["RU000A10LOW1", "Линкер1", "2029-01-01", 2.0, "SUR", "SUR"],
+                            ["RU000A10SUB1", "ВТБСУБТ2-1", "0000-00-00", 16.0, "SUR", "SUR"],
+                            ["RU000A10CNY1", "Полюс CNY", "2029-01-01", 9.0, "SUR", "CNY"],
+                            ["RU000A10FIX1", "РЖД 1Р-44", "2029-01-01", 16.0, "SUR", "SUR"],
+                        ],
+                    },
+                    "marketdata": {
+                        "columns": ["SECID", "LAST", "VALTODAY", "YIELD", "DURATION"],
+                        "data": [
+                            ["RU000A10FLT1", 100.0, 900_000_000.0, None, None],
+                            ["RU000A10LOW1", 99.0, 800_000_000.0, 15.0, 500.0],
+                            ["RU000A10SUB1", 98.0, 700_000_000.0, 16.0, 500.0],
+                            ["RU000A10CNY1", 98.0, 600_000_000.0, 9.0, 500.0],
+                            ["RU000A10FIX1", 99.0, 50_000_000.0, 16.5, 540.0],
+                        ],
+                    },
+                }
+            )
+
+    # With max_per_board=1, raw slicing would have kept ONLY floaters and dropped both clean bonds!
+    items = fetch_moex_iss_bond_universe(max_per_board=1, client=FakeClient())
+    assert [(x.class_code, x.ticker) for x in items] == [
+        ("TQOB", "SU26248RMFS3"),
+        ("TQCB", "RU000A10FIX1"),
+    ]

@@ -39,6 +39,7 @@ logger = logging.getLogger(__name__)
 
 BOND_MIN_DAILY_TURNOVER_RUB = 40_000_000.0
 _RUB_CURRENCIES = frozenset({"SUR", "RUB", ""})
+_FORBIDDEN_BOND_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,7 +91,7 @@ def fetch_moex_iss_bond_universe(
             params = {
                 "iss.meta": "off",
                 "iss.only": "securities,marketdata",
-                "securities.columns": "SECID,SHORTNAME,MATDATE,COUPONPERCENT,CURRENCYID",
+                "securities.columns": "SECID,SHORTNAME,MATDATE,COUPONPERCENT,CURRENCYID,FACEUNIT",
                 "marketdata.columns": "SECID,LAST,VALTODAY,YIELD,DURATION",
             }
             resp = http.get(url, params=params)
@@ -110,10 +111,28 @@ def fetch_moex_iss_bond_universe(
                 curr = str(row[sec_cols["CURRENCYID"]] or "").strip().upper()
                 if curr not in _RUB_CURRENCIES:
                     continue
+                if "FACEUNIT" in sec_cols:
+                    face_unit = str(row[sec_cols["FACEUNIT"]] or "").strip().upper()
+                    if face_unit not in _RUB_CURRENCIES:
+                        continue
+                short_name = str(row[sec_cols["SHORTNAME"]] or secid).strip()
+                matdate = str(row[sec_cols["MATDATE"]] or "").strip() or None
+                coupon_pct = _opt_float(row[sec_cols["COUPONPERCENT"]])
+                # Filter floaters, CPI linkers, FX/subordinated/perpetual issues BEFORE top-N slicing.
+                if matdate and matdate.startswith("0000"):
+                    continue
+                if any(tok in short_name.lower() for tok in _FORBIDDEN_BOND_ALIAS_TOKENS):
+                    continue
+                if cc == "TQOB":
+                    if not secid.startswith("SU26") or coupon_pct is None or coupon_pct <= 0.0:
+                        continue
+                elif cc == "TQCB":
+                    if coupon_pct is None or coupon_pct < 5.0:
+                        continue
                 sec_map[secid] = {
-                    "short_name": str(row[sec_cols["SHORTNAME"]] or secid).strip(),
-                    "matdate": str(row[sec_cols["MATDATE"]] or "").strip() or None,
-                    "coupon_pct": _opt_float(row[sec_cols["COUPONPERCENT"]]),
+                    "short_name": short_name,
+                    "matdate": matdate,
+                    "coupon_pct": coupon_pct,
                 }
             board_items: list[BondUniverseItem] = []
             for row in md_block.get("data") or []:
@@ -180,7 +199,9 @@ def fetch_moex_iss_bond_daily_bars(
                 "iss.meta": "off",
                 "from": from_date,
                 "start": str(start),
-                "history.columns": "TRADEDATE,OPEN,HIGH,LOW,CLOSE,VALUE,VOLUME,YIELDCLOSE,DURATION",
+                "history.columns": (
+                    "TRADEDATE,OPEN,HIGH,LOW,CLOSE,VALUE,VOLUME,NUMTRADES,YIELDCLOSE,DURATION"
+                ),
             }
             resp = http.get(url, params=params)
             if resp.status_code != 200:
@@ -203,6 +224,7 @@ def fetch_moex_iss_bond_daily_bars(
                     continue
                 seen_dates.add(td)
                 dt = datetime.fromisoformat(td).replace(tzinfo=UTC)
+                nt_val = _opt_float(row[cols["NUMTRADES"]]) if "NUMTRADES" in cols else None
                 out.append(
                     BondDailyBar(
                         ts=dt,
@@ -215,6 +237,7 @@ def fetch_moex_iss_bond_daily_bars(
                         yield_close=_opt_float(row[cols["YIELDCLOSE"]]),
                         duration_days=_opt_float(row[cols["DURATION"]]),
                         coupon_pct=coupon_pct,
+                        num_trades=max(0, int(nt_val)) if nt_val is not None else 0,
                     )
                 )
                 added += 1
