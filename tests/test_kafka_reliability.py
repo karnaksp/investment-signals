@@ -421,3 +421,101 @@ def test_first_boot_warmup_has_an_explicit_setting(monkeypatch) -> None:
     settings = RuntimeSettings.from_env()
 
     assert settings.kafka_first_boot_warmup_age_seconds == 123
+
+
+def test_fast_forwards_stale_kafka_partition_to_live_end_offset() -> None:
+    now_ms = 1_760_000_000_000
+    stale_ts_ms = now_ms - 180_000  # 3 minutes old > 90s limit
+    tp = TopicPartition("marketdata.raw", 1)
+
+    @dataclass
+    class TimestampedMsg:
+        value: object
+        topic: str = "marketdata.raw"
+        partition: int = 1
+        offset: int = 42
+        timestamp: int = stale_ts_ms
+
+    class EndOffsetConsumer(FakeConsumer):
+        def end_offsets(self, partitions):
+            return {p: 999 for p in partitions}
+
+    log: list[str] = []
+    consumer = EndOffsetConsumer([TimestampedMsg(_valid_event())], log)
+    runtime = ReliableDetectorRuntime(
+        consumer=consumer,
+        processor=FakeProcessor(log),  # type: ignore[arg-type]
+        signal_publisher=FakePublisher(log),  # type: ignore[arg-type]
+        dlq_publisher=FakeDlq(log),  # type: ignore[arg-type]
+        metrics=FakeMetrics(log),
+        checkpoint=lambda: log.append("checkpoint"),
+        max_lag_fast_forward_seconds=90,
+        clock_ms=lambda: now_ms,
+    )
+
+    assert runtime.run_once() == 0
+    assert "process" not in log
+    assert consumer.seeks == [(tp, 999)]
+    assert consumer.commits == [{tp: consumer.commits[0][tp]}]
+    assert consumer.commits[0][tp].offset == 999
+
+
+def test_skips_stale_recovered_trades_while_processing_fresh_events_and_5m_candles() -> None:
+    now_dt = datetime(2026, 12, 28, 9, 0, 0, tzinfo=UTC)
+    now_ms = int(now_dt.timestamp() * 1000)
+
+    def _ev(event_id: str, event_type: str, age_seconds: int) -> dict[str, object]:
+        ts = datetime.fromtimestamp(now_dt.timestamp() - age_seconds, tz=UTC).isoformat()
+        ev = _valid_event()
+        ev["event_id"] = event_id
+        ev["event_type"] = event_type
+        ev["source_time"] = ts
+        ev["received_at"] = now_dt.isoformat()
+        if event_type == "candle":
+            ev["payload"] = {
+                "open": {"units": 100, "nano": 0},
+                "high": {"units": 101, "nano": 0},
+                "low": {"units": 99, "nano": 0},
+                "close": {"units": 100, "nano": 500_000_000},
+                "volume": 10,
+                "interval": "5m",
+            }
+        return ev
+
+    @dataclass
+    class TimestampedMsg:
+        value: object
+        offset: int
+        topic: str = "marketdata.raw"
+        partition: int = 0
+        timestamp: int = now_ms
+
+    processed_ids: list[str] = []
+
+    class RecordingProcessor(FakeProcessor):
+        def process(self, event) -> None:
+            processed_ids.append(event.event_id)
+            super().process(event)
+
+    log: list[str] = []
+    messages = [
+        TimestampedMsg(_ev("stale-trade", "trade", 180), offset=10),
+        TimestampedMsg(_ev("fresh-trade", "trade", 2), offset=11),
+        TimestampedMsg(_ev("fresh-5m-candle", "candle", 305), offset=12),
+    ]
+    consumer = FakeConsumer(messages, log)
+    runtime = ReliableDetectorRuntime(
+        consumer=consumer,
+        processor=RecordingProcessor(log),  # type: ignore[arg-type]
+        signal_publisher=FakePublisher(log),  # type: ignore[arg-type]
+        dlq_publisher=FakeDlq(log),  # type: ignore[arg-type]
+        metrics=FakeMetrics(log),
+        checkpoint=lambda: log.append("checkpoint"),
+        max_lag_fast_forward_seconds=90,
+        clock_ms=lambda: now_ms,
+    )
+
+    assert runtime.run_once() == 3
+    assert processed_ids == ["fresh-trade", "fresh-5m-candle"]
+    committed = next(iter(consumer.commits[0].values()))
+    assert committed.offset == 13

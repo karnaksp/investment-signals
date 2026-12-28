@@ -590,6 +590,7 @@ class RuntimeSettings:
     quiet_hours_end_msk: int = DEFAULT_QUIET_HOURS_END_MSK
     quiet_hours_sound_allowlist: frozenset[str] = DEFAULT_QUIET_HOURS_SOUND_ALLOWLIST
     quiet_hours_min_breaking_impact: int = DEFAULT_QUIET_HOURS_MIN_BREAKING_IMPACT
+    detector_max_lag_fast_forward_seconds: int = 90
 
     @property
     def quiet_hours_policy(self) -> QuietHoursPolicy:
@@ -832,10 +833,10 @@ class RuntimeSettings:
                 )
             ).expanduser(),
             signal_delivery_max_event_age_seconds=int(
-                os.getenv("SIGNAL_DELIVERY_MAX_EVENT_AGE_SECONDS", "120")
+                os.getenv("SIGNAL_DELIVERY_MAX_EVENT_AGE_SECONDS", "90")
             ),
             signal_delivery_five_minute_max_event_age_seconds=int(
-                os.getenv("SIGNAL_DELIVERY_FIVE_MINUTE_MAX_EVENT_AGE_SECONDS", "600")
+                os.getenv("SIGNAL_DELIVERY_FIVE_MINUTE_MAX_EVENT_AGE_SECONDS", "390")
             ),
             market_unary_poll_seconds=int(os.getenv("MARKET_UNARY_POLL_SECONDS", "0")),
             market_unary_single_shot=_env_bool(
@@ -1005,6 +1006,10 @@ class RuntimeSettings:
             quiet_hours_end_msk=quiet_hours.end_hour_msk,
             quiet_hours_sound_allowlist=quiet_hours.sound_allowlist,
             quiet_hours_min_breaking_impact=quiet_hours.min_breaking_impact_for_sound,
+            detector_max_lag_fast_forward_seconds=max(
+                0,
+                int(os.getenv("DETECTOR_MAX_LAG_FAST_FORWARD_SECONDS", "90")),
+            ),
             gemini_analyzer_model=(
                 os.getenv("GEMINI_ANALYZER_MODEL", "gemini-pro-latest").strip()
                 or "gemini-pro-latest"

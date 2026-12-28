@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
+import os
+from datetime import UTC, datetime
 from hashlib import sha256
 from itertools import pairwise
-from time import monotonic
+from time import monotonic, time_ns
 from typing import TYPE_CHECKING, Any
 
 from kafka import KafkaConsumer, KafkaProducer
@@ -55,19 +57,24 @@ logger = logging.getLogger(__name__)
 _DETECTOR_MAX_POLL_RECORDS = 500
 _DETECTOR_POLL_TIMEOUT_MS = 1_000
 _DETECTOR_MAX_POLL_INTERVAL_MS = 900_000
+_CANDLE_MAX_SOURCE_AGE_MS = 390_000
 
 
 def build_raw_consumer(settings: RuntimeSettings) -> KafkaConsumer:
+    max_poll_records = max(
+        1,
+        int(os.getenv("DETECTOR_MAX_POLL_RECORDS", str(_DETECTOR_MAX_POLL_RECORDS))),
+    )
     return KafkaConsumer(
         settings.kafka_raw_topic,
         bootstrap_servers=settings.kafka_bootstrap_servers.split(","),
         auto_offset_reset=settings.kafka_auto_offset_reset,
         enable_auto_commit=False,
         group_id=settings.kafka_consumer_group,
-        max_poll_records=_DETECTOR_MAX_POLL_RECORDS,
+        max_poll_records=max_poll_records,
         max_poll_interval_ms=_DETECTOR_MAX_POLL_INTERVAL_MS,
-        session_timeout_ms=30_000,
-        heartbeat_interval_ms=3_000,
+        session_timeout_ms=60_000,
+        heartbeat_interval_ms=5_000,
         value_deserializer=build_raw_value_deserializer(
             format_name=settings.kafka_raw_value_format,
         ),
@@ -167,6 +174,8 @@ class ReliableDetectorRuntime:
         metrics: ReliabilityMetrics,
         checkpoint: Callable[[], None],
         health: WorkerHealthReporter | None = None,
+        max_lag_fast_forward_seconds: int | None = None,
+        clock_ms: Callable[[], int] = lambda: time_ns() // 1_000_000,
     ) -> None:
         self._consumer = consumer
         self._processor = processor
@@ -175,6 +184,12 @@ class ReliableDetectorRuntime:
         self._metrics = metrics
         self._checkpoint = checkpoint
         self._health = health or NoopWorkerHealthReporter()
+        self._max_lag_fast_forward_seconds = (
+            max(0, int(max_lag_fast_forward_seconds))
+            if max_lag_fast_forward_seconds is not None
+            else 0
+        )
+        self._clock_ms = clock_ms
 
     def run(self) -> None:
         clean_shutdown = False
@@ -219,6 +234,20 @@ class ReliableDetectorRuntime:
             timeout_ms=_DETECTOR_POLL_TIMEOUT_MS,
             max_records=_DETECTOR_MAX_POLL_RECORDS,
         )
+        if not polled:
+            return 0
+
+        now_ms = self._clock_ms()
+        threshold_ms = self._max_lag_fast_forward_seconds * 1_000
+        if threshold_ms > 0:
+            polled = self._fast_forward_stale_partitions(
+                polled,
+                now_ms=now_ms,
+                threshold_ms=threshold_ms,
+            )
+            if not polled:
+                return 0
+
         messages = tuple(
             message
             for partition_messages in polled.values()
@@ -229,10 +258,19 @@ class ReliableDetectorRuntime:
 
         started = monotonic()
         completed: list[Any] = []
+        skipped_stale_count = 0
         try:
             process_batch_fn = getattr(self._processor, "process_batch", None)
             if process_batch_fn is None:
                 for message in messages:
+                    if threshold_ms > 0 and _is_stale_recovered_payload(
+                        message.value,
+                        now_ms=now_ms,
+                        threshold_ms=threshold_ms,
+                    ):
+                        skipped_stale_count += 1
+                        completed.append(message)
+                        continue
                     self._process_message(message)
                     completed.append(message)
             else:
@@ -265,6 +303,17 @@ class ReliableDetectorRuntime:
                         )
                         completed.append(message)
                         continue
+                    if threshold_ms > 0 and _is_stale_recovered_payload(
+                        raw,
+                        now_ms=now_ms,
+                        threshold_ms=threshold_ms,
+                    ):
+                        self._flush_valid_run(
+                            pending_valid, completed, process_batch_fn
+                        )
+                        skipped_stale_count += 1
+                        completed.append(message)
+                        continue
                     pending_valid.append((message, _broker_event(message, raw)))
                 self._flush_valid_run(pending_valid, completed, process_batch_fn)
         except Exception:
@@ -278,12 +327,64 @@ class ReliableDetectorRuntime:
                 self._rewind_batch(messages)
             raise
 
+        if skipped_stale_count:
+            logger.warning(
+                "Skipped %d stale recovered event(s) exceeding anti-catchup age (%ds); offsets will commit",
+                skipped_stale_count,
+                self._max_lag_fast_forward_seconds,
+            )
+
         try:
             self._finish_batch(completed, outcome="completed", started=started)
         except Exception:
             self._rewind_batch(messages)
             raise
         return len(completed)
+
+    def _fast_forward_stale_partitions(
+        self,
+        polled: dict[Any, Sequence[Any]],
+        *,
+        now_ms: int,
+        threshold_ms: int,
+    ) -> dict[Any, Sequence[Any]]:
+        """Jump stale Kafka partitions straight to the live end offset."""
+        stale_tps: dict[Any, tuple[TopicPartition, Any, float]] = {}
+        for tp_key, partition_messages in polled.items():
+            if not partition_messages:
+                continue
+            newest_msg = partition_messages[-1]
+            raw_ts = getattr(newest_msg, "timestamp", None)
+            if not isinstance(raw_ts, (int, float)) or raw_ts <= 0:
+                continue
+            lag_ms = now_ms - int(raw_ts)
+            if lag_ms > threshold_ms:
+                tp = TopicPartition(newest_msg.topic, newest_msg.partition)
+                stale_tps[tp_key] = (tp, newest_msg, lag_ms / 1000.0)
+        if not stale_tps:
+            return polled
+
+        end_offsets_fn = getattr(self._consumer, "end_offsets", None)
+        end_map = (
+            end_offsets_fn([item[0] for item in stale_tps.values()])
+            if callable(end_offsets_fn)
+            else {}
+        )
+        for tp, newest_msg, lag_s in stale_tps.values():
+            target_offset = max(int(end_map.get(tp, 0)), int(newest_msg.offset) + 1)
+            self._consumer.seek(tp, target_offset)
+            self._consumer.commit(offsets={tp: OffsetAndMetadata(target_offset, "")})
+            self._metrics.offset_committed()
+            logger.warning(
+                "Fast-forwarded stale partition %s:%d (lag %.1fs > %ds) from offset %d to live offset %d",
+                tp.topic,
+                tp.partition,
+                lag_s,
+                self._max_lag_fast_forward_seconds,
+                int(newest_msg.offset),
+                target_offset,
+            )
+        return {k: v for k, v in polled.items() if k not in stale_tps}
 
     def _rewind_batch(self, messages: Sequence[Any]) -> None:
         """Replay fetched records after an uncertain operation, including commits.
@@ -423,6 +524,44 @@ class ReliableDetectorRuntime:
         self._consumer.commit(offsets=position)
         self._metrics.offset_committed()
         return len(position)
+
+
+def _parse_source_time_ms(raw: dict[str, object]) -> int | None:
+    value = raw.get("source_time")
+    if isinstance(value, datetime):
+        dt = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+        return int(dt.timestamp() * 1000)
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    dt = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+    return int(dt.timestamp() * 1000)
+
+
+def _is_stale_recovered_payload(
+    raw: Any,
+    *,
+    now_ms: int,
+    threshold_ms: int,
+) -> bool:
+    """Return True when a recovered event's source_time is already too old to emit."""
+    if not isinstance(raw, dict):
+        return False
+    source_ms = _parse_source_time_ms(raw)
+    if source_ms is None:
+        return False
+    max_age_ms = (
+        max(threshold_ms, _CANDLE_MAX_SOURCE_AGE_MS)
+        if str(raw.get("event_type") or "") == "candle"
+        else threshold_ms
+    )
+    return (now_ms - source_ms) > max_age_ms
 
 
 def _broker_event(message: Any, raw: dict[str, object]) -> BrokerEvent:

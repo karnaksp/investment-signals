@@ -108,6 +108,7 @@ def main() -> None:
         dlq_publisher=KafkaDlqPublisher(settings),
         metrics=metrics,
         checkpoint=detector.checkpoint,
+        max_lag_fast_forward_seconds=settings.detector_max_lag_fast_forward_seconds,
         health=WorkerHealthTracker(
             worker_id="detector",
             sink=WorkerHealthFileSink(
