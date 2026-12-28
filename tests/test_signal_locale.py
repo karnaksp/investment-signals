@@ -357,6 +357,48 @@ def test_aggressive_trade_burst_compact_format_hides_noise_stats() -> None:
     assert "🔗 <b>Кластер «индекс»:</b> также сработали MXH7" in dir_html
     assert "Тип:" not in dir_html
 
+    # Non-suffix medium/high quality anomaly signals also show win rate
+    vol_sig = _signal(
+        ticker="SVH7",
+        class_code="SPBFUT",
+        signal_type="volume_spike",
+        payload={"pattern_confidence_ru": "📊 Винрейт: 58%"},
+    )
+    vol_html = build_telegram_html(
+        vol_sig,
+        {"quality_tier": "high"},
+        ticker_terminal_url="https://example.test/svh7",
+        instrument_page_url="https://example.test/svh7-inst",
+    )
+    assert "📊 <b>Винрейт:</b> 58%" in vol_html
+
+    # Morning retracement card shows win rate from historical_target_probability
+    ret_sig = _signal(
+        ticker="SBER",
+        class_code="TQBR",
+        signal_type="morning_retracement_recommendation",
+        payload={
+            "expected_direction": "up",
+            "target_probability": 0.72,
+            "non_loss_probability": 0.81,
+            "historical_target_probability": 0.68,
+            "historical_non_loss_probability": 0.79,
+            "historical_target_probability_lower": 0.60,
+            "entry_reference_price": 270.0,
+            "target_price": 272.0,
+            "initial_stop_price": 268.0,
+            "break_even_trigger_price": 271.0,
+            "evidence_sample_count": 25,
+        },
+    )
+    ret_html = build_telegram_html(
+        ret_sig,
+        {"quality_tier": "high"},
+        ticker_terminal_url="https://example.test/sber",
+        instrument_page_url="https://example.test/sber-inst",
+    )
+    assert "📊 <b>Винрейт:</b> 68,0%" in ret_html
+
 
 def test_plain_telegram_fallback_is_compact_too() -> None:
     signal = enrich_signal_for_delivery(

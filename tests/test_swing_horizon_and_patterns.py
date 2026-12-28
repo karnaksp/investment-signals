@@ -761,3 +761,80 @@ def test_all_swing_signal_types_render_jargon_free_and_no_duplicates() -> None:
             assert "Вечный фьючерс без экспирации" in card
             assert "экспирацией" not in card
             assert "<b>ETH/USDF</b></a> · <b>ШОРТ · Свинг 3–10 дн.</b>" in card
+
+
+def test_swing_winrate_resolution_refresh_and_card_render() -> None:
+    from types import SimpleNamespace
+
+    from tinvest_signal_engine.domain.signal_horizon import (
+        SwingCandidate,
+        resolve_swing_win_rate_pct,
+    )
+    from tinvest_signal_engine.domain.swing_shadow_lab import SwingShadowObservation
+    from tinvest_signal_engine.services.swing_lab_service import (
+        KEY_SWING_WINRATE_STATS,
+        refresh_swing_winrate_stats,
+    )
+
+    class _FakeRedis:
+        def __init__(self) -> None:
+            self.kv: dict[str, str] = {}
+
+        def get(self, k: str):
+            return self.kv.get(k)
+
+        def set(self, k: str, v: str, ex: int | None = None):
+            del ex
+            self.kv[k] = v
+
+    class _FakeChLab:
+        def load_observations(self, *, days: int = 730):
+            del days
+            return (
+                SwingShadowObservation("swing_nvi_pvi_conf_short", "SPBFUT", "ETHUSDF", "2026-12-01", 2.0, True, True, "seed"),
+                SwingShadowObservation("swing_nvi_pvi_conf_short", "SPBFUT", "BTCUSDF", "2026-12-02", 1.5, True, True, "seed"),
+                SwingShadowObservation("swing_nvi_pvi_conf_short", "TQBR", "SBER", "2026-12-03", -1.0, False, False, "seed"),
+            )
+
+    class _FakeOutStore:
+        def load_recent_outcomes(self, *, days: int = 180, limit: int = 2000):
+            del days, limit
+            return (
+                SimpleNamespace(signal_type="swing_nvi_pvi_conf_short", instrument_id="ETHUSDF_SPBFUT", status="TP2_HIT", realized_return_pct=6.5),
+                SimpleNamespace(signal_type="swing_nvi_pvi_conf_short", instrument_id="ETHUSDF_SPBFUT", status="STOPPED_OUT", realized_return_pct=-4.2),
+                SimpleNamespace(signal_type="swing_nvi_pvi_conf_short", instrument_id="ETHUSDF_SPBFUT", status="OPEN", realized_return_pct=0.0),
+            )
+
+    rc = _FakeRedis()
+    stats = refresh_swing_winrate_stats(rc=rc, ch_store=_FakeChLab(), outcome_store=_FakeOutStore())
+    assert KEY_SWING_WINRATE_STATS in rc.kv
+    # SPBFUT: 2 shadow wins + 1 live win + 1 live loss = 3/4 = 75.0%
+    assert stats["swing_nvi_pvi_conf_short@SPBFUT"] == {"n": 4, "win_rate_pct": 75.0}
+    # Overall: 3/5 = 60.0%
+    assert stats["swing_nvi_pvi_conf_short"] == {"n": 5, "win_rate_pct": 60.0}
+
+    assert resolve_swing_win_rate_pct(stats, signal_type="swing_nvi_pvi_conf_short", instrument_id="ETHUSDF_SPBFUT", min_class_samples=4) == 75.0
+    assert resolve_swing_win_rate_pct(stats, signal_type="swing_nvi_pvi_conf_short", instrument_id="ETHUSDF_SPBFUT", min_class_samples=5) == 60.0
+
+    cand = SwingCandidate(
+        ticker="ETHUSDF",
+        instrument_id="ETHUSDF_SPBFUT",
+        signal_type="swing_nvi_pvi_conf_short",
+        direction="short",
+        entry_low=1523.58,
+        entry_high=1535.82,
+        entry_mid=1529.7,
+        stop_price=1641.72,
+        tp1_price=1422.16,
+        tp2_price=1296.7,
+        daily_atr_pct=3.5,
+        potential_pct=15.2,
+        risk_reward=2.1,
+        confluence_score=4,
+        confluence_reasons_ru=("test",),
+        carry_note_ru="",
+        holding_window_ru="3–10 дн.",
+        detected_at=datetime(2026, 12, 28, 7, 0, tzinfo=UTC),
+    )
+    rendered = format_swing_signal_html(cand, win_rate_pct=66.2)
+    assert "📊 <b>Винрейт:</b> 66%" in rendered

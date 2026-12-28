@@ -542,10 +542,10 @@ class ConfiguredDeliverySender:
                 RedisTraderProfileStore,
             )
             from tinvest_signal_engine.domain.pattern_adaptation import (
-                MIN_DISPLAY_SAMPLES,
                 format_regime_confidence_badge_ru,
                 is_directional_pattern_type,
                 normalize_market_regime_bucket,
+                resolve_signal_win_rate_pct,
                 select_regime_pattern_stats,
             )
             from tinvest_signal_engine.domain.trade_sizing import (
@@ -655,20 +655,59 @@ class ConfiguredDeliverySender:
                 except Exception:
                     cur_regime_bucket = "RANGE"
 
-                if is_directional_pattern_type(signal.signal_type):
-                    raw_reg_stats = rc.get("patterns:stats:regime:v1")
-                    chosen_reg_stats = None
-                    if raw_reg_stats:
-                        r_text = (
-                            raw_reg_stats.decode("utf-8")
-                            if isinstance(raw_reg_stats, (bytes, bytearray))
-                            else str(raw_reg_stats)
-                        )
-                        chosen_reg_stats = select_regime_pattern_stats(
-                            _json.loads(r_text),
-                            signal_type=signal.signal_type,
-                            current_regime=cur_regime_bucket,
-                        )
+                now_m = time.monotonic()
+                cached_wr = getattr(self, "_winrate_stats_cache", None)
+                if isinstance(cached_wr, tuple) and len(cached_wr) == 5 and (now_m - cached_wr[0]) < 60.0:
+                    _, reg_stats_dict, stats_14d_dict, shadow_audit_dict, meta_ts = cached_wr
+                else:
+                    def _load_json_key(key_name: str) -> dict[str, object] | None:
+                        try:
+                            raw_val = rc.get(key_name)
+                            if not raw_val:
+                                return None
+                            txt = raw_val.decode("utf-8") if isinstance(raw_val, (bytes, bytearray)) else str(raw_val)
+                            parsed = _json.loads(txt)
+                            return parsed if isinstance(parsed, dict) else None
+                        except Exception:
+                            return None
+
+                    reg_stats_dict = _load_json_key("patterns:stats:regime:v1")
+                    stats_14d_dict = _load_json_key("patterns:stats:14d")
+                    shadow_audit_dict = _load_json_key("shadow:audit:latest")
+                    meta_dict = _load_json_key("patterns:stats:meta:v1")
+                    meta_ts = float((meta_dict or {}).get("updated_at") or 0.0)
+                    self._winrate_stats_cache = (
+                        now_m,
+                        reg_stats_dict,
+                        stats_14d_dict,
+                        shadow_audit_dict,
+                        meta_ts,
+                    )
+
+                if meta_ts <= 0.0 or (time.time() - meta_ts) > 1800.0:
+                    last_refresh_m = float(getattr(self, "_last_winrate_refresh_m", 0.0) or 0.0)
+                    if (now_m - last_refresh_m) > 600.0:
+                        self._last_winrate_refresh_m = now_m
+                        import threading as _threading
+
+                        def _bg_refresh_wr() -> None:
+                            try:
+                                from tinvest_signal_engine.services.phase6_audit import (
+                                    refresh_pattern_confidence_stats,
+                                )
+
+                                refresh_pattern_confidence_stats(days=14)
+                            except Exception as exc:
+                                logger.debug("Background win-rate refresh skipped: %s", exc)
+
+                        _threading.Thread(target=_bg_refresh_wr, daemon=True, name="wr-refresh").start()
+
+                if is_directional_pattern_type(signal.signal_type) and isinstance(reg_stats_dict, dict):
+                    chosen_reg_stats = select_regime_pattern_stats(
+                        reg_stats_dict,
+                        signal_type=signal.signal_type,
+                        current_regime=cur_regime_bucket,
+                    )
                     if chosen_reg_stats is not None:
                         signal.payload["pattern_confidence_ru"] = format_regime_confidence_badge_ru(
                             chosen_reg_stats
@@ -680,19 +719,18 @@ class ConfiguredDeliverySender:
                                 cur_r_mult,
                                 chosen_reg_stats.notional_multiplier,
                             )
-                    else:
-                        raw_stats = rc.get("patterns:stats:14d")
-                        if raw_stats:
-                            text = (
-                                raw_stats.decode("utf-8")
-                                if isinstance(raw_stats, (bytes, bytearray))
-                                else str(raw_stats)
-                            )
-                            st_info = (_json.loads(text) or {}).get(signal.signal_type)
-                            if isinstance(st_info, dict) and int(st_info.get("n") or 0) >= MIN_DISPLAY_SAMPLES:
-                                signal.payload["pattern_confidence_ru"] = (
-                                    f"📊 Винрейт: {float(st_info['win_rate_pct']):.0f}%"
-                                )
+
+                if not signal.payload.get("pattern_confidence_ru"):
+                    wr_pct = resolve_signal_win_rate_pct(
+                        signal_type=signal.signal_type,
+                        current_regime=cur_regime_bucket,
+                        regime_stats_payload=reg_stats_dict,
+                        stats_14d_payload=stats_14d_dict,
+                        shadow_audit_payload=shadow_audit_dict,
+                        min_samples=1,
+                    )
+                    if wr_pct is not None:
+                        signal.payload["pattern_confidence_ru"] = f"📊 Винрейт: {wr_pct:.0f}%"
 
             calibrated = calibrate_short_term_levels(
                 signal.payload,

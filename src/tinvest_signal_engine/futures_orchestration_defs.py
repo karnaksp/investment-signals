@@ -389,7 +389,25 @@ def refresh_pattern_stats_op(context) -> None:
     )
 
     stats = refresh_pattern_confidence_stats(days=14)
-    context.log.info("Refreshed 14d pattern confidence stats: %s types", len(stats or {}))
+    context.log.info("Refreshed intraday/anomaly/shadow pattern stats: %s types", len(stats or {}))
+    try:
+        from tinvest_signal_engine.services.swing_lab_service import (
+            refresh_swing_winrate_stats,
+        )
+
+        sw_stats = refresh_swing_winrate_stats(days=730)
+        context.log.info("Refreshed swing win-rate stats: %s keys", len(sw_stats or {}))
+    except Exception as exc:
+        context.log.warning("Swing win-rate refresh skipped: %s", exc)
+    try:
+        from tinvest_signal_engine.services.visual_card_service import (
+            prewarm_channel_perf_caches,
+        )
+
+        prewarm_counts = prewarm_channel_perf_caches(windows=(30, 14, 7))
+        context.log.info("Prewarmed channel performance caches: %s", prewarm_counts)
+    except Exception as exc:
+        context.log.warning("Channel performance cache prewarm skipped: %s", exc)
 
 
 @job(name="refresh_pattern_stats_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "180"})
@@ -400,7 +418,7 @@ def refresh_pattern_stats_job() -> None:
 refresh_pattern_stats_schedule = ScheduleDefinition(
     name="refresh_pattern_stats_4h",
     job=refresh_pattern_stats_job,
-    cron_schedule="10 7,11,15,19,23 * * *",
+    cron_schedule="10,40 * * * *",
     execution_timezone="Europe/Moscow",
     default_status=DefaultScheduleStatus.RUNNING,
 )

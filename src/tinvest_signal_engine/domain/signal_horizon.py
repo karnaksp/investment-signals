@@ -4,16 +4,13 @@ from __future__ import annotations
 
 import html
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.number_format import signed_float
 from tinvest_signal_engine.domain.text_utils import format_display_ticker
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
 
 
 class SignalHorizon(StrEnum):
@@ -1780,6 +1777,46 @@ def humanize_swing_positioning_ru(raw_note: str, direction: str = "") -> str:
     return f"На Мосбирже {jur_phrase}, а {retail_pct}% физлиц стоят в лонге — {tail}."
 
 
+def resolve_swing_win_rate_pct(
+    stats_map: Mapping[str, object] | None,
+    *,
+    signal_type: str,
+    instrument_id: str = "",
+    min_class_samples: int = 5,
+) -> float | None:
+    """Resolve SWING win rate preferring class-scoped stats, then cross-class aggregate."""
+    if not isinstance(stats_map, Mapping):
+        return None
+    st = (signal_type or "").strip()
+    if not st:
+        return None
+    class_code = instrument_id.split("_", maxsplit=1)[1].upper() if "_" in instrument_id else ""
+    cls_key = f"{st}@{class_code}" if class_code else ""
+
+    def _parse(entry: object, *, min_n: int) -> float | None:
+        if not isinstance(entry, Mapping):
+            return None
+        try:
+            n = int(entry.get("n") or 0)  # type: ignore[arg-type]
+            wr = float(entry.get("win_rate_pct"))  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return None
+        if n < min_n or not (0.0 <= wr <= 100.0):
+            return None
+        return wr
+
+    if cls_key:
+        wr_cls = _parse(stats_map.get(cls_key), min_n=min_class_samples)
+        if wr_cls is not None:
+            return wr_cls
+    wr_all = _parse(stats_map.get(st), min_n=1)
+    if wr_all is not None:
+        return wr_all
+    if cls_key:
+        return _parse(stats_map.get(cls_key), min_n=1)
+    return None
+
+
 def format_swing_signal_html(
     cand: SwingCandidate,
     *,
@@ -1791,6 +1828,7 @@ def format_swing_signal_html(
     idea_summary_ru: str = "",
     reasons_html: str = "",
     risk_summary_ru: str = "",
+    win_rate_pct: float | None = None,
 ) -> str:
     """Render a clean, jargon-free SWING Telegram HTML card matching Intraday formatting."""
     t_esc = html.escape(format_display_ticker(cand.ticker))
@@ -1838,6 +1876,9 @@ def format_swing_signal_html(
         )
     )
     blocks.append(levels_block)
+
+    if win_rate_pct is not None and 0.0 <= float(win_rate_pct) <= 100.0:
+        blocks.append(f"📊 <b>Винрейт:</b> {float(win_rate_pct):.0f}%")
 
     if positioning_note_ru.strip():
         pos_human = humanize_swing_positioning_ru(positioning_note_ru, cand.direction)

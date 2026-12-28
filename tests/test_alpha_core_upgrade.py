@@ -275,9 +275,60 @@ def test_live_trap_evaluator_emits_tqbr_and_futures_traps(monkeypatch) -> None:
     assert ("futures_bull_trap_short", "SRH7") in types
 
 
-def test_refresh_pattern_stats_schedule_runs_daily() -> None:
+def test_refresh_pattern_stats_schedule_runs_every_30m() -> None:
     from tinvest_signal_engine.futures_orchestration_defs import (
         refresh_pattern_stats_schedule,
     )
 
-    assert refresh_pattern_stats_schedule.cron_schedule == "10 7,11,15,19,23 * * *"
+    assert refresh_pattern_stats_schedule.cron_schedule == "10,40 * * * *"
+
+
+def test_resolve_signal_win_rate_pct_universal_cascade() -> None:
+    from tinvest_signal_engine.domain.pattern_adaptation import (
+        resolve_signal_win_rate_pct,
+    )
+
+    regime_stats = {
+        "confirmed_impulse_long": {
+            "TREND": {"signal_type": "confirmed_impulse_long", "regime": "TREND", "n": 14, "win_rate_pct": 64.3, "net_avg_bps": 12.0, "median_minutes": 15.0, "dampened": False, "notional_multiplier": 1.0},
+            "ALL": {"signal_type": "confirmed_impulse_long", "regime": "ALL", "n": 29, "win_rate_pct": 48.3, "net_avg_bps": 2.5, "median_minutes": 15.0, "dampened": False, "notional_multiplier": 1.0},
+        },
+        "volume_spike": {
+            "ALL": {"signal_type": "volume_spike", "regime": "ALL", "n": 4, "win_rate_pct": 50.0, "net_avg_bps": 1.0, "median_minutes": 15.0, "dampened": False, "notional_multiplier": 1.0},
+        },
+    }
+    stats_14d = {
+        "price_jump": {"n": 8, "win_rate_pct": 47.8, "median_minutes": 15.0, "avg_bps": 3.1},
+    }
+    shadow_audit = {
+        "detectors": [
+            {"signal_type": "air_lobeta_sysup_eq_1100_fade_short", "n": 4, "net_win_rate_pct": 75.0},
+        ]
+    }
+
+    assert resolve_signal_win_rate_pct(
+        signal_type="confirmed_impulse_long",
+        current_regime="TREND",
+        regime_stats_payload=regime_stats,
+        stats_14d_payload=stats_14d,
+        shadow_audit_payload=shadow_audit,
+    ) == 64.3
+    assert resolve_signal_win_rate_pct(
+        signal_type="price_jump",
+        regime_stats_payload=regime_stats,
+        stats_14d_payload=stats_14d,
+        shadow_audit_payload=shadow_audit,
+    ) == 47.8
+    assert resolve_signal_win_rate_pct(
+        signal_type="volume_spike",
+        regime_stats_payload=regime_stats,
+        stats_14d_payload=stats_14d,
+        shadow_audit_payload=shadow_audit,
+    ) == 50.0
+    assert resolve_signal_win_rate_pct(
+        signal_type="air_lobeta_sysup_eq_1100_fade_short",
+        regime_stats_payload=regime_stats,
+        stats_14d_payload=stats_14d,
+        shadow_audit_payload=shadow_audit,
+    ) == 75.0
+    assert resolve_signal_win_rate_pct(signal_type="unknown_signal") is None

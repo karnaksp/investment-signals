@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 DAMPEN_MIN_SAMPLES = 10
@@ -131,3 +132,83 @@ def select_regime_pattern_stats(
 def format_regime_confidence_badge_ru(stats: RegimePatternStats) -> str:
     """Render concise Russian win-rate line for Telegram signal cards."""
     return f"📊 Винрейт: {stats.win_rate_pct:.0f}%"
+
+
+def _extract_dict_wr_pct(entry: object, *, min_samples: int) -> float | None:
+    if not isinstance(entry, dict):
+        return None
+    try:
+        n = int(entry.get("n") or 0)
+    except (TypeError, ValueError):
+        return None
+    if n < max(1, min_samples):
+        return None
+    raw_wr = entry.get("win_rate_pct")
+    if raw_wr is None:
+        raw_wr = entry.get("net_win_rate_pct")
+    if raw_wr is None:
+        raw_wr = entry.get("positive_rate_pct")
+    if raw_wr is None:
+        return None
+    try:
+        val = float(raw_wr)
+    except (TypeError, ValueError):
+        return None
+    if not (0.0 <= val <= 100.0):
+        return None
+    return val
+
+
+def resolve_signal_win_rate_pct(
+    *,
+    signal_type: str,
+    current_regime: str = "RANGE",
+    regime_stats_payload: Mapping[str, object] | None = None,
+    stats_14d_payload: Mapping[str, object] | None = None,
+    shadow_audit_payload: Mapping[str, object] | None = None,
+    min_samples: int = 1,
+) -> float | None:
+    """Resolve best available win rate across regime, 14d/outcomes, and Shadow Lab audit."""
+    st = (signal_type or "").strip()
+    if not st:
+        return None
+
+    # 1. Regime-scoped directional stats when n >= 10
+    if is_directional_pattern_type(st) and isinstance(regime_stats_payload, dict):
+        chosen = select_regime_pattern_stats(
+            regime_stats_payload,
+            signal_type=st,
+            current_regime=current_regime,
+        )
+        if chosen is not None and 0.0 <= chosen.win_rate_pct <= 100.0:
+            return float(chosen.win_rate_pct)
+
+    # 2. Combined 14d/30d live delivered & signal_outcomes stats
+    if isinstance(stats_14d_payload, Mapping):
+        wr = _extract_dict_wr_pct(stats_14d_payload.get(st), min_samples=min_samples)
+        if wr is not None:
+            return wr
+
+    # 3. Regime stats ALL bucket fallback (even when 1 <= n < 10)
+    if isinstance(regime_stats_payload, Mapping):
+        bucket = regime_stats_payload.get(st)
+        if isinstance(bucket, dict):
+            wr = _extract_dict_wr_pct(bucket.get("ALL"), min_samples=min_samples)
+            if wr is not None:
+                return wr
+
+    # 4. Shadow / Alpha Lab audit fallback for newly promoted or sparse detectors
+    if isinstance(shadow_audit_payload, Mapping):
+        dets = shadow_audit_payload.get("detectors")
+        if isinstance(dets, list):
+            for det in dets:
+                if isinstance(det, dict) and str(det.get("signal_type") or "").strip() == st:
+                    wr = _extract_dict_wr_pct(det, min_samples=min_samples)
+                    if wr is not None:
+                        return wr
+        elif isinstance(dets, Mapping):
+            wr = _extract_dict_wr_pct(dets.get(st), min_samples=min_samples)
+            if wr is not None:
+                return wr
+
+    return None

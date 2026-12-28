@@ -52,6 +52,7 @@ from tinvest_signal_engine.domain.signal_horizon import (
     decide_swing_position_action,
     format_swing_reversal_close_html,
     format_swing_signal_html,
+    resolve_swing_win_rate_pct,
 )
 from tinvest_signal_engine.domain.signal_lifecycle import SignalFollowupRecord
 from tinvest_signal_engine.domain.swing_lifecycle import (
@@ -503,6 +504,39 @@ def _load_positioning_map(rc: Any) -> dict[str, tuple[float, int]]:
     return out
 
 
+def _load_or_refresh_swing_winrates(rc: Any) -> dict[str, Any]:
+    """Load cached SWING win-rate map from Redis, refreshing if missing or stale (>30m)."""
+    import json
+    import time
+
+    from tinvest_signal_engine.services.swing_lab_service import (
+        KEY_SWING_WINRATE_STATS,
+        refresh_swing_winrate_stats,
+    )
+
+    data: dict[str, Any] = {}
+    if rc is not None:
+        try:
+            raw = rc.get(KEY_SWING_WINRATE_STATS)
+            if raw:
+                text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                parsed = json.loads(text)
+                if isinstance(parsed, dict):
+                    data = parsed
+        except Exception as exc:
+            logger.debug("Swing win-rate Redis read failed: %s", exc)
+
+    updated_at = float(data.get("_updated_at") or 0.0) if isinstance(data, dict) else 0.0
+    if not data or (time.time() - updated_at) > 1800.0:
+        try:
+            fresh = refresh_swing_winrate_stats(rc=rc)
+            if fresh:
+                return fresh
+        except Exception as exc:
+            logger.debug("Swing win-rate lazy refresh skipped: %s", exc)
+    return data
+
+
 def _send_swing_alert(
     cand: SwingCandidate,
     *,
@@ -511,6 +545,7 @@ def _send_swing_alert(
     thread_id: int,
     attach_feedback_buttons: bool | None = None,
     positioning_note_ru: str = "",
+    win_rate_pct: float | None = None,
 ) -> int | None:
     from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
     from tinvest_signal_engine.config import is_signal_feedback_buttons_enabled
@@ -540,6 +575,20 @@ def _send_swing_alert(
     except Exception as exc:
         logger.debug("Swing LLM enrichment skipped for %s: %s", cand.ticker, exc)
 
+    eff_wr = win_rate_pct
+    if eff_wr is None:
+        try:
+            from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+            wr_map = _load_or_refresh_swing_winrates(build_redis_client())
+            eff_wr = resolve_swing_win_rate_pct(
+                wr_map,
+                signal_type=cand.signal_type,
+                instrument_id=cand.instrument_id,
+            )
+        except Exception as exc:
+            logger.debug("Swing win-rate lookup skipped for %s: %s", cand.ticker, exc)
+
     payload: dict[str, Any] = {
         "chat_id": chat_id,
         "message_thread_id": thread_id,
@@ -552,6 +601,7 @@ def _send_swing_alert(
             idea_summary_ru=swing_llm.get("idea_summary_ru", ""),
             reasons_html=swing_llm.get("reasons_html", ""),
             risk_summary_ru=swing_llm.get("risk_summary_ru", ""),
+            win_rate_pct=eff_wr,
         ),
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
@@ -1020,6 +1070,7 @@ def run_swing_scan_once(
     else:
         from dataclasses import replace as _dc_replace
 
+        swing_winrates = _load_or_refresh_swing_winrates(redis_client)
         for cand in eligible:
             active = store.get_active_swing(cand.ticker)
             action = decide_swing_position_action(active, cand)
@@ -1054,6 +1105,11 @@ def run_swing_scan_once(
                 chat_id=chat_id,
                 thread_id=thread_id,
                 positioning_note_ru=pos_note,
+                win_rate_pct=resolve_swing_win_rate_pct(
+                    swing_winrates,
+                    signal_type=cand.signal_type,
+                    instrument_id=cand.instrument_id,
+                ),
             )
             if msg_id is None:
                 continue

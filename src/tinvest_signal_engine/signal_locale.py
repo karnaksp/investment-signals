@@ -7,7 +7,6 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
-from .domain.pattern_adaptation import is_directional_pattern_type
 from .domain.signal_llm import format_llm_verdict_ru
 from .domain.text_utils import format_display_ticker, format_display_tickers_in_text
 from .signal_interpretation import build_signal_interpretation
@@ -323,9 +322,15 @@ def build_telegram_html(
         expected_start = _time_ru(payload.get("expected_hit_window_start"))
         expected_end = _time_ru(payload.get("expected_hit_window_end"))
         deadline = _time_ru(payload.get("deadline_at"))
+        wr_line = (
+            f"📊 <b>Винрейт:</b> {historical}\n"
+            if payload.get("historical_target_probability") is not None
+            else ""
+        )
         return (
             f'<a href="{term_href}"><b>{t_esc}</b></a> · '
             f"<b>ВОЗВРАТ {direction}</b>\n"
+            f"{wr_line}"
             f"Вероятность цели {target_label}: <b>{probability}</b>\n"
             f"Вероятность результата без убытка: "
             f"<b>{non_loss_probability}</b>\n"
@@ -384,7 +389,7 @@ def build_telegram_html(
         meta_lines.append(f"<b>{html.escape(format_display_tickers_in_text(moex_pos_badge))}</b>")
     conf_note = str(p_meta.get("pattern_confidence_ru") or "").strip()
     quality_tier = str(quality.get("quality_tier") or "").strip().lower()
-    if conf_note and quality_tier != "low" and is_directional_pattern_type(signal.signal_type):
+    if conf_note and quality_tier != "low":
         meta_lines.append(_format_bold_label_line_html(format_display_tickers_in_text(conf_note)))
     cluster_note = str(p_meta.get("cluster_annotation_ru") or "").strip()
     if cluster_note:
@@ -439,7 +444,7 @@ def format_plain_alert_ru(
         meta_lines.append(format_display_tickers_in_text(moex_pos_badge))
     conf_note = str(p_meta.get("pattern_confidence_ru") or "").strip()
     quality_tier = str(payload.get("quality_tier") or "").strip().lower()
-    if conf_note and quality_tier != "low" and is_directional_pattern_type(signal.signal_type):
+    if conf_note and quality_tier != "low":
         meta_lines.append(format_display_tickers_in_text(conf_note))
     cluster_note = str(p_meta.get("cluster_annotation_ru") or "").strip()
     if cluster_note:

@@ -7,6 +7,7 @@ import json
 import logging
 import ssl
 import sys
+import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -40,6 +41,8 @@ from tinvest_signal_engine.domain.swing_shadow_lab import (
 )
 
 logger = logging.getLogger(__name__)
+KEY_SWING_WINRATE_STATS = "swing:stats:winrate:v1"
+_SWING_WINRATE_TTL_SECONDS = 7 * 86_400
 
 _CLOSED_SWING_STATUSES = frozenset(
     {"TP2_HIT", "TRAILING_EXIT", "BREAKEVEN_EXIT", "STOPPED_OUT", "EXPIRED", "REVERSED", "WORKED_OUT", "INVALIDATED"}
@@ -228,9 +231,132 @@ def run_swing_shadow_promotion_audit(
     }
     if redis_client is not None:
         lab_store = RedisSwingLabStore(redis_client)
-        lab_store.save_audit(payload)
-        lab_store.save_policy(policy)
+        if obs or not (lab_store.load_audit().get("verdicts")):
+            lab_store.save_audit(payload)
+            lab_store.save_policy(policy)
+        else:
+            logger.warning(
+                "Skipping overwrite of %s because ClickHouse returned 0 swing observations",
+                "swing:lab:audit:latest",
+            )
     return {**payload, "policy": policy}
+
+
+def refresh_swing_winrate_stats(
+    *,
+    rc: Any | None = None,
+    ch_store: ClickHouseSwingLabStore | None = None,
+    outcome_store: ClickHouseSwingStore | None = None,
+    days: int = 730,
+) -> dict[str, Any]:
+    """Compute per-class & overall SWING win rates from ClickHouse shadow + live closed outcomes."""
+    from tinvest_signal_engine.adapters.clickhouse_global_venues import (
+        clickhouse_http_config,
+    )
+    from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+    redis_client = rc if rc is not None else build_redis_client()
+    win_days = max(1, min(3650, int(days)))
+    counts: dict[tuple[str, str], list[int]] = {}
+
+    if ch_store is None:
+        try:
+            ch_url, ch_db, ch_user, ch_pass = clickhouse_http_config()
+            query = (
+                "SELECT signal_type, class_code, count() AS n, sum(win) AS wins "
+                f"FROM {ch_db}.swing_shadow_observations FINAL "
+                f"WHERE entry_date >= today() - INTERVAL {win_days} DAY "
+                "GROUP BY signal_type, class_code "
+                "FORMAT JSONEachRow"
+            )
+            resp = httpx.post(
+                ch_url.rstrip("/"),
+                params={"database": ch_db},
+                content=query.encode("utf-8"),
+                auth=(ch_user, ch_pass),
+                timeout=15.0,
+                trust_env=False,
+            )
+            resp.raise_for_status()
+            for line in resp.text.splitlines():
+                text = line.strip()
+                if not text:
+                    continue
+                obj = json.loads(text)
+                st = str(obj.get("signal_type") or "").strip()
+                cc = str(obj.get("class_code") or "").upper().strip()
+                if not st or not cc:
+                    continue
+                counts[(st, cc)] = [int(obj.get("n") or 0), int(obj.get("wins") or 0)]
+        except Exception as exc:
+            logger.warning("Fast ClickHouse swing win-rate aggregation failed: %s", exc)
+    else:
+        try:
+            for obs in ch_store.load_observations(days=win_days):
+                if not obs.signal_type or not obs.class_code:
+                    continue
+                k = (obs.signal_type, obs.class_code.upper())
+                slot = counts.setdefault(k, [0, 0])
+                slot[0] += 1
+                if obs.win:
+                    slot[1] += 1
+        except Exception as exc:
+            logger.warning("Mock/fallback swing win-rate load failed: %s", exc)
+
+    # Blend closed live outcomes so real trade performance keeps win rates current
+    try:
+        out_store = outcome_store if outcome_store is not None else ClickHouseSwingStore()
+        for rec in out_store.load_recent_outcomes(days=180, limit=2000):
+            if str(rec.status).upper() not in _CLOSED_SWING_STATUSES:
+                continue
+            cc = (
+                rec.instrument_id.split("_", maxsplit=1)[1].upper()
+                if "_" in rec.instrument_id
+                else "TQBR"
+            )
+            st = str(rec.signal_type or "").strip()
+            if not st:
+                continue
+            slot = counts.setdefault((st, cc), [0, 0])
+            slot[0] += 1
+            if float(rec.realized_return_pct) > 0.0:
+                slot[1] += 1
+    except Exception as exc:
+        logger.debug("Swing live outcomes blend skipped: %s", exc)
+
+    stats_map: dict[str, Any] = {}
+    totals: dict[str, list[int]] = {}
+    for (st, cc), (n, wins) in counts.items():
+        if n <= 0:
+            continue
+        stats_map[swing_lab_key(st, cc)] = {
+            "n": n,
+            "win_rate_pct": round((wins / n) * 100.0, 1),
+        }
+        tot = totals.setdefault(st, [0, 0])
+        tot[0] += n
+        tot[1] += wins
+    for st, (tot_n, tot_wins) in totals.items():
+        if tot_n <= 0:
+            continue
+        stats_map[st] = {
+            "n": tot_n,
+            "win_rate_pct": round((tot_wins / tot_n) * 100.0, 1),
+        }
+
+    if stats_map:
+        stats_map["_updated_at"] = time.time()
+        if redis_client is not None:
+            try:
+                redis_client.set(
+                    KEY_SWING_WINRATE_STATS,
+                    json.dumps(stats_map, ensure_ascii=False),
+                    ex=_SWING_WINRATE_TTL_SECONDS,
+                )
+            except Exception as exc:
+                logger.warning("Failed persisting %s: %s", KEY_SWING_WINRATE_STATS, exc)
+    logger.info("Refreshed swing win-rate stats: %s keys (%s strategies)", len(stats_map), len(totals))
+    return stats_map
 
 
 def load_swing_live_performance(
@@ -306,6 +432,16 @@ def run_autonomous_swing_lifecycle_cycle(
     if decision.transitions:
         lab_store.append_transitions(decision.transitions)
         ch.insert_transitions(decision.transitions)
+
+    try:
+        refresh_swing_winrate_stats(
+            rc=redis_client,
+            ch_store=ch,
+            outcome_store=outcome_store,
+            days=days,
+        )
+    except Exception as exc:
+        logger.warning("Swing win-rate refresh inside lifecycle failed: %s", exc)
 
     alert_sent = False
     if not decision.is_bootstrap and send_notifications and decision.transitions:

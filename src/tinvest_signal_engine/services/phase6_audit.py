@@ -1311,12 +1311,56 @@ def _send_shadow_rotation_telegram(html_text: str) -> bool:
     return False
 
 
+KEY_PATTERNS_STATS_META = "patterns:stats:meta:v1"
+
+
+def _opt_float_stat(val: object) -> float | None:
+    try:
+        out = float(val)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return out
+
+
+def _infer_stat_direction(signal_type: str, payload: Mapping[str, Any]) -> int:
+    """Infer +1 / -1 direction for tick-based win-rate evaluation, or 0 if symmetric."""
+    from tinvest_signal_engine.domain.recent_signals_view import infer_signal_direction
+
+    exp_dir = str(payload.get("direction") or payload.get("trade_direction") or "")
+    obi_val = _opt_float_stat(payload.get("obi_delta"))
+    if obi_val is None:
+        obi_val = _opt_float_stat(payload.get("obi"))
+    inferred = infer_signal_direction(
+        signal_type,
+        explicit_direction=exp_dir,
+        delta_obi=obi_val,
+    )
+    if inferred == "long":
+        return 1
+    if inferred == "short":
+        return -1
+
+    llm_meta = payload.get("llm_analysis")
+    if isinstance(llm_meta, dict):
+        bias = str(llm_meta.get("trade_bias") or "").strip().upper()
+        if bias == "LONG":
+            return 1
+        if bias == "SHORT":
+            return -1
+
+    for key in ("price_change_bps", "price_change_pct", "signed_delta_qty"):
+        num = _opt_float_stat(payload.get(key))
+        if num is not None and num != 0.0:
+            return 1 if num > 0.0 else -1
+    return 0
+
+
 def refresh_pattern_confidence_stats(
     *,
     days: int = 14,
     recalibrations: Mapping[str, Any] | None = None,
 ) -> dict[str, dict[str, float | int]]:
-    """Compute 14d rolling hit-rate & median minutes-to-peak per delivered signal_type."""
+    """Compute rolling hit-rate across delivered patterns, anomalies, outcomes, and Shadow Lab."""
     from psycopg import connect
     from psycopg.rows import dict_row
 
@@ -1324,6 +1368,7 @@ def refresh_pattern_confidence_stats(
 
     settings = RuntimeSettings.from_env(service_name="channel_performance")
     since = datetime.now(tz=UTC) - timedelta(days=days)
+    outcome_rows: list[dict[str, Any]] = []
     conn = connect(
         host=settings.postgres_host,
         port=settings.postgres_port,
@@ -1346,16 +1391,37 @@ def refresh_pattern_confidence_stats(
                   AND ms.signal_type <> 'daily_futures_position_report'
                 GROUP BY ms.signal_id, ms.signal_type, ms.instrument_id, ms.source_event_at, ms.detected_at, ms.payload_json
                 ORDER BY ms.detected_at DESC
-                LIMIT 500
+                LIMIT 800
                 """,
                 (since,),
             )
             sigs = cur.fetchall()
+            try:
+                cur.execute(
+                    """
+                    SELECT ms.signal_type,
+                           count(DISTINCT ms.signal_id) AS n,
+                           round(100.0 * sum(CASE WHEN sub.best_val > 0 THEN 1 ELSE 0 END) / count(*), 1) AS wr,
+                           round(avg(sub.best_val), 2) AS avg_val
+                    FROM market_signals ms
+                    JOIN delivery_outbox d ON d.signal_id = ms.signal_id AND d.status = 'delivered'
+                    JOIN (
+                        SELECT signal_id, max(metric_value) AS best_val
+                        FROM signal_outcomes
+                        WHERE status = 'ready'
+                          AND metric_name IN ('cost_adjusted_signed_return', 'spread_degradation_recovery')
+                          AND metric_value IS NOT NULL
+                        GROUP BY signal_id
+                    ) sub ON sub.signal_id = ms.signal_id
+                    WHERE ms.detected_at >= now() - INTERVAL '30 days'
+                    GROUP BY ms.signal_type
+                    """
+                )
+                outcome_rows = cur.fetchall() or []
+            except Exception as exc:
+                logger.debug("Skipping Postgres signal_outcomes backfill: %s", exc)
     finally:
         conn.close()
-
-    if not sigs:
-        return {}
 
     _, ch_db, _, _ = _clickhouse_config()
     by_type_hits: dict[str, list[bool]] = defaultdict(list)
@@ -1366,9 +1432,13 @@ def refresh_pattern_confidence_stats(
     by_type_reg_rets: dict[tuple[str, str], list[float]] = defaultdict(list)
     fee_bps = 8.0
 
-    for s in sigs[:400]:
+    for s in sigs[:500]:
         st = str(s["signal_type"])
-        if not is_directional_pattern_type(st):
+        payload = s["payload_json"] or {}
+        if isinstance(payload, str):
+            payload = json.loads(payload)
+        direction = _infer_stat_direction(st, payload if isinstance(payload, dict) else {})
+        if direction == 0:
             continue
         inst = str(s["instrument_id"])
         at = s["at"]
@@ -1381,16 +1451,12 @@ def refresh_pattern_confidence_stats(
                 recal_utc = recal_at.replace(tzinfo=UTC) if recal_at.tzinfo is None else recal_at.astimezone(UTC)
                 if at < recal_utc:
                     continue
-        payload = s["payload_json"] or {}
-        if isinstance(payload, str):
-            payload = json.loads(payload)
         reg_bucket = str(payload.get("market_regime_bucket") or "").upper()
         if reg_bucket not in {"TREND", "RANGE", "THIN_SESSION", "WEEKEND"}:
             msk = at + timedelta(hours=3)
             reg_bucket = normalize_market_regime_bucket(
                 session_phase="WEEKEND_THIN" if msk.weekday() >= 5 else ("EVENING" if msk.hour >= 19 or msk.hour < 10 else "MAIN"),
             )
-        direction = 1 if st.endswith("_long") else -1
         safe_inst = _safe_instrument_literal(inst)
         if not safe_inst:
             continue
@@ -1465,7 +1531,11 @@ def refresh_pattern_confidence_stats(
             net_avg_bps=avg_bps,
             median_minutes=med_m,
         )
-        regime_stats[st] = {"ALL": all_obj.to_dict()}
+        all_dict = all_obj.to_dict()
+        if not is_directional_pattern_type(st):
+            all_dict["dampened"] = False
+            all_dict["notional_multiplier"] = 1.0
+        regime_stats[st] = {"ALL": all_dict}
 
     for (st, reg_b), hits in by_type_reg_hits.items():
         n = len(hits)
@@ -1481,14 +1551,77 @@ def refresh_pattern_confidence_stats(
             net_avg_bps=avg_bps,
             median_minutes=med_m,
         )
-        regime_stats.setdefault(st, {})[reg_b] = reg_obj.to_dict()
+        reg_dict = reg_obj.to_dict()
+        if not is_directional_pattern_type(st):
+            reg_dict["dampened"] = False
+            reg_dict["notional_multiplier"] = 1.0
+        regime_stats.setdefault(st, {})[reg_b] = reg_dict
+
+    # Supplement missing/sparse types from durable Postgres signal_outcomes (30d)
+    for row in outcome_rows:
+        st = str(row.get("signal_type") or "").strip()
+        if not st or (recalibrations and st in recalibrations):
+            continue
+        existing = stats.get(st)
+        if existing and int(existing.get("n") or 0) >= 5:
+            continue
+        out_n = int(row.get("n") or 0)
+        if out_n < 1:
+            continue
+        out_wr = float(row.get("wr") or 0.0)
+        out_avg = float(row.get("avg_val") or 0.0)
+        stats[st] = {
+            "n": out_n,
+            "win_rate_pct": round(out_wr, 1),
+            "median_minutes": 15.0,
+            "avg_bps": round(out_avg, 2),
+        }
 
     rc = build_redis_client()
+    # Supplement newly promoted or sparse Alpha/Shadow Lab detectors from shadow:audit:latest
+    if rc is not None:
+        try:
+            raw_sh = rc.get("shadow:audit:latest")
+            if raw_sh:
+                sh_text = raw_sh.decode("utf-8") if isinstance(raw_sh, (bytes, bytearray)) else str(raw_sh)
+                sh_obj = json.loads(sh_text)
+                for det in (sh_obj.get("detectors") or []) if isinstance(sh_obj, dict) else ():
+                    if not isinstance(det, dict):
+                        continue
+                    det_st = str(det.get("signal_type") or "").strip()
+                    if not det_st:
+                        continue
+                    existing = stats.get(det_st)
+                    if existing and int(existing.get("n") or 0) >= 3:
+                        continue
+                    det_n = int(det.get("n") or 0)
+                    if det_n < 1:
+                        continue
+                    raw_wr = det.get("net_win_rate_pct")
+                    if raw_wr is None:
+                        raw_wr = det.get("positive_rate_pct")
+                    det_wr = float(raw_wr or 0.0)
+                    det_net_bps = float(det.get("net_avg_bps") or det.get("avg_return_bps") or 0.0)
+                    stats[det_st] = {
+                        "n": det_n,
+                        "win_rate_pct": round(det_wr, 1),
+                        "median_minutes": float(det.get("horizon_minutes") or 30),
+                        "avg_bps": round(det_net_bps, 2),
+                        "source": "shadow_lab",
+                    }
+        except Exception as exc:
+            logger.debug("Skipping shadow:audit:latest win-rate backfill: %s", exc)
+
     if rc is not None and stats:
         ttl_seconds = 345_600  # 4 days so weekend cards never lose the win-rate caption
         rc.set("patterns:stats:14d", json.dumps(stats, ensure_ascii=False), ex=ttl_seconds)
         rc.set("patterns:stats:regime:v1", json.dumps(regime_stats, ensure_ascii=False), ex=ttl_seconds)
-    logger.info("Refreshed 14d pattern confidence stats: %s types", len(stats))
+        rc.set(
+            KEY_PATTERNS_STATS_META,
+            json.dumps({"updated_at": datetime.now(tz=UTC).timestamp(), "types_count": len(stats)}, ensure_ascii=False),
+            ex=ttl_seconds,
+        )
+    logger.info("Refreshed pattern confidence stats: %s types", len(stats))
     return stats
 
 
