@@ -175,7 +175,7 @@ def test_telegram_alert_has_compact_owner_facing_format() -> None:
 
     assert message == (
         '<a href="https://example.test/chart"><b>ROSN</b></a>\n'
-        'Терминал: <a href="https://www.tbank.ru/terminal/">'
+        '<b>Терминал:</b> <a href="https://www.tbank.ru/terminal/">'
         'tbank.ru/terminal</a> · <a href="https://example.test/instrument">'
         "карточка инструмента</a>\n\n"
         "Объём за 180 с: 157,3 тыс лотов, оборот ≈ 52,92 млн ₽ "
@@ -245,10 +245,11 @@ def test_variant2_structured_intraday_card_without_world_line() -> None:
     )
     lines = card.splitlines()
     assert lines[0] == '<a href="https://example.test/gdh7"><b>GDH7</b></a> · <b>ЛОНГ</b>'
-    assert lines[1].startswith("Терминал:")
+    assert lines[1].startswith("<b>Терминал:</b>")
     assert "• <b>Поток:</b> импульс +0.24%, дельта +1424" in card
     assert "• <b>Фон:</b> тренд вверх · основная сессия · рубль укрепляется" in card
-    assert "• <b>Новость:</b> Золото опустилось ниже $3600" in card
+    assert "• <b>Причины:</b> Золото опустилось ниже $3600" in card
+    assert "• <b>Поток:</b> импульс +0.24%, дельта +1424\n\n• <b>Фон:</b>" in card
     assert "https://tass.ru/ekonomika/28442889" in card
     for banned in (
         "• Мир:",
@@ -331,7 +332,7 @@ def test_aggressive_trade_burst_compact_format_hides_noise_stats() -> None:
     assert len(blocks) == 3
     header_lines = blocks[0].splitlines()
     assert header_lines[0] == '<a href="https://example.test/chart"><b>CRH7</b></a>'
-    assert header_lines[1].startswith("Терминал:")
+    assert header_lines[1].startswith("<b>Терминал:</b>")
     assert blocks[1].startswith("Пачка агрессивных")
     assert blocks[2] == "Слабый сигнал: возможен рыночный шум, не действовать только по нему."
     for banned in ("Тип:", "История 14д", "Статистика:", "Винрейт:", "Старший горизонт:"):
@@ -343,6 +344,7 @@ def test_aggressive_trade_burst_compact_format_hides_noise_stats() -> None:
         signal_type="bull_trap_short",
         payload={
             "pattern_confidence_ru": "📊 Винрейт: 62%",
+            "cluster_annotation_ru": "🔗 Кластер «индекс»: также сработали MXH7",
         },
     )
     dir_html = build_telegram_html(
@@ -351,7 +353,8 @@ def test_aggressive_trade_burst_compact_format_hides_noise_stats() -> None:
         ticker_terminal_url="https://example.test/chart",
         instrument_page_url="https://example.test/instrument",
     )
-    assert "📊 Винрейт: 62%" in dir_html
+    assert "📊 <b>Винрейт:</b> 62%" in dir_html
+    assert "🔗 <b>Кластер «индекс»:</b> также сработали MXH7" in dir_html
     assert "Тип:" not in dir_html
 
 

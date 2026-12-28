@@ -34,7 +34,7 @@ from tinvest_signal_engine.domain.signal_llm import (
 from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -146,8 +146,10 @@ class SignalLlmEnrichmentUseCase:
         use_llm_news_gatekeeper: bool = True,
         budget_store: Any | None = None,
         market_regime_provider: Callable[[], str] | None = None,
+        fallback_news_providers: Sequence[NewsProviderPort] = (),
     ) -> None:
         self._news_provider = news_provider
+        self._fallback_news_providers = tuple(fallback_news_providers)
         self._llm_analyzer = llm_analyzer
         self._enabled = enabled
         self._min_quality_score = min_quality_score
@@ -394,6 +396,57 @@ class SignalLlmEnrichmentUseCase:
 
         return True
 
+    def _select_relevant_news(
+        self,
+        *,
+        ticker: str,
+        signal_type: str,
+        raw_news: Sequence[NewsArticle],
+        targeted_search: bool = False,
+    ) -> list[NewsArticle]:
+        """Filter candidate news items via deterministic rules or optional LLM gatekeeper."""
+        if not raw_news:
+            return []
+        from tinvest_signal_engine.domain.news_intelligence import (
+            is_news_relevant_deterministic,
+            is_targeted_search_news_relevant,
+        )
+
+        selected: list[NewsArticle] = []
+        for item in raw_news:
+            title_clean = item.title.strip()
+            if not title_clean:
+                continue
+            news_cache_key = (ticker, title_clean)
+            try:
+                if not self._use_llm_news_gatekeeper:
+                    if targeted_search and item.source_urls:
+                        is_rel = True
+                    elif targeted_search:
+                        is_rel = is_targeted_search_news_relevant(
+                            ticker, title_clean, item.summary
+                        )
+                    else:
+                        is_rel = is_news_relevant_deterministic(
+                            ticker, title_clean, item.summary
+                        )
+                elif news_cache_key in self._news_relevance_cache:
+                    is_rel = self._news_relevance_cache[news_cache_key]
+                else:
+                    is_rel = self._llm_analyzer.is_news_relevant(
+                        ticker, signal_type, item.title
+                    )
+                    self._news_relevance_cache[news_cache_key] = is_rel
+                    if len(self._news_relevance_cache) > 500:
+                        del self._news_relevance_cache[next(iter(self._news_relevance_cache))]
+                if is_rel:
+                    selected.append(item)
+            except Exception as ex:
+                logger.warning(
+                    "Error checking news relevance for %s: %s", ticker, ex
+                )
+        return selected
+
     def enrich_payload(
         self,
         *,
@@ -429,39 +482,39 @@ class SignalLlmEnrichmentUseCase:
                 "trade_rate_spike",
             }
             if not is_microstructure_only:
+                # Stage 1: Internal bot/NewsHub feeds (wider lookback to catch overnight macro/commodity drivers)
                 raw_news = self._news_provider.get_recent_news(
-                    ticker, max_age_hours=4, limit=2, payload=payload
+                    ticker, max_age_hours=18, limit=6, payload=payload
                 )
-
-                # 2. Stage 1: Deterministic zero-token filter or optional LLM gatekeeper
-                if raw_news:
-                    from tinvest_signal_engine.domain.news_intelligence import (
-                        is_news_relevant_deterministic,
-                    )
-
-                    for item in raw_news:
-                        title_clean = item.title.strip()
-                        news_cache_key = (ticker, title_clean)
+                relevant_news = self._select_relevant_news(
+                    ticker=ticker,
+                    signal_type=signal_type,
+                    raw_news=raw_news,
+                    targeted_search=False,
+                )
+                # Stage 2/3: Staged internet RSS and live web-search fallbacks only when Stage 1 misses
+                if not relevant_news and self._fallback_news_providers:
+                    for fb_provider in self._fallback_news_providers:
                         try:
-                            if not self._use_llm_news_gatekeeper:
-                                is_rel = is_news_relevant_deterministic(
-                                    ticker, title_clean, item.summary
-                                )
-                            elif news_cache_key in self._news_relevance_cache:
-                                is_rel = self._news_relevance_cache[news_cache_key]
-                            else:
-                                is_rel = self._llm_analyzer.is_news_relevant(
-                                    ticker, signal_type, item.title
-                                )
-                                self._news_relevance_cache[news_cache_key] = is_rel
-                                if len(self._news_relevance_cache) > 500:
-                                    del self._news_relevance_cache[next(iter(self._news_relevance_cache))]
-                            if is_rel:
-                                relevant_news.append(item)
+                            fb_raw = fb_provider.get_recent_news(
+                                ticker, max_age_hours=24, limit=4, payload=payload
+                            )
                         except Exception as ex:
                             logger.warning(
-                                "Error checking news relevance for %s: %s", ticker, ex
+                                "Fallback news provider %s failed for %s: %s",
+                                type(fb_provider).__name__,
+                                ticker,
+                                ex,
                             )
+                            continue
+                        relevant_news = self._select_relevant_news(
+                            ticker=ticker,
+                            signal_type=signal_type,
+                            raw_news=fb_raw,
+                            targeted_search=True,
+                        )
+                        if relevant_news:
+                            break
 
             # 3. Stage 2: Deep structured analysis with market context
             inst_name, asset_class = resolve_instrument_info(

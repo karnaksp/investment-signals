@@ -7,6 +7,8 @@ import re
 import time
 from typing import TYPE_CHECKING, Any
 
+from urllib.parse import urlparse
+
 from tinvest_signal_engine.adapters.llm_http import create_llm_http_client
 from tinvest_signal_engine.adapters.xml_safety import parse_safe_xml_root
 
@@ -18,9 +20,15 @@ if TYPE_CHECKING:
 import contextlib
 
 from tinvest_signal_engine.application.signal_llm import NewsProviderPort
-from tinvest_signal_engine.domain.signal_llm import NewsArticle
+from tinvest_signal_engine.domain.news_intelligence import is_safe_http_url
+from tinvest_signal_engine.domain.signal_llm import (
+    NewsArticle,
+    resolve_benchmark_note,
+    resolve_instrument_info,
+)
 
 logger = logging.getLogger(__name__)
+GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta"
 
 # Common ticker to company Russian alias keywords
 TICKER_ALIASES: dict[str, tuple[str, ...]] = {
@@ -66,11 +74,13 @@ FUTURES_TICKER_ALIASES: dict[str, tuple[str, ...]] = {
     "MX": ("МОСБИРЖ", "ИНДЕКС МОСБИРЖИ", "IMOEX"),
     "MM": ("ИНДЕКС МОСБИРЖИ", "IMOEX"),
     "GD": ("ЗОЛОТО", "GOLD", "XAU"),
+    "GL": ("ЗОЛОТО", "GOLD", "XAU"),
     "SV": ("СЕРЕБРО", "SILVER", "XAG"),
     "BR": ("НЕФТЬ", "BRENT", "WTI", "ОПЕК"),
+    "BM": ("НЕФТЬ", "BRENT", "WTI", "ОПЕК"),
     "NG": ("ГАЗ", "ГАЗА", "HENRY HUB"),
-    "PD": ("ПАЛЛАДИЙ", "PALLADIUM"),
-    "PT": ("ПЛАТИНА", "PLATINUM"),
+    "PD": ("ПАЛЛАДИЙ", "PALLADIUM", "XPD"),
+    "PT": ("ПЛАТИНА", "PLATINUM", "XPT"),
     "SR": ("СБЕР", "СБЕРБАНК", "SBER"),
     "GZ": ("ГАЗПРОМ", "GAZP"),
     "LK": ("ЛУКОЙЛ", "LKOH"),
@@ -109,18 +119,48 @@ def get_search_query_for_ticker(ticker: str) -> str:
         return "курс доллар рубль"
     if clean.startswith("CR"):
         return "курс юань рубль"
-    if clean.startswith("BR"):
-        return "нефть Brent цена"
-    if clean.startswith("GD"):
-        return "цена золота котировки"
+    if clean.startswith(("BR", "BM")):
+        return "нефть Brent цена котировки"
+    if clean.startswith(("GD", "GL")):
+        return "цена золота XAU котировки"
     if clean.startswith("SV"):
-        return "цена серебра котировки"
+        return "цена серебра XAG котировки"
+    if clean.startswith("PT"):
+        return "цена платины котировки"
+    if clean.startswith("PD"):
+        return "цена палладия котировки"
     if clean.startswith("NG"):
         return "газ Henry Hub котировки фьючерс"
     if clean.startswith("RI"):
         return "индекс РТС Мосбиржа"
-    if clean.startswith("MX") or clean == "IMOEX":
+    if clean.startswith(("MX", "MM")) or clean == "IMOEX":
         return "индекс Мосбиржи акции"
+    if clean.startswith("BTC"):
+        return "bitcoin BTC price news"
+    if clean.startswith("ETH"):
+        return "ethereum ETH price news"
+    if clean.startswith("SOL"):
+        return "solana SOL price news"
+    if clean.startswith("XRP"):
+        return "ripple XRP price news"
+    if clean.startswith("TRX"):
+        return "tron TRX price news"
+    us_perp_queries = {
+        "NVDAPERPA": "NVIDIA NVDA stock news",
+        "TSLAPERPA": "Tesla TSLA stock news",
+        "AMDPERPA": "AMD stock news",
+        "AAPLPERPA": "Apple AAPL stock news",
+        "AMZNPERPA": "Amazon AMZN stock news",
+        "GOOGLPERPA": "Alphabet GOOGL stock news",
+        "MSTRPERPA": "MicroStrategy Strategy MSTR stock news",
+        "COINPERPA": "Coinbase COIN stock news",
+        "INTCPERPA": "Intel INTC stock news",
+        "MUPERPA": "Micron MU stock news",
+        "HOODPERPA": "Robinhood HOOD stock news",
+        "NFLXPERPA": "Netflix NFLX stock news",
+    }
+    if clean in us_perp_queries:
+        return us_perp_queries[clean]
     if clean in ("SBER", "SBERP") or clean.startswith("SR"):
         return "Сбербанк акции"
     if clean == "GAZP" or clean.startswith("GZ"):
@@ -147,6 +187,38 @@ def get_search_query_for_ticker(ticker: str) -> str:
         return "Северсталь акции"
     if clean == "NLMK" or clean.startswith("NL"):
         return "НЛМК акции"
+    if clean == "GMKN":
+        return "Норникель акции"
+    if clean in ("TATN", "TATNP"):
+        return "Татнефть акции"
+    if clean in ("SNGS", "SNGSP"):
+        return "Сургутнефтегаз акции"
+    if clean == "MTSS":
+        return "МТС акции"
+    if clean == "OZON":
+        return "Ozon акции"
+    if clean == "VKCO":
+        return "VK акции"
+    if clean == "AFKS":
+        return "АФК Система акции"
+    if clean == "IRAO":
+        return "Интер РАО акции"
+    if clean == "HYDR":
+        return "РусГидро акции"
+    if clean == "RUAL":
+        return "РУСАЛ акции"
+    if clean == "TRNFP":
+        return "Транснефть акции"
+    if clean == "POSI":
+        return "Positive Technologies акции"
+    if clean == "ASTR":
+        return "Группа Астра акции"
+    if clean == "BSPB":
+        return "Банк Санкт-Петербург акции"
+    if clean == "SELG":
+        return "Селигдар акции"
+    if clean == "UGLD":
+        return "ЮГК Южуралзолото акции"
     if clean in ("T", "TCSG") or clean.startswith("TT"):
         return "Т-Технологии ТКС акции"
     if clean == "MOEX":
@@ -337,6 +409,163 @@ class GoogleNewsProvider(NewsProviderPort):
             result = ()
 
         self._cache[clean_t] = (now, result)
+        return result[:limit]
+
+
+def _clean_grounding_source_label(title: str, url: str) -> str:
+    raw = (title or "").strip()
+    if raw and "." not in raw and len(raw) <= 28:
+        return raw
+    host = (urlparse(url).netloc or "").lower().removeprefix("www.")
+    if host:
+        label = host.split(".")[0]
+        return label.capitalize() if len(label) > 3 else label.upper()
+    return "Источник"
+
+
+def _canonical_search_cache_key(ticker: str) -> str:
+    clean = (ticker or "").upper().split("_")[0].strip()
+    if len(clean) == 4 and clean[2].isalpha() and clean[3].isdigit():
+        return clean[:2]
+    return clean
+
+
+class GeminiWebSearchNewsProvider(NewsProviderPort):
+    """Live Google Search Grounding fallback via Gemini Flash when feeds and RSS miss."""
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model: str = "gemini-3.8-flash",
+        fallback_models: Sequence[str] = ("gemini-flash-latest", "gemini-3-flash-preview"),
+        timeout_seconds: float = 20.0,
+        cache_ttl_seconds: float = 900.0,
+        client: httpx.Client | None = None,
+    ) -> None:
+        self._api_key = api_key.strip()
+        self._models = (model, *fallback_models)
+        self._timeout = timeout_seconds
+        self._ttl = cache_ttl_seconds
+        self._client = client or create_llm_http_client(timeout_seconds=timeout_seconds)
+        self._cache: dict[str, tuple[float, tuple[NewsArticle, ...]]] = {}
+
+    def close(self) -> None:
+        with contextlib.suppress(Exception):
+            self._client.close()
+
+    def get_recent_news(
+        self,
+        ticker: str,
+        *,
+        max_age_hours: int = 24,
+        limit: int = 3,
+        payload: dict[str, Any] | None = None,
+    ) -> tuple[NewsArticle, ...]:
+        del max_age_hours, payload
+        clean_t = (ticker or "").upper().split("_")[0].strip()
+        if not self._api_key or not clean_t:
+            return ()
+
+        cache_key = _canonical_search_cache_key(clean_t)
+        now = time.time()
+        cached = self._cache.get(cache_key)
+        if cached and (now - cached[0]) < self._ttl:
+            return cached[1][:limit]
+
+        inst_name, _asset_cls = resolve_instrument_info(clean_t)
+        benchmark_note = resolve_benchmark_note(clean_t)
+        query_hint = get_search_query_for_ticker(clean_t)
+        prompt = (
+            f"Найди в Google главные свежие новости, макро-статистику или рыночные причины за последние 24–48 часов, "
+            f"которые реально двигают инструмент: {inst_name} ({clean_t}).\n"
+            + (f"Важный контекст базового актива: {benchmark_note}\n" if benchmark_note else "")
+            + f"Поисковый ориентир: {query_hint}.\n"
+            "Сформулируй 1–2 коротких фактических предложения на русском языке с ключевой причиной движения. "
+            "Не добавляй воду, заголовки или дисклеймеры. "
+            "Если значимых свежих новостей за последние 48 часов нет — ответь строго: НЕТ_ДАННЫХ."
+        )
+        req_body: dict[str, Any] = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "tools": [{"google_search": {}}],
+            "generationConfig": {
+                "temperature": 0.1,
+                "maxOutputTokens": 450,
+            },
+        }
+        headers = {"x-goog-api-key": self._api_key}
+        result: tuple[NewsArticle, ...] = ()
+
+        for candidate_model in self._models:
+            url = f"{GEMINI_API_BASE}/models/{candidate_model}:generateContent"
+            try:
+                resp = self._client.post(
+                    url, headers=headers, json=req_body, timeout=self._timeout
+                )
+                if resp.status_code != 200:
+                    logger.warning(
+                        "GeminiWebSearchNewsProvider model %s returned HTTP %s for %s",
+                        candidate_model,
+                        resp.status_code,
+                        clean_t,
+                    )
+                    if resp.status_code in {401, 403}:
+                        break
+                    continue
+                body = resp.json()
+                candidates = body.get("candidates") or []
+                if not candidates:
+                    continue
+                cand = candidates[0]
+                parts = cand.get("content", {}).get("parts") or []
+                text = "".join(
+                    str(p.get("text") or "")
+                    for p in parts
+                    if isinstance(p, dict) and not p.get("thought")
+                ).strip()
+                if not text or "НЕТ_ДАННЫХ" in text.upper():
+                    result = ()
+                    break
+                text_clean = " ".join(text.split())
+                grounding_meta = cand.get("groundingMetadata") or {}
+                chunks = grounding_meta.get("groundingChunks") or []
+                source_urls: list[tuple[str, str]] = []
+                seen_urls: set[str] = set()
+                for ch in chunks:
+                    if not isinstance(ch, dict):
+                        continue
+                    web = ch.get("web") or {}
+                    uri = str(web.get("uri") or "").strip()
+                    if not uri or not is_safe_http_url(uri) or uri in seen_urls:
+                        continue
+                    seen_urls.add(uri)
+                    label = _clean_grounding_source_label(str(web.get("title") or ""), uri)
+                    source_urls.append((label, uri))
+                    if len(source_urls) >= 3:
+                        break
+                primary_source = source_urls[0][0] if source_urls else "Веб-поиск"
+                primary_url = source_urls[0][1] if source_urls else ""
+                result = (
+                    NewsArticle(
+                        title=text_clean[:260],
+                        summary=text_clean[:400],
+                        source=primary_source,
+                        url=primary_url,
+                        ticker=clean_t,
+                        source_urls=tuple(source_urls),
+                    ),
+                )
+                break
+            except Exception as ex:
+                logger.warning(
+                    "GeminiWebSearchNewsProvider error (%s) for %s: %s",
+                    candidate_model,
+                    clean_t,
+                    type(ex).__name__,
+                )
+                continue
+
+        self._cache[cache_key] = (now, result)
         return result[:limit]
 
 

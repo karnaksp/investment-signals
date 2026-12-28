@@ -408,7 +408,12 @@ def build_copilot_use_case(*, api_key: str | None = None) -> TraderCopilotUseCas
         LiveSignalCatalogProvider,
     )
 
-    llm_adapter = GeminiTraderCopilotAdapter(api_key=effective_key)
+    copilot_model = (
+        os.getenv("GEMINI_COPILOT_MODEL")
+        or os.getenv("GEMINI_ANALYZER_MODEL")
+        or "gemini-pro-latest"
+    ).strip()
+    llm_adapter = GeminiTraderCopilotAdapter(api_key=effective_key, model=copilot_model)
     market_provider = CompositeMarketDataProvider()
     news_search = GoogleNewsRssSearchAdapter()
     signal_catalog_provider = LiveSignalCatalogProvider()

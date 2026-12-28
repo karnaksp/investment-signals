@@ -480,6 +480,8 @@ _FINANCIAL_DOMAIN_ANCHORS: tuple[str, ...] = (
 _GOLD_MARKET_ANCHORS: tuple[str, ...] = (
     "унци", "comex", "котировк", "цен", "фьючерс", "слитк", "добыч",
     "полюс", "бирж", "резерв", "цб", "xau", "xag", "xpt", "xpd", "селигдар", "югк", "металл",
+    "подешевел", "подорожал", "драгметалл", "спот", "spot", "вырос", "упал", "снизил",
+    "обвал", "взлет", "ралли", "rally", "drop", "slump", "surge", "plunge",
     "gold", "silver", "copper", "platinum", "palladium", "nickel",
     "aluminum", "aluminium", "gallium", "bullion", "ounce", "futures",
     "price", "lme", "shfe", "metal", "mining", "mine",
@@ -1364,6 +1366,70 @@ def is_digest_or_reprint(title: str, summary: str = "") -> bool:
     return any(marker in blob for marker in _DIGEST_REPRINT_MARKERS)
 
 
+_TARGETED_RETAIL_NOISE_MARKERS: tuple[str, ...] = (
+    "кэшбэк",
+    "промокод",
+    "скидк",
+    "розыгрыш",
+    "ваканси",
+    "тариф мобильн",
+    "ювелирн украшен",
+    "кольц",
+    "серьг",
+    "что произошло за неделю",
+    "по итогам прошлой недели",
+)
+
+_TARGETED_MARKET_CONTEXT_WORDS: tuple[str, ...] = (
+    "цен",
+    "котировк",
+    "фьючерс",
+    "акци",
+    "курс",
+    "рынок",
+    "рынк",
+    "бирж",
+    "торг",
+    "доллар",
+    "рубл",
+    "ставк",
+    "инфляц",
+    "фрс",
+    "цб",
+    "опек",
+    "запас",
+    "отчет",
+    "отчёт",
+    "дивиденд",
+    "санкц",
+    "спрос",
+    "предложен",
+    "подешевел",
+    "подорожал",
+    "рост",
+    "паден",
+    "снижен",
+    "коррекц",
+    "price",
+    "futures",
+    "market",
+    "rate",
+    "yield",
+    "dollar",
+    "demand",
+    "supply",
+    "rally",
+    "drop",
+    "slump",
+    "surge",
+    "gold",
+    "silver",
+    "brent",
+    "oil",
+    "gas",
+)
+
+
 def is_news_relevant_deterministic(ticker: str, title: str, summary: str = "") -> bool:
     """Zero-token replacement for per-headline LLM gatekeeper calls."""
     cluster = classify_news_item(title=title, summary=summary)
@@ -1379,6 +1445,42 @@ def is_news_relevant_deterministic(ticker: str, title: str, summary: str = "") -
         }
         and cluster.impact_score >= 70
     )
+
+
+def is_targeted_search_news_relevant(ticker: str, title: str, summary: str = "") -> bool:
+    """Relevance filter for Stage 2/3 targeted ticker/commodity internet search results."""
+    clean_title = (title or "").strip()
+    if not clean_title:
+        return False
+    combined = " ".join(f"{clean_title} {summary or ''}".lower().split())
+    if any(nk in combined for nk in _NOISE_KEYWORDS):
+        return False
+    if any(marker in combined for marker in _TARGETED_RETAIL_NOISE_MARKERS):
+        return False
+    if is_news_relevant_deterministic(ticker, clean_title, summary):
+        return True
+    if not any(w in combined for w in _TARGETED_MARKET_CONTEXT_WORDS):
+        return False
+    matched_tickers = match_tickers(combined)
+    if matched_tickers and cluster_matches_ticker(matched_tickers, ticker):
+        return True
+    clean_t = str(ticker or "").upper().split("_")[0].strip()
+    base_tags = expand_news_ticker_tags(clean_t)
+    if any(len(tag) >= 3 and tag.lower() in combined for tag in base_tags):
+        return True
+    if clean_t.startswith("SV"):
+        return any(k in combined for k in ("серебр", "silver", "xag", "драгметалл"))
+    if clean_t.startswith(("GD", "GL")):
+        return any(k in combined for k in ("золот", "gold", "xau", "драгметалл"))
+    if clean_t.startswith("PT"):
+        return any(k in combined for k in ("платин", "platinum", "xpt"))
+    if clean_t.startswith("PD"):
+        return any(k in combined for k in ("паллади", "palladium", "xpd"))
+    if clean_t.startswith(("BR", "BM")):
+        return any(k in combined for k in ("нефт", "brent", "wti", "опек", "opec", "oil"))
+    if clean_t.startswith("NG"):
+        return any(k in combined for k in ("газ", "henry hub", "natural gas", "спг", "lng"))
+    return False
 
 
 def _fmt_pct_2(val: float) -> str:

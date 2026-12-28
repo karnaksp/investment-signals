@@ -40,6 +40,43 @@ from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 logger = logging.getLogger(__name__)
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta"
+DEFAULT_GATEKEEPER_MODEL = "gemini-3.8-flash"
+DEFAULT_ANALYZER_MODEL = "gemini-pro-latest"
+_PRO_FALLBACK_MODELS: tuple[str, ...] = (
+    "gemini-3.1-pro-preview",
+    "gemini-3.8-flash",
+    "gemini-flash-latest",
+    "gemini-3-flash-preview",
+)
+_FLASH_FALLBACK_MODELS: tuple[str, ...] = (
+    "gemini-3.8-flash",
+    "gemini-flash-latest",
+    "gemini-3-flash-preview",
+    "gemini-flash-lite-latest",
+)
+
+
+def _extract_candidate_text(data: dict[str, Any]) -> str:
+    """Extract non-thought text from Gemini response candidates, stripping JSON fences."""
+    candidates = data.get("candidates") or []
+    if not candidates:
+        return ""
+    parts = candidates[0].get("content", {}).get("parts") or []
+    non_thought = "".join(
+        str(p.get("text") or "")
+        for p in parts
+        if isinstance(p, dict) and not p.get("thought")
+    ).strip()
+    raw = non_thought
+    if not raw:
+        raw = "".join(
+            str(p.get("text") or "")
+            for p in parts
+            if isinstance(p, dict)
+        ).strip()
+    if raw.startswith("```"):
+        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
+    return raw
 
 
 def _fmt_pct_1(val: float) -> str:
@@ -61,9 +98,9 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
         self,
         *,
         api_key: str,
-        gatekeeper_model: str = "gemini-flash-lite-latest",
-        analyzer_model: str = "gemini-flash-lite-latest",
-        timeout_seconds: float = 25.0,
+        gatekeeper_model: str = DEFAULT_GATEKEEPER_MODEL,
+        analyzer_model: str = DEFAULT_ANALYZER_MODEL,
+        timeout_seconds: float = 35.0,
         client: httpx.Client | None = None,
     ) -> None:
         self._api_key = api_key.strip()
@@ -96,12 +133,15 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
         )
 
         url = f"{GEMINI_API_BASE}/models/{self._gatekeeper_model}:generateContent"
+        gen_cfg: dict[str, Any] = {
+            "maxOutputTokens": 32,
+            "temperature": 0.0,
+        }
+        if "lite" not in self._gatekeeper_model.lower() and "pro" not in self._gatekeeper_model.lower():
+            gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "maxOutputTokens": 10,
-                "temperature": 0.0,
-            },
+            "generationConfig": gen_cfg,
         }
 
         try:
@@ -114,12 +154,11 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 return False
 
             data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
+            text = _extract_candidate_text(data).upper()
+            if not text:
                 return False
-
-            text = candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip().upper()
-            return text.startswith(("ДА", "YES"))
+            clean_ans = re.sub(r"^[^А-ЯЁA-Z]+", "", text)
+            return clean_ans.startswith(("ДА", "YES"))
         except Exception as ex:
             logger.warning("Gemini gatekeeper error for %s: %s", ticker, ex)
             return False
@@ -201,14 +240,9 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 return None
 
             data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
+            text = _extract_candidate_text(data).upper()
+            if not text:
                 return None
-
-            parts = candidates[0].get("content", {}).get("parts", [])
-            text = "".join(
-                str(p.get("text") or "") for p in parts if not p.get("thought")
-            ).strip().upper()
             clean_ans = re.sub(r"^[^А-ЯЁA-Z]+", "", text)
             if clean_ans.startswith(("ДА", "YES")):
                 return True
@@ -327,7 +361,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
 Сформируй JSON со следующими полями:
 - "orderflow_interpretation": string (краткий анализ потока ордеров: преобладание покупок, продаж или нейтральный баланс на основе дельты, стакана и динамики цены, в 1 предложение)
 - "market_context_summary": string (краткий содержательный анализ конъюнктуры: масштаб оборота в рублях/лотах, динамика спроса/предложения в стакане, связь с предыдущими сигналами, в 1-2 предложениях на русском)
-- "catalyst_summary": string (содержательное объяснение импульса/драйвера: если новость расходится с динамикой цен — объясни раскорреляцию или фиксацию; если новости нет — характер импульса: крупный рыночный ордер, тест плотности, спекулятивный импульс, в 1 предложение на русском)
+- "catalyst_summary": string (конкретные причины движения: если в блоке НОВОСТНОЙ И РЫНОЧНЫЙ ФОН есть подтверждённые новости, макро-статистика или сдвиг базового спота — чётко свяжи их с импульсом; если внешних новостей нет — укажи конкретную микроструктурную/техническую причину по фактам дельты, объёма, ОИ или уровня без общих штампов, в 1-2 предложениях на русском)
 - "has_catalyst": boolean (true если есть прямой внешний новостной инфоповод, иначе false)
 - "reaction_type": string (одно из: FUNDAMENTAL_PRICING, SPECULATIVE_PUMP, LIQUIDITY_SWEEP, VOLATILITY_BREAKOUT, MOMENTUM_FLOW, SELL_OFF_ABSORPTION, NOISE)
 - "trade_bias": string ("LONG", "SHORT", "RANGE" или "NEUTRAL")
@@ -359,15 +393,14 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 return None
 
             data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
+            raw_text = _extract_candidate_text(data)
+            if not raw_text:
                 return None
-
-            raw_text = candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
             parsed = json.loads(raw_text)
 
             usage = data.get("usageMetadata", {})
             tokens_used = int(usage.get("totalTokenCount") or 0)
+            model_used = str(resp.extensions.get("gemini_model") or self._analyzer_model)
 
             return LlmAnalysisResult(
                 has_catalyst=bool(parsed.get("has_catalyst")),
@@ -379,7 +412,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 invalidation_level=str(parsed.get("invalidation_level") or "").strip(),
                 market_context_summary=str(parsed.get("market_context_summary") or "").strip(),
                 confidence_score=float(parsed.get("confidence_score") or 0.5),
-                model_used=self._analyzer_model,
+                model_used=model_used,
                 tokens_used=tokens_used,
                 orderflow_interpretation=str(parsed.get("orderflow_interpretation") or "").strip(),
             )
@@ -452,15 +485,14 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 return None
 
             data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
+            raw_text = _extract_candidate_text(data)
+            if not raw_text:
                 return None
-
-            raw_text = candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
             parsed = json.loads(raw_text)
 
             usage = data.get("usageMetadata", {})
             tokens_used = int(usage.get("totalTokenCount") or 0)
+            model_used = str(resp.extensions.get("gemini_model") or self._analyzer_model)
 
             return AssetPositionAnalysisResult(
                 commodity=context.commodity,
@@ -472,7 +504,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 macro_drivers=str(parsed.get("macro_drivers") or "").strip(),
                 actionable_advice=str(parsed.get("actionable_advice") or "").strip(),
                 risk_factors=str(parsed.get("risk_factors") or "").strip(),
-                model_used=self._analyzer_model,
+                model_used=model_used,
                 tokens_used=tokens_used,
             )
         except Exception as ex:
@@ -542,13 +574,13 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             if resp is None or resp.status_code != 200:
                 return None
             data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
+            raw_text = _extract_candidate_text(data)
+            if not raw_text:
                 return None
-            raw_text = candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
             parsed = json.loads(raw_text)
             usage = data.get("usageMetadata", {})
             tokens_used = int(usage.get("totalTokenCount") or 0)
+            model_used = str(resp.extensions.get("gemini_model") or self._analyzer_model)
 
             return PreMarketBriefingResult(
                 trading_date=context.trading_date,
@@ -558,7 +590,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 focus_sectors=tuple(str(x).strip() for x in (parsed.get("focus_sectors") or [])),
                 risk_factors=tuple(str(x).strip() for x in (parsed.get("risk_factors") or [])),
                 actionable_summary=str(parsed.get("actionable_summary") or "").strip(),
-                model_used=self._analyzer_model,
+                model_used=model_used,
                 tokens_used=tokens_used,
             )
         except Exception as ex:
@@ -617,13 +649,13 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             if resp is None or resp.status_code != 200:
                 return None
             data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
+            raw_text = _extract_candidate_text(data)
+            if not raw_text:
                 return None
-            raw_text = candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
             parsed = json.loads(raw_text)
             usage = data.get("usageMetadata", {})
             tokens_used = int(usage.get("totalTokenCount") or 0)
+            model_used = str(resp.extensions.get("gemini_model") or self._analyzer_model)
 
             return RetracementGuardDecision(
                 ticker=context.ticker,
@@ -632,7 +664,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 shock_reason=str(parsed.get("shock_reason") or "").strip(),
                 recommendation=str(parsed.get("recommendation") or "").strip(),
                 confidence_score=float(parsed.get("confidence_score") or 0.8),
-                model_used=self._analyzer_model,
+                model_used=model_used,
                 tokens_used=tokens_used,
             )
         except Exception as ex:
@@ -688,13 +720,13 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             if resp is None or resp.status_code != 200:
                 return None
             data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
+            raw_text = _extract_candidate_text(data)
+            if not raw_text:
                 return None
-            raw_text = candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
             parsed = json.loads(raw_text)
             usage = data.get("usageMetadata", {})
             tokens_used = int(usage.get("totalTokenCount") or 0)
+            model_used = str(resp.extensions.get("gemini_model") or self._analyzer_model)
 
             return LossAttributionResult(
                 signal_id=context.signal_id,
@@ -703,7 +735,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 root_cause=str(parsed.get("root_cause") or "").strip(),
                 is_preventable=bool(parsed.get("is_preventable")),
                 calibration_suggestion=str(parsed.get("calibration_suggestion") or "").strip(),
-                model_used=self._analyzer_model,
+                model_used=model_used,
                 tokens_used=tokens_used,
             )
         except Exception as ex:
@@ -751,13 +783,13 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             if resp is None or resp.status_code != 200:
                 return None
             data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
+            raw_text = _extract_candidate_text(data)
+            if not raw_text:
                 return None
-            raw_text = candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
             parsed = json.loads(raw_text)
             usage = data.get("usageMetadata", {})
             tokens_used = int(usage.get("totalTokenCount") or 0)
+            model_used = str(resp.extensions.get("gemini_model") or self._analyzer_model)
 
             return DerivativesAnomalyResult(
                 chain_id=context.chain_id,
@@ -766,7 +798,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 trade_setup=str(parsed.get("trade_setup") or "").strip(),
                 risk_assessment=str(parsed.get("risk_assessment") or "").strip(),
                 confidence_score=float(parsed.get("confidence_score") or 0.8),
-                model_used=self._analyzer_model,
+                model_used=model_used,
                 tokens_used=tokens_used,
             )
         except Exception as ex:
@@ -820,13 +852,13 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             if resp is None or resp.status_code != 200:
                 return None
             data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
+            raw_text = _extract_candidate_text(data)
+            if not raw_text:
                 return None
-            raw_text = candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
             parsed = json.loads(raw_text)
             usage = data.get("usageMetadata", {})
             tokens_used = int(usage.get("totalTokenCount") or 0)
+            model_used = str(resp.extensions.get("gemini_model") or self._analyzer_model)
 
             is_div = bool(parsed.get("is_dividend_gap"))
             div_val = parsed.get("dividend_rub")
@@ -839,7 +871,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 should_suppress_short=bool(parsed.get("should_suppress_short", is_div)),
                 explanation=str(parsed.get("explanation") or "").strip(),
                 confidence_score=float(parsed.get("confidence_score") or 0.8),
-                model_used=self._analyzer_model,
+                model_used=model_used,
                 tokens_used=tokens_used,
             )
         except Exception as ex:
@@ -921,15 +953,9 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 )
                 return None
             data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
+            raw_text = _extract_candidate_text(data)
+            if not raw_text:
                 return None
-            parts = candidates[0].get("content", {}).get("parts", [])
-            raw_text = "".join(
-                str(p.get("text") or "") for p in parts if not p.get("thought")
-            ).strip()
-            if raw_text.startswith("```"):
-                raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.IGNORECASE).strip()
             parsed = json.loads(raw_text)
             if not isinstance(parsed, dict):
                 return None
@@ -977,7 +1003,12 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             current_model = match.group(1)
 
         models_to_try = [current_model]
-        for fb in ("gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3-flash-preview"):
+        fallbacks = (
+            _PRO_FALLBACK_MODELS
+            if "pro" in current_model.lower()
+            else _FLASH_FALLBACK_MODELS
+        )
+        for fb in fallbacks:
             if fb not in models_to_try:
                 models_to_try.append(fb)
 
@@ -992,7 +1023,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
                 gen_cfg = dict(curr_payload.get("generationConfig", {}))
                 if "lite" in model.lower():
                     gen_cfg.pop("thinkingConfig", None)
-                elif "pro" in model.lower():
+                elif "pro" in model.lower() and gen_cfg.get("responseMimeType") == "application/json":
                     tc = dict(gen_cfg.get("thinkingConfig") or {})
                     if tc.get("thinkingBudget") == 0:
                         tc["thinkingBudget"] = 256

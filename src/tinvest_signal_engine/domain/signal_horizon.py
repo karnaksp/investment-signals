@@ -1426,7 +1426,7 @@ def format_swing_signal_html(
 
     header_block = (
         f'<a href="{term_href}"><b>{t_esc}</b></a>\n'
-        f'Терминал: <a href="{wterm_href}">tbank.ru/terminal</a> · <a href="{inv_href}">карточка инструмента</a>'
+        f'<b>Терминал:</b> <a href="{wterm_href}">tbank.ru/terminal</a> · <a href="{inv_href}">карточка инструмента</a>'
     )
     thesis_lines = [f"{label_ru} · Свинг ({html.escape(cand.holding_window_ru)})"]
     if cand.confluence_reasons_ru:
@@ -1434,14 +1434,14 @@ def format_swing_signal_html(
         thesis_lines.append(f"{thesis}.")
     levels_block = "\n".join(
         (
-            f"Зона входа: <code>{cand.entry_low:g}–{cand.entry_high:g}</code> (ориентир <code>{cand.entry_mid:g}</code>)",
+            f"<b>Зона входа:</b> <code>{cand.entry_low:g}–{cand.entry_high:g}</code> (ориентир <code>{cand.entry_mid:g}</code>)",
             (
-                f"TP1 (безубыток): <code>{cand.tp1_price:g}</code> ({signed_float(tp1_pct, 1)}%) "
-                f"· TP2: <code>{cand.tp2_price:g}</code> ({signed_float(tp2_pct, 1)}%)"
+                f"<b>TP1 (безубыток):</b> <code>{cand.tp1_price:g}</code> ({signed_float(tp1_pct, 1)}%) "
+                f"· <b>TP2:</b> <code>{cand.tp2_price:g}</code> ({signed_float(tp2_pct, 1)}%)"
             ),
             (
-                f"Стоп (1D ATR): <code>{cand.stop_price:g}</code> ({signed_float(stop_pct, 1)}%) "
-                f"· R:R 1:{cand.risk_reward:.1f}"
+                f"<b>Стоп (1D ATR):</b> <code>{cand.stop_price:g}</code> ({signed_float(stop_pct, 1)}%) "
+                f"· <b>R:R</b> 1:{cand.risk_reward:.1f}"
             ),
         )
     )
@@ -1449,7 +1449,7 @@ def format_swing_signal_html(
     if positioning_note_ru.strip():
         blocks.append(f"<b>{html.escape(positioning_note_ru.strip())}</b>")
     if cand.carry_note_ru:
-        blocks.append(f"Перенос: {html.escape(cand.carry_note_ru)}")
+        blocks.append(f"<b>Перенос:</b> {html.escape(cand.carry_note_ru)}")
     if llm_context_ru.strip():
         blocks.append(html.escape(llm_context_ru.strip()))
     return "\n\n".join(blocks)

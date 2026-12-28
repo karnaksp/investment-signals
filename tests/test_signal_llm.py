@@ -83,12 +83,14 @@ def test_domain_formatting() -> None:
     )
 
     html = format_llm_analysis_html(result)
-    assert "• <b>Новость:</b> Чистая прибыль выросла на 15%" in html
+    assert "• <b>Причины:</b> Чистая прибыль выросла на 15%" in html
     assert "• <b>Отмена:</b> Ниже 270.0" in html
+    assert "\n\n• <b>Отмена:</b>" in html
 
     plain = format_llm_analysis_plain(result)
-    assert "Новость: Чистая прибыль выросла на 15%" in plain
+    assert "Причины: Чистая прибыль выросла на 15%" in plain
     assert "Отмена: Ниже 270.0" in plain
+    assert "\n\nОтмена:" in plain
 
 
 def test_use_case_skips_when_disabled() -> None:
@@ -450,11 +452,12 @@ def test_domain_formatting_with_market_context() -> None:
         confidence_score=0.82,
     )
     html = format_llm_analysis_html(result)
-    assert "• <b>Фон:</b>" in html
+    assert "• <b>Фон:</b> Фьючерс EUR/RUB" in html
     assert "EUR/RUB" in html
-    assert "• <b>Новость:</b> Локальный спекулятивный импульс" in html
+    assert "• <b>Причины:</b> Локальный спекулятивный импульс" in html
     assert "• <b>Риск:</b> Ложный пробой" in html
     assert "• <b>Отмена:</b> Пробой ниже 91.10" in html
+    assert "• <b>Фон:</b>" in html and "\n\n• <b>Причины:</b>" in html
 
 
 def test_resolve_instrument_info() -> None:
@@ -880,5 +883,215 @@ def test_benchmark_note_resolution():
     assert "XAU/USD" in resolve_benchmark_note("GDZ6")
     assert "USD/RUB" in resolve_benchmark_note("SiZ6")
     assert resolve_benchmark_note("SBER") == ""
+
+
+def test_senior_gemini_defaults_and_thought_part_filtering() -> None:
+    from unittest.mock import MagicMock
+
+    from tinvest_signal_engine.adapters.gemini_analyzer import GeminiLlmAnalyzer
+    from tinvest_signal_engine.adapters.gemini_trader import GeminiTraderCopilotAdapter
+    from tinvest_signal_engine.domain.trader_copilot import TraderDeskQuery
+
+    mock_client = MagicMock()
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.extensions = {}
+    mock_resp.json.return_value = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {"thought": True, "text": "Here is internal reasoning..."},
+                        {
+                            "text": (
+                                '```json\n{"has_catalyst": true, "catalyst_summary": "Серебро снижается на росте доллара", '
+                                '"reaction_type": "FUNDAMENTAL_PRICING", "trade_bias": "SHORT", '
+                                '"suggested_action": "WAIT_PULLBACK", "risk_factor": "Отскок от поддержки", '
+                                '"invalidation_level": "Выше 43.05", '
+                                '"market_context_summary": "Аномальный объем на фоне роста индекса доллара — давление на металлы.", '
+                                '"confidence_score": 0.78, "orderflow_interpretation": "Продажи преобладают"}\n```'
+                            )
+                        },
+                    ]
+                }
+            }
+        ],
+        "usageMetadata": {"totalTokenCount": 1420},
+    }
+    mock_client.post.return_value = mock_resp
+
+    analyzer = GeminiLlmAnalyzer(api_key="test-key", client=mock_client)
+    assert analyzer._analyzer_model == "gemini-pro-latest"
+    assert analyzer._gatekeeper_model == "gemini-3.8-flash"
+
+    res = analyzer.analyze_signal(LlmSignalContext(ticker="SVH7", signal_type="volume_spike"))
+    assert res is not None
+    assert res.model_used == "gemini-pro-latest"
+    assert res.catalyst_summary == "Серебро снижается на росте доллара"
+    assert "gemini-pro-latest" in mock_client.post.call_args[0][0]
+    sent_gen = mock_client.post.call_args[1]["json"]["generationConfig"]
+    assert sent_gen["thinkingConfig"] == {"thinkingBudget": 256}
+    assert sent_gen["maxOutputTokens"] == 1400
+
+    # Verify prose market context keeps capital first letter and isn't cut at em-dash
+    html_out = format_llm_analysis_html(res)
+    assert "• <b>Фон:</b> Аномальный объем на фоне роста индекса доллара — давление на металлы." in html_out
+
+    # Trader copilot defaults & thought-part filtering
+    trader_client = MagicMock()
+    trader_resp = MagicMock()
+    trader_resp.status_code = 200
+    trader_resp.json.return_value = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {"thought": True, "text": "Thinking about SVH7..."},
+                        {
+                            "text": (
+                                '{"direct_answer": "Серебро корректируется вместе с металлами.", '
+                                '"market_stance": "BEARISH", "thesis_title": "Коррекция в SVH7"}'
+                            )
+                        },
+                    ]
+                }
+            }
+        ],
+        "usageMetadata": {"totalTokenCount": 900},
+    }
+    trader_client.post.return_value = trader_resp
+
+    copilot = GeminiTraderCopilotAdapter(api_key="test-key", client=trader_client)
+    assert copilot._models[0] == "gemini-pro-latest"
+    cop_resp = copilot.consult_trader(TraderDeskQuery(query_text="Что по SVH7?", ticker="SVH7"))
+    assert cop_resp.direct_answer == "Серебро корректируется вместе с металлами."
+    assert cop_resp.model_used == "gemini-pro-latest"
+
+
+def test_multistage_news_fallback_cascade_and_grounding_links() -> None:
+    from unittest.mock import MagicMock
+
+    from tinvest_signal_engine.adapters.news_provider import GeminiWebSearchNewsProvider
+    from tinvest_signal_engine.domain.news_intelligence import is_targeted_search_news_relevant
+
+    # 1. Price-move headline for silver must pass targeted search filter & NewsHub anchor check
+    assert is_targeted_search_news_relevant("SVH7", "Золото и серебро подешевели")
+    assert not is_targeted_search_news_relevant("SVH7", "Серебряные кольца со скидкой 50%")
+
+    class _CountingProvider:
+        def __init__(self, items: tuple[NewsArticle, ...]) -> None:
+            self.items = items
+            self.calls = 0
+
+        def get_recent_news(self, ticker: str, *, max_age_hours: int = 4, limit: int = 5, payload=None):
+            del ticker, max_age_hours, limit, payload
+            self.calls += 1
+            return self.items
+
+    # Stage 1 hit skips Stage 2 and Stage 3
+    p1_hit = _CountingProvider((NewsArticle(title="Серебро подешевело на росте доллара", source="TASS", url="https://tass.ru/1"),))
+    p2_skip = _CountingProvider((NewsArticle(title="Google RSS hit"),))
+    p3_skip = _CountingProvider((NewsArticle(title="Web search hit"),))
+    a1 = MockLlmAnalyzer(
+        analysis_to_return=LlmAnalysisResult(
+            has_catalyst=True,
+            catalyst_summary="Серебро снижается на укреплении доллара",
+            reaction_type="FUNDAMENTAL_PRICING",
+            trade_bias="SHORT",
+            suggested_action="WAIT_PULLBACK",
+            risk_factor="Отскок",
+        )
+    )
+    uc1 = SignalLlmEnrichmentUseCase(
+        news_provider=p1_hit,
+        fallback_news_providers=(p2_skip, p3_skip),
+        llm_analyzer=a1,
+        use_llm_news_gatekeeper=False,
+        cooldown_seconds=0,
+    )
+    out1 = uc1.enrich_payload(ticker="SVH7", signal_type="volume_spike", payload={}, quality_score=0.9)
+    assert p1_hit.calls == 1
+    assert p2_skip.calls == 0
+    assert p3_skip.calls == 0
+    assert "https://tass.ru/1" in out1["llm_analysis_html"]
+
+    # Stage 1 miss -> Stage 2 hit ("Золото и серебро подешевели") skips Stage 3
+    p1_miss = _CountingProvider(())
+    p2_hit = _CountingProvider((NewsArticle(title="Золото и серебро подешевели", source="RBC", url="https://rbc.ru/2"),))
+    p3_skip2 = _CountingProvider(())
+    a2 = MockLlmAnalyzer(
+        analysis_to_return=LlmAnalysisResult(
+            has_catalyst=False,
+            catalyst_summary="Снижение драгметаллов усилило продажи в SVH7",
+            reaction_type="FUNDAMENTAL_PRICING",
+            trade_bias="SHORT",
+            suggested_action="WAIT_PULLBACK",
+            risk_factor="Отскок",
+        )
+    )
+    uc2 = SignalLlmEnrichmentUseCase(
+        news_provider=p1_miss,
+        fallback_news_providers=(p2_hit, p3_skip2),
+        llm_analyzer=a2,
+        use_llm_news_gatekeeper=False,
+        cooldown_seconds=0,
+    )
+    out2 = uc2.enrich_payload(ticker="SVH7", signal_type="volume_spike", payload={}, quality_score=0.9)
+    assert p1_miss.calls == 1
+    assert p2_hit.calls == 1
+    assert p3_skip2.calls == 0
+    assert "• <b>Причины:</b> Снижение драгметаллов усилило продажи в SVH7" in out2["llm_analysis_html"]
+    assert "https://rbc.ru/2" in out2["llm_analysis_html"]
+
+    # Stage 1 & 2 miss -> Stage 3 GeminiWebSearchNewsProvider parses groundingChunks
+    web_client = MagicMock()
+    web_resp = MagicMock()
+    web_resp.status_code = 200
+    web_resp.json.return_value = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {"text": "Серебро падает из-за укрепления доллара и фиксации прибыли после ралли."}
+                    ]
+                },
+                "groundingMetadata": {
+                    "groundingChunks": [
+                        {"web": {"uri": "https://www.fxstreet.com/silver-drop", "title": "FXStreet"}},
+                        {"web": {"uri": "https://www.investing.com/news/silver", "title": "investing.com"}},
+                    ]
+                },
+            }
+        ]
+    }
+    web_client.post.return_value = web_resp
+    web_provider = GeminiWebSearchNewsProvider(api_key="test-key", client=web_client)
+    uc3 = SignalLlmEnrichmentUseCase(
+        news_provider=_CountingProvider(()),
+        fallback_news_providers=(_CountingProvider(()), web_provider),
+        llm_analyzer=a2,
+        use_llm_news_gatekeeper=False,
+        cooldown_seconds=0,
+    )
+    out3 = uc3.enrich_payload(ticker="SVH7", signal_type="volume_spike", payload={}, quality_score=0.9)
+    assert web_client.post.call_args[1]["json"]["tools"] == [{"google_search": {}}]
+    assert "https://www.fxstreet.com/silver-drop" in out3["llm_analysis_html"]
+    assert "FXStreet" in out3["llm_analysis_html"]
+    assert "<i>(" in out3["llm_analysis_html"]
+
+
+def test_format_llm_analysis_hides_links_when_no_external_news_statement() -> None:
+    res = LlmAnalysisResult(
+        has_catalyst=False,
+        catalyst_summary="Прямого фундаментального новостного драйвера нет; сработал локальный импульс.",
+        reaction_type="MOMENTUM_FLOW",
+        trade_bias="SHORT",
+        suggested_action="WAIT_PULLBACK",
+        risk_factor="Отскок",
+    )
+    items = (NewsArticle(title="Серебро", source="FXStreet", url="https://www.fxstreet.com/1"),)
+    html_out = format_llm_analysis_html(res, news_items=items)
+    assert "fxstreet.com" not in html_out
+
 
 

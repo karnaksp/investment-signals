@@ -130,6 +130,7 @@ KEY_CLUSTER_HASH = "news:clusters:data"
 KEY_FEED_HEALTH = "news:feeds:health"
 KEY_BREAKING_SENT = "news:breaking:sent"
 KEY_NEWS_SPEED = "news:speed:stats:v1"
+KEY_MACRO_BOT_EVENTS = "macro_bot:events:recent"
 NEWS_SPEED_TTL_SECONDS = 14 * 86_400
 MAX_CLUSTERS = 1200
 CLUSTER_TTL_SECONDS = 86_400  # 24h
@@ -137,6 +138,37 @@ DEFAULT_NEWS_MAX_AGE_HOURS = 72.0
 _MAX_FUTURE_SKEW = timedelta(minutes=15)
 TICKER_LIST_MAX = 10
 TICKER_TTL_SECONDS = 43_200  # 12h
+
+
+def _ticker_asset_family_match(clean_ticker: str, title: str, summary: str, category: str = "") -> bool:
+    """Match macro/commodity news clusters when direct ticker tags are absent."""
+    blob = f"{title} {summary}".lower()
+    cat = (category or "").upper()
+    if clean_ticker.startswith("SV"):
+        return any(k in blob for k in ("серебр", "silver", "xag", "драгметалл"))
+    if clean_ticker.startswith(("GD", "GL")) or clean_ticker in {"PLZL", "UGLD", "SELG"}:
+        return any(k in blob for k in ("золот", "gold", "xau", "драгметалл"))
+    if clean_ticker.startswith("PT"):
+        return any(k in blob for k in ("платин", "platinum", "xpt"))
+    if clean_ticker.startswith("PD") or clean_ticker == "GMKN":
+        return any(k in blob for k in ("паллади", "palladium", "xpd", "никел", "металл"))
+    if clean_ticker.startswith(("BR", "BM")) or clean_ticker in {"LKOH", "ROSN", "TATN", "TATNP", "SIBN"}:
+        return any(k in blob for k in ("нефт", "brent", "wti", "опек", "opec", "crude oil"))
+    if clean_ticker.startswith("NG") or clean_ticker in {"NVTK", "GAZP"}:
+        return any(k in blob for k in ("henry hub", "natural gas", "природн газ", "спг", "lng", "запасы газа"))
+    if clean_ticker.startswith(("SI", "CR", "EU", "ED", "RI", "MX", "MM")):
+        return cat in {NewsEventCategory.CBR_RATE_FX.value, NewsEventCategory.SANCTIONS_GEO.value}
+    if clean_ticker.startswith(("BTC", "ETH", "SOL", "XRP", "TRX")):
+        coin_map = {
+            "BTC": ("биткоин", "bitcoin", "btc"),
+            "ETH": ("эфир", "ethereum", "eth"),
+            "SOL": ("солан", "solana", "sol"),
+            "XRP": ("ripple", "xrp"),
+            "TRX": ("tron", "trx"),
+        }
+        kws = coin_map.get(clean_ticker[:3], ())
+        return cat == NewsEventCategory.CRYPTO.value and any(k in blob for k in kws)
+    return False
 
 
 class RedisNewsHubStore(NewsProviderPort):
@@ -297,18 +329,69 @@ class RedisNewsHubStore(NewsProviderPort):
                 f"news:ticker:{k}", "+inf", min_ts, start=0, num=limit
             ) or []
             candidate_ids.extend(ids)
-        if not candidate_ids:
-            return ()
-        seen: set[Any] = set()
-        unique_ids = [i for i in candidate_ids if not (i in seen or seen.add(i))][:limit]
-        raw_values = self._client.hmget(KEY_CLUSTER_HASH, unique_ids) or []
+        seen_ids: set[Any] = set()
+        unique_ids = [i for i in candidate_ids if not (i in seen_ids or seen_ids.add(i))][:limit]
         articles: list[NewsArticle] = []
-        for raw in raw_values:
-            if not raw:
-                continue
+        seen_titles: set[str] = set()
+        if unique_ids:
+            raw_values = self._client.hmget(KEY_CLUSTER_HASH, unique_ids) or []
+            for raw in raw_values:
+                if not raw:
+                    continue
+                try:
+                    text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                    c = NewsCluster.from_dict(json.loads(text))
+                    t_norm = " ".join(c.title.lower().split())
+                    if t_norm in seen_titles:
+                        continue
+                    seen_titles.add(t_norm)
+                    articles.append(
+                        NewsArticle(
+                            title=c.title,
+                            summary=c.summary,
+                            source=", ".join(c.sources),
+                            url=c.url,
+                            published_at=c.published_at.isoformat(),
+                            ticker=clean,
+                            source_urls=c.source_urls,
+                        )
+                    )
+                except Exception as exc:
+                    logger.debug("Skipping malformed news article cluster: %s", exc)
+                    continue
+
+        if len(articles) < limit:
+            articles.extend(
+                self._load_macro_bot_events(
+                    clean,
+                    max_age_hours=max_age_hours,
+                    limit=limit - len(articles),
+                    seen_titles=seen_titles,
+                )
+            )
+
+        if len(articles) < limit:
             try:
-                text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
-                c = NewsCluster.from_dict(json.loads(text))
+                fallback_clusters = self.recent_clusters(
+                    limit=40,
+                    min_impact=50,
+                    max_age_hours=float(max_age_hours),
+                )
+            except Exception as exc:
+                logger.debug("Skipping NewsHub asset-family fallback scan: %s", exc)
+                fallback_clusters = ()
+            for c in fallback_clusters:
+                if len(articles) >= limit:
+                    break
+                cat_str = str(getattr(c.category, "value", c.category))
+                if cat_str in {NewsEventCategory.CBR_RATE_FX.value, NewsEventCategory.SANCTIONS_GEO.value} and c.impact_score < 65:
+                    continue
+                if not _ticker_asset_family_match(clean, c.title, c.summary, cat_str):
+                    continue
+                t_norm = " ".join(c.title.lower().split())
+                if t_norm in seen_titles:
+                    continue
+                seen_titles.add(t_norm)
                 articles.append(
                     NewsArticle(
                         title=c.title,
@@ -320,10 +403,78 @@ class RedisNewsHubStore(NewsProviderPort):
                         source_urls=c.source_urls,
                     )
                 )
-            except Exception as exc:
-                logger.debug("Skipping malformed news article cluster: %s", exc)
+
+        return tuple(articles[:limit])
+
+    def _load_macro_bot_events(
+        self,
+        clean_ticker: str,
+        *,
+        max_age_hours: int,
+        limit: int,
+        seen_titles: set[str],
+    ) -> list[NewsArticle]:
+        """Read optional macro-alert bridge list published by external macro bot into Redis."""
+        if limit <= 0:
+            return []
+        try:
+            raw_macro = self._client.get(KEY_MACRO_BOT_EVENTS)
+        except Exception as exc:
+            logger.debug("Macro bot Redis bridge read failed: %s", exc)
+            return []
+        if not raw_macro:
+            return []
+        try:
+            text = raw_macro.decode("utf-8") if isinstance(raw_macro, (bytes, bytearray)) else str(raw_macro)
+            rows = json.loads(text)
+        except Exception as exc:
+            logger.debug("Malformed macro bot Redis bridge payload: %s", exc)
+            return []
+        if not isinstance(rows, list):
+            return []
+        cutoff_ts = time.time() - (max_age_hours * 3600)
+        matched: list[NewsArticle] = []
+        for row in rows:
+            if not isinstance(row, dict) or len(matched) >= limit:
+                break
+            title = str(row.get("title") or "").strip()
+            summary = str(row.get("summary") or "").strip()
+            if not title:
                 continue
-        return tuple(articles)
+            pub_raw = str(row.get("published_at") or "").strip()
+            if pub_raw:
+                try:
+                    dt_pub = datetime.fromisoformat(pub_raw.replace("Z", "+00:00"))
+                    if dt_pub.tzinfo is None:
+                        dt_pub = dt_pub.replace(tzinfo=UTC)
+                    if dt_pub.timestamp() < cutoff_ts:
+                        continue
+                except ValueError:
+                    pass
+            raw_tags = row.get("tags") or row.get("tickers") or ()
+            tag_set = {str(t).upper().strip() for t in raw_tags if str(t).strip()} if isinstance(raw_tags, (list, tuple)) else set()
+            cat_val = str(row.get("category") or "")
+            if clean_ticker not in tag_set and not _ticker_asset_family_match(clean_ticker, title, summary, cat_val):
+                continue
+            t_norm = " ".join(title.lower().split())
+            if t_norm in seen_titles:
+                continue
+            seen_titles.add(t_norm)
+            url = str(row.get("url") or "").strip()
+            source = str(row.get("source") or "Макро-бот").strip()
+            src_urls = ((source, url),) if url.startswith(("https://", "http://")) else ()
+            matched.append(
+                NewsArticle(
+                    title=title,
+                    summary=summary,
+                    source=source,
+                    url=url,
+                    published_at=pub_raw,
+                    ticker=clean_ticker,
+                    source_urls=src_urls,
+                )
+            )
+        return matched
 
     def reclassify_buffer(self, *, dry_run: bool = False) -> dict[str, int]:
         """Re-run deterministic classifier over stored RSS clusters and sync ticker indexes."""

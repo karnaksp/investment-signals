@@ -9,6 +9,7 @@ from typing import Any
 from tinvest_signal_engine.adapters.gemini_analyzer import GeminiLlmAnalyzer
 from tinvest_signal_engine.adapters.news_provider import (
     CompositeNewsProvider,
+    GeminiWebSearchNewsProvider,
     GoogleNewsProvider,
     PayloadNewsProvider,
     RssNewsProvider,
@@ -26,9 +27,9 @@ def create_llm_enrichment_service(
     *,
     api_key: str | None = None,
     enabled: bool | None = None,
-    gatekeeper_model: str = "gemini-flash-lite-latest",
-    analyzer_model: str = "gemini-flash-lite-latest",
-    timeout_seconds: float = 25.0,
+    gatekeeper_model: str = "gemini-3.8-flash",
+    analyzer_model: str = "gemini-pro-latest",
+    timeout_seconds: float = 35.0,
     cooldown_seconds: int = 180,
     min_quality_score: float = 0.65,
     rss_urls: list[str] | None = None,
@@ -54,12 +55,14 @@ def create_llm_enrichment_service(
 
     eff_gatekeeper = os.getenv("GEMINI_GATEKEEPER_MODEL") or gatekeeper_model
     eff_analyzer = os.getenv("GEMINI_ANALYZER_MODEL") or analyzer_model
+    raw_timeout = float(os.getenv("GEMINI_TIMEOUT_SECONDS", str(timeout_seconds)))
+    eff_timeout = max(raw_timeout, 35.0) if "pro" in eff_analyzer.lower() else raw_timeout
 
     analyzer = GeminiLlmAnalyzer(
         api_key=key,
         gatekeeper_model=eff_gatekeeper,
         analyzer_model=eff_analyzer,
-        timeout_seconds=float(os.getenv("GEMINI_TIMEOUT_SECONDS", str(timeout_seconds))),
+        timeout_seconds=eff_timeout,
     )
 
     rss_provider = RssNewsProvider(rss_urls=rss_urls)
@@ -80,7 +83,7 @@ def create_llm_enrichment_service(
         redis_client = build_redis_client()
         if redis_client is not None:
             providers.append(RedisNewsHubStore(redis_client))
-            daily_limit = int(os.getenv("LLM_DAILY_TOKEN_BUDGET") or "150000")
+            daily_limit = int(os.getenv("LLM_DAILY_TOKEN_BUDGET") or "1500000")
             budget_store = RedisLlmBudgetStore(
                 redis_client,
                 policy=LlmBudgetPolicy(daily_total_tokens=daily_limit),
@@ -99,12 +102,16 @@ def create_llm_enrichment_service(
     except Exception as exc:
         logger.debug("Redis LLM helpers unavailable; falling back to RSS: %s", exc)
 
-    google_news_provider = GoogleNewsProvider()
-    providers.extend([google_news_provider, rss_provider])
-    composite_news = CompositeNewsProvider(providers)
+    providers.append(rss_provider)
+    primary_news = CompositeNewsProvider(providers)
+    fallback_providers = (
+        GoogleNewsProvider(),
+        GeminiWebSearchNewsProvider(api_key=key),
+    )
 
     use_case = SignalLlmEnrichmentUseCase(
-        news_provider=composite_news,
+        news_provider=primary_news,
+        fallback_news_providers=fallback_providers,
         llm_analyzer=analyzer,
         enabled=True,
         min_quality_score=min_quality_score,

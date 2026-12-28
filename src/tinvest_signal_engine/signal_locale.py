@@ -362,7 +362,7 @@ def build_telegram_html(
     )
     header_block = (
         f"{header_line}\n"
-        f'Терминал: <a href="{wterm}">tbank.ru/terminal</a> · '
+        f'<b>Терминал:</b> <a href="{wterm}">tbank.ru/terminal</a> · '
         f'<a href="{inv_href}">карточка инструмента</a>'
     )
     blocks: list[str] = [header_block, detail or type_ru]
@@ -385,10 +385,10 @@ def build_telegram_html(
     conf_note = str(p_meta.get("pattern_confidence_ru") or "").strip()
     quality_tier = str(quality.get("quality_tier") or "").strip().lower()
     if conf_note and quality_tier != "low" and is_directional_pattern_type(signal.signal_type):
-        meta_lines.append(html.escape(format_display_tickers_in_text(conf_note)))
+        meta_lines.append(_format_bold_label_line_html(format_display_tickers_in_text(conf_note)))
     cluster_note = str(p_meta.get("cluster_annotation_ru") or "").strip()
     if cluster_note:
-        meta_lines.append(html.escape(format_display_tickers_in_text(cluster_note)))
+        meta_lines.append(_format_bold_label_line_html(format_display_tickers_in_text(cluster_note)))
     if meta_lines:
         blocks.append("\n".join(meta_lines))
     if hint and quality_tier == "low":
@@ -452,6 +452,22 @@ def format_plain_alert_ru(
     if llm_plain:
         blocks.append(llm_plain)
     return "\n\n".join(blocks)
+
+
+def _format_bold_label_line_html(raw_line: str) -> str:
+    """Bold the leading section label (keeping any emoji prefix unbolded) and escape HTML."""
+    line = raw_line or ""
+    if ":" not in line:
+        return html.escape(line)
+    head, rest = line.split(":", 1)
+    idx = 0
+    while idx < len(head) and not head[idx].isalnum() and head[idx] != "«":
+        idx += 1
+    prefix = head[:idx]
+    label = head[idx:]
+    if not label.strip():
+        return html.escape(line)
+    return f"{html.escape(prefix)}<b>{html.escape(label)}:</b>{html.escape(rest)}"
 
 
 def _percent_ru(value: object) -> str:

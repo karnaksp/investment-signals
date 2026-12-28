@@ -173,12 +173,13 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
         self,
         *,
         api_key: str,
-        model: str = "gemini-3-flash-preview",
+        model: str = "gemini-pro-latest",
         fallback_models: Sequence[str] = (
-            "gemini-flash-lite-latest",
-            "gemini-3.5-flash-lite",
+            "gemini-3.1-pro-preview",
+            "gemini-3.8-flash",
+            "gemini-flash-latest",
         ),
-        timeout_seconds: float = 25.0,
+        timeout_seconds: float = 35.0,
         client: httpx.Client | None = None,
     ) -> None:
         self._api_key = api_key.strip()
@@ -473,9 +474,20 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
         for candidate_model in self._models:
             last_model = candidate_model
             url = f"{GEMINI_API_BASE}/models/{candidate_model}:generateContent"
+            curr_payload = dict(data)
+            curr_gen = dict(data["generationConfig"])
+            if "pro" in candidate_model.lower():
+                curr_gen["thinkingConfig"] = {"thinkingBudget": 256}
+            curr_payload["generationConfig"] = curr_gen
             for attempt in range(2):
                 try:
-                    resp = self._client.post(url, json=data, headers={"x-goog-api-key": self._api_key})
+                    resp = self._client.post(url, json=curr_payload, headers={"x-goog-api-key": self._api_key})
+                    if resp.status_code == 400 and "thinkingConfig" in curr_payload["generationConfig"]:
+                        retry_payload = dict(curr_payload)
+                        retry_gen = dict(curr_payload["generationConfig"])
+                        retry_gen.pop("thinkingConfig", None)
+                        retry_payload["generationConfig"] = retry_gen
+                        resp = self._client.post(url, json=retry_payload, headers={"x-goog-api-key": self._api_key})
                     if resp.status_code == 200:
                         body = resp.json()
                         usage = body.get("usageMetadata") or {}
@@ -483,9 +495,19 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
                         candidates = body.get("candidates") or []
                         if candidates:
                             parts = candidates[0].get("content", {}).get("parts", [])
-                            if parts and "text" in parts[0]:
-                                raw_json = parts[0]["text"]
-                                parsed = _extract_json(raw_json)
+                            non_thought_text = "".join(
+                                str(p.get("text") or "")
+                                for p in parts
+                                if isinstance(p, dict) and not p.get("thought")
+                            ).strip()
+                            if not non_thought_text:
+                                non_thought_text = "".join(
+                                    str(p.get("text") or "")
+                                    for p in parts
+                                    if isinstance(p, dict)
+                                ).strip()
+                            if non_thought_text:
+                                parsed = _extract_json(non_thought_text)
                                 safe_ticker = (
                                     (query.ticker or (market_context.ticker if market_context else None))
                                     if is_single_ticker_intent

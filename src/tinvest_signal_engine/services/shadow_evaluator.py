@@ -2491,7 +2491,7 @@ def _enrich_breaking_news_candidate_html(
     analyzer = GeminiLlmAnalyzer(
         api_key=api_key,
         analyzer_model=model_name,
-        timeout_seconds=float(os.getenv("BREAKING_NEWS_LLM_TIMEOUT_SECONDS") or "25.0"),
+        timeout_seconds=float(os.getenv("BREAKING_NEWS_LLM_TIMEOUT_SECONDS") or "35.0"),
     )
     try:
         digest = analyzer.synthesize_breaking_news(context)
@@ -2576,7 +2576,7 @@ def _check_breaking_news_llm_gate(rc: Any, cand: Any) -> bool | None:
 
     from tinvest_signal_engine.adapters.gemini_analyzer import GeminiLlmAnalyzer
 
-    gate_model = os.getenv("BREAKING_NEWS_GATE_MODEL") or "gemini-flash-latest"
+    gate_model = os.getenv("BREAKING_NEWS_GATE_MODEL") or "gemini-3.8-flash"
     analyzer = GeminiLlmAnalyzer(
         api_key=api_key,
         gatekeeper_model=gate_model,

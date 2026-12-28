@@ -149,6 +149,18 @@ def format_llm_verdict_ru(trade_bias: str, suggested_action: str = "") -> str:
     return bias_ru or act_ru
 
 
+_NO_EXTERNAL_NEWS_MARKERS = (
+    "новостей нет",
+    "новостных драйверов нет",
+    "новостного драйвера нет",
+    "специфичных новостей",
+    "специфических новостей",
+    "прямых новостей нет",
+    "триггеров не зафиксировано",
+    "инфоповодов нет",
+)
+
+
 def _is_generic_filler(text: str) -> bool:
     norm = (text or "").strip().lower()
     if not norm:
@@ -156,11 +168,20 @@ def _is_generic_filler(text: str) -> bool:
     return any(p in norm for p in _FILLER_SUBSTRINGS)
 
 
+def _is_no_external_news_statement(text: str) -> bool:
+    norm = (text or "").strip().lower()
+    return any(m in norm for m in _NO_EXTERNAL_NEWS_MARKERS)
+
+
 def _compact_market_context_ru(raw: str) -> str:
-    """Shorten verbose market regime descriptions to compact factual tags."""
+    """Shorten deterministic regime badges while preserving full LLM prose sentences."""
     text = (raw or "").strip()
     if not text or _is_generic_filler(text):
         return ""
+    if "·" not in text:
+        if len(text) > 1 and text[0].islower():
+            return text[0].upper() + text[1:]
+        return text
     for sep in (" — ", " - "):
         if sep in text:
             text = text.split(sep, maxsplit=1)[0].strip()
@@ -182,7 +203,7 @@ def format_llm_analysis_html(
     *,
     news_items: Sequence[NewsArticle] = (),
 ) -> str:
-    """Format structured Variant 2 analysis bullets in Russian without filler lines."""
+    """Format structured Variant 2 analysis bullets in Russian with bold labels and paragraph spacing."""
     lines: list[str] = []
 
     if result.orderflow_interpretation and result.orderflow_interpretation.strip():
@@ -192,8 +213,9 @@ def format_llm_analysis_html(
     if compact_ctx:
         lines.append(f"• <b>Фон:</b> {html.escape(compact_ctx)}")
 
+    driver_text = result.catalyst_summary.strip() if result.catalyst_summary else ""
     src_suffix = ""
-    if result.has_catalyst and news_items:
+    if news_items and (result.has_catalyst or not _is_no_external_news_statement(driver_text)):
         from tinvest_signal_engine.domain.news_intelligence import (
             format_news_article_sources_html,
         )
@@ -208,11 +230,10 @@ def format_llm_analysis_html(
         if unique_links:
             src_suffix = f" <i>({', '.join(unique_links)})</i>"
 
-    driver_text = result.catalyst_summary.strip() if result.catalyst_summary else ""
     if driver_text and not _is_generic_filler(driver_text):
-        lines.append(f"• <b>Новость:</b> {html.escape(driver_text)}{src_suffix}")
+        lines.append(f"• <b>Причины:</b> {html.escape(driver_text)}{src_suffix}")
     elif result.has_catalyst and src_suffix:
-        lines.append(f"• <b>Новость:</b> Корпоративный новостной фон{src_suffix}")
+        lines.append(f"• <b>Причины:</b> Корпоративный новостной фон{src_suffix}")
 
     risk_text = result.risk_factor.strip() if result.risk_factor else ""
     if risk_text and not _is_generic_filler(risk_text):
@@ -222,11 +243,11 @@ def format_llm_analysis_html(
     if inv_text and not _is_generic_filler(inv_text):
         lines.append(f"• <b>Отмена:</b> {html.escape(inv_text)}")
 
-    return "\n".join(lines)
+    return "\n\n".join(lines)
 
 
 def format_llm_analysis_plain(result: LlmAnalysisResult) -> str:
-    """Format structured Variant 2 analysis into plain text without filler lines."""
+    """Format structured Variant 2 analysis into plain text with paragraph spacing."""
     lines: list[str] = []
     if result.orderflow_interpretation and result.orderflow_interpretation.strip():
         lines.append(f"Поток: {result.orderflow_interpretation.strip()}")
@@ -235,14 +256,14 @@ def format_llm_analysis_plain(result: LlmAnalysisResult) -> str:
         lines.append(f"Фон: {compact_ctx}")
     driver_text = result.catalyst_summary.strip() if result.catalyst_summary else ""
     if driver_text and not _is_generic_filler(driver_text):
-        lines.append(f"Новость: {driver_text}")
+        lines.append(f"Причины: {driver_text}")
     risk_text = result.risk_factor.strip() if result.risk_factor else ""
     if risk_text and not _is_generic_filler(risk_text):
         lines.append(f"Риск: {risk_text}")
     inv_text = result.invalidation_level.strip() if result.invalidation_level else ""
     if inv_text and not _is_generic_filler(inv_text):
         lines.append(f"Отмена: {inv_text}")
-    return "\n".join(lines)
+    return "\n\n".join(lines)
 
 
 # ==============================================================================

@@ -250,5 +250,5 @@ def test_swing_card_formats_perpa_ticker_and_spacing() -> None:
     assert "<b>ETH/USDPerpa</b>" in blocks[0]
     assert "symbolId,ETHUSDPERPA" in blocks[0]
     assert "· Свинг (" in blocks[1]
-    assert "Зона входа:" in blocks[2]
-    assert blocks[3].startswith("Перенос:")
+    assert "<b>Зона входа:</b>" in blocks[2]
+    assert blocks[3].startswith("<b>Перенос:</b>")

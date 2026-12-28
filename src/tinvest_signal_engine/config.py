@@ -566,9 +566,9 @@ class RuntimeSettings:
     processed_event_purge_batch_size: int
     gemini_api_key: str | None = None
     gemini_enabled: bool = True
-    gemini_analyzer_model: str = "gemini-flash-lite-latest"
-    gemini_gatekeeper_model: str = "gemini-flash-lite-latest"
-    gemini_timeout_seconds: float = 25.0
+    gemini_analyzer_model: str = "gemini-pro-latest"
+    gemini_gatekeeper_model: str = "gemini-3.8-flash"
+    gemini_timeout_seconds: float = 35.0
     gemini_cooldown_seconds: int = 180
     gemini_min_quality_score: float = 0.65
     gemini_news_rss_urls: str | None = None
@@ -1006,15 +1006,15 @@ class RuntimeSettings:
             quiet_hours_sound_allowlist=quiet_hours.sound_allowlist,
             quiet_hours_min_breaking_impact=quiet_hours.min_breaking_impact_for_sound,
             gemini_analyzer_model=(
-                os.getenv("GEMINI_ANALYZER_MODEL", "gemini-flash-lite-latest").strip()
-                or "gemini-flash-lite-latest"
+                os.getenv("GEMINI_ANALYZER_MODEL", "gemini-pro-latest").strip()
+                or "gemini-pro-latest"
             ),
             gemini_gatekeeper_model=(
-                os.getenv("GEMINI_GATEKEEPER_MODEL", "gemini-flash-lite-latest").strip()
-                or "gemini-flash-lite-latest"
+                os.getenv("GEMINI_GATEKEEPER_MODEL", "gemini-3.8-flash").strip()
+                or "gemini-3.8-flash"
             ),
             gemini_timeout_seconds=float(
-                os.getenv("GEMINI_TIMEOUT_SECONDS", "25.0")
+                os.getenv("GEMINI_TIMEOUT_SECONDS", "35.0")
             ),
             gemini_cooldown_seconds=int(
                 os.getenv("GEMINI_COOLDOWN_SECONDS", "180")
