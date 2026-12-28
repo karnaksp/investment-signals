@@ -135,6 +135,7 @@ _BOND_CORP_GSPREAD_NS4_VOLSHOCK_SIGNAL = "bond_corp_gspread_ns4_volshock_long"
 _BOND_CORP_IDIO_G_VOLSHOCK_SIGNAL = "bond_corp_idio_g_volshock_long"
 _BOND_OFZ_KINK_Z30_VOL_SIGNAL = "bond_ofz_kink_z30_vol_reclaim_long"
 _BOND_CORP_BLOCK_ABSORB_SIGNAL = "bond_corp_block_absorb_long"
+_BOND_OFZ_COMP_BLOCK_ABSORB_SIGNAL = "bond_ofz_comp_block_absorb_long"
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
 _FORBIDDEN_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
@@ -2051,6 +2052,146 @@ def detect_bond_corp_block_absorb_long(
     )
 
 
+def detect_bond_ofz_comp_block_absorb_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect SU26* OFZ quiet range compression (5/20 <= 0.75) with institutional block ticket (>=1.5x).
+
+    Validated in Bond Pattern Lab Iteration 10 (Track 4 microstructure, 2y TQOB SU26* NUMTRADES
+    100% coverage, zero curve/spread dependency, dur 120-1500d, val >= 40M, RGBI 5d >= -0.6%,
+    h=20, fee_bps=15.0 + coupon NKD, next-open entry):
+    all=136 (TR n=81 +0.441%), OOS n=55, WR=83.6%, avg=+0.420%, PF=5.07 across 6 quiet months
+    (stays cash during RGBI macro storms 2026-06/07/11/12; 30/30 plateau over comp [0.65..0.85]
+    x avg_trade_ratio [1.2..2.0]; 3/3 windows 4/16, 5/20, 7/28; 3/3 horizons h=10/15/20;
+    46/55 unique vs all 4 prior TQOB (+0.395% PF=4.24); MTM corr +0.255..+0.447;
+    2x2+OPP clean, OPP comp>=1.15=+0.109% PF=1.32; p_iid=0.0360/p_blk=0.0355 vs s1500_abs ctrl;
+    days260=+0.329%, next_close=+0.567%, stress 25/35bps=+0.320%/+0.220%, drop-top5=+0.306%,
+    drop-top2d=+0.469%, worst LOO SU26207R=+0.356%, worst LOMO=+0.294%;
+    both dur buckets positive (<=1100d +0.521%, 1100-1500d +0.214%);
+    improves PORT12->13 ALL66 eq Sh 2.30->2.47, invATR Sh 3.58->3.67).
+    """
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQOB") or not tk.startswith("SU26"):
+        return None
+    if len(bars) < 26 or not rgbi_bars:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon <= 0.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (120.0 <= dur <= 1500.0):
+        return None
+    if last.yield_close is None or not (5.0 <= last.yield_close <= 30.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0 or last.num_trades <= 0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    bar_rng = last.high - last.low
+    if bar_rng <= 1e-6:
+        return None
+    close_pos = (last.close - last.low) / bar_rng
+    lower_wick = (min(last.open, last.close) - last.low) / bar_rng
+    is_green = last.close > last.open
+    if close_pos < 0.50 or not (lower_wick >= 0.35 or is_green):
+        return None
+
+    r5 = [((b.high - b.low) / b.close) for b in bars[-6:-1] if b.close > 0.0]
+    r20 = [((b.high - b.low) / b.close) for b in bars[-21:-1] if b.close > 0.0]
+    if len(r5) < 5 or len(r20) < 15:
+        return None
+    avg_r5 = sum(r5) / len(r5)
+    avg_r20 = sum(r20) / len(r20)
+    rng_comp = avg_r5 / max(1e-6, avg_r20)
+    if rng_comp > 0.75:
+        return None
+
+    hist_avg_trades = [
+        b.value_rub / b.num_trades
+        for b in bars[-21:-1]
+        if b.value_rub > 0.0 and b.num_trades > 0
+    ]
+    if len(hist_avg_trades) < 12:
+        return None
+    med_avg_trade20 = statistics.median(hist_avg_trades)
+    if med_avg_trade20 <= 0.0:
+        return None
+    avg_trade_cur = last.value_rub / last.num_trades
+    avg_trade_ratio = avg_trade_cur / med_avg_trade20
+    if avg_trade_ratio < 1.5:
+        return None
+
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    score = 5 if (rng_comp <= 0.70 and avg_trade_ratio >= 1.8) else 4
+    reasons = (
+        f"Сжатие диапазона ОФЗ: 5д/20д = {rng_comp:.2f}× (≤ 0.75×, тихая консолидация)",
+        f"Институц. чек {avg_trade_ratio:.2f}× ({avg_trade_cur / 1e6:.2f} млн ₽/сд.) с выкупом (закр. {close_pos * 100:.0f}%)",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., RGBI 5д {rgbi_ret_5d:+.2f}%",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_OFZ_COMP_BLOCK_ABSORB_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=score,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 # Bond Pattern Lab registry (populated by autonomous nightly R&D iterations once OOS-gated).
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
@@ -2065,6 +2206,7 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_idio_g_volshock_long,
     detect_bond_ofz_kink_z30_vol_reclaim_long,
     detect_bond_corp_block_absorb_long,
+    detect_bond_ofz_comp_block_absorb_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -2080,6 +2222,7 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_CORP_IDIO_G_VOLSHOCK_SIGNAL,
         _BOND_OFZ_KINK_Z30_VOL_SIGNAL,
         _BOND_CORP_BLOCK_ABSORB_SIGNAL,
+        _BOND_OFZ_COMP_BLOCK_ABSORB_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -2095,6 +2238,7 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_CORP_IDIO_G_VOLSHOCK_SIGNAL: "Идиосинкразический G-spread корп. облигации vs сверстников (≥1.8×, Z30 ≥ 1.0)",
     _BOND_OFZ_KINK_Z30_VOL_SIGNAL: "Локальная бабочка ОФЗ SU26* без параметров кривой (≥1.5×, Z30 ≥ 1.2)",
     _BOND_CORP_BLOCK_ABSORB_SIGNAL: "Институциональный блок-поток и выкуп корп. облигации (оборт и чек ≥2×, yld ≤ 20%)",
+    _BOND_OFZ_COMP_BLOCK_ABSORB_SIGNAL: "Сжатие диапазона и институциональный блок-поток ОФЗ SU26* (≤0.75×, чек ≥1.5×)",
 }
 
 
