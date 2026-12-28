@@ -1094,4 +1094,107 @@ def test_format_llm_analysis_hides_links_when_no_external_news_statement() -> No
     assert "fxstreet.com" not in html_out
 
 
+def test_swing_llm_enrichment_and_thought_filtering() -> None:
+    from datetime import UTC, datetime
+    from unittest.mock import MagicMock
+
+    from tinvest_signal_engine.adapters.gemini_analyzer import GeminiLlmAnalyzer
+    from tinvest_signal_engine.domain.signal_horizon import (
+        SwingCandidate,
+        format_swing_signal_html,
+    )
+
+    mock_client = MagicMock()
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.extensions = {}
+    mock_resp.json.return_value = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {"thought": True, "text": "Internal swing reasoning..."},
+                        {
+                            "text": (
+                                '{"idea_summary_ru": "Продавцы постепенно забирают инициативу в ETH/USDF: '
+                                'покупки слабеют и в активные, и в спокойные дни, день закрылся у низов.", '
+                                '"reasons_summary_ru": "Давление на крипторынок усилилось на фоне фиксации прибыли после ралли.", '
+                                '"has_catalyst": true, '
+                                '"risk_summary_ru": "Резкий отскок биткоина может быстро вернуть цену выше входа."}'
+                            )
+                        },
+                    ]
+                }
+            }
+        ],
+        "usageMetadata": {"totalTokenCount": 1350},
+    }
+    mock_client.post.return_value = mock_resp
+
+    analyzer = GeminiLlmAnalyzer(api_key="test-key", client=mock_client)
+    cand = SwingCandidate(
+        ticker="ETHUSDF",
+        instrument_id="ETHUSDF_SPBFUT",
+        signal_type="swing_nvi_pvi_conf_short",
+        direction="short",
+        entry_low=1523.58,
+        entry_high=1535.82,
+        entry_mid=1529.7,
+        stop_price=1641.72,
+        tp1_price=1422.16,
+        tp2_price=1296.7,
+        daily_atr_pct=3.5,
+        potential_pct=15.2,
+        risk_reward=2.1,
+        confluence_score=4,
+        confluence_reasons_ru=(
+            "NVI и PVI (Fosback): оба индекса ниже SMA(30) — выход умных денег и толпы (без EMA)",
+            "закрытие бара в нижних 40% диапазона",
+        ),
+        carry_note_ru="Без маржинального процента; следите за базисом к споту и экспирацией.",
+        holding_window_ru="3–10 дн.",
+        detected_at=datetime(2026, 12, 28, 7, 0, tzinfo=UTC),
+    )
+
+    class _NewsStub:
+        def get_recent_news(self, ticker: str, *, max_age_hours: int = 4, limit: int = 5, payload=None):
+            del ticker, max_age_hours, limit, payload
+            return (
+                NewsArticle(
+                    title="Ethereum снизился на фиксации прибыли в криптосекторе",
+                    source="CoinTelegraph",
+                    url="https://cointelegraph.com/news/eth-pullback",
+                ),
+            )
+
+    uc = SignalLlmEnrichmentUseCase(
+        news_provider=_NewsStub(),
+        llm_analyzer=analyzer,
+        use_llm_news_gatekeeper=False,
+        cooldown_seconds=0,
+    )
+    llm_meta = uc.enrich_swing_candidate(
+        cand,
+        positioning_note_ru="👥 MOEX (ETH): физ 74% лонг · юр нетто шорт -12k, Z₆₀ -2.1 · по юрлицам (Z₆₀)",
+    )
+    assert llm_meta["model_used"] == "gemini-pro-latest"
+    card = format_swing_signal_html(
+        cand,
+        positioning_note_ru="👥 MOEX (ETH): физ 74% лонг · юр нетто шорт -12k, Z₆₀ -2.1 · по юрлицам (Z₆₀)",
+        idea_summary_ru=llm_meta["idea_summary_ru"],
+        reasons_html=llm_meta["reasons_html"],
+        risk_summary_ru=llm_meta["risk_summary_ru"],
+    )
+    assert "<b>ETH/USDF</b></a> · <b>ШОРТ · Свинг 3–10 дн.</b>" in card
+    assert "• <b>Суть:</b> Продавцы постепенно забирают инициативу" in card
+    assert "• <b>Крупные игроки:</b> На Мосбирже крупные участники (юрлица) держат чистый шорт" in card
+    assert "• <b>Причины:</b> Давление на крипторынок усилилось" in card
+    assert "https://cointelegraph.com/news/eth-pullback" in card
+    assert "• <b>Риск:</b> Резкий отскок биткоина" in card
+    assert "Вечный фьючерс без экспирации" in card
+    for banned in ("Fosback", "NVI", "PVI", "SMA(", "(без EMA)", "Z₆₀", "экспирацией"):
+        assert banned not in card
+
+
+
 

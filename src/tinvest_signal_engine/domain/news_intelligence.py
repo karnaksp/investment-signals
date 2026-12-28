@@ -982,7 +982,7 @@ def expand_news_ticker_tags(ticker: str) -> frozenset[str]:
         tags.update(_NEWS_TAG_SYNONYMS.get(base, ()))
         if base.endswith("USD") and len(base) > 3:
             tags.add(base[:-3])
-    elif clean.endswith("PERP") and len(clean) > 4:
+    elif clean.endswith(("PERP", "USDF", "RUBF")) and len(clean) > 4:
         base = clean[:-4]
         tags.add(base)
         tags.update(_NEWS_TAG_SYNONYMS.get(base, ()))

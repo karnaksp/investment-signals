@@ -9,8 +9,8 @@ from datetime import UTC, datetime
 
 from tinvest_signal_engine.domain.number_format import signed_float
 from tinvest_signal_engine.domain.signal_horizon import (
-    SWING_SIGNAL_LABELS_RU,
     ActiveSwingState,
+    humanize_swing_label_ru,
 )
 from tinvest_signal_engine.domain.text_utils import format_display_ticker
 
@@ -471,7 +471,7 @@ def format_swing_stats_block_html(summary: SwingStatsSummary) -> str:
     if breakdown:
         lines.append(f"• Исходы: {breakdown}")
     for row in summary.by_strategy[:4]:
-        lbl = html.escape(SWING_SIGNAL_LABELS_RU.get(row.signal_type, row.signal_type))
+        lbl = html.escape(humanize_swing_label_ru(row.signal_type))
         best_t = html.escape(format_display_ticker(row.best_ticker))
         lines.append(
             f"  – {lbl}: n={row.closed_count}, WR {row.win_rate_pct:.0f}%, "

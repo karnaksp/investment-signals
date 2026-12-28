@@ -266,6 +266,72 @@ def format_llm_analysis_plain(result: LlmAnalysisResult) -> str:
     return "\n\n".join(lines)
 
 
+@dataclass(frozen=True)
+class SwingLlmContext:
+    """Context passed to senior Gemini model for plain-Russian SWING signal enrichment."""
+
+    ticker: str
+    signal_type: str
+    direction: str
+    holding_window_ru: str = ""
+    instrument_name: str = ""
+    asset_class: str = ""
+    entry_low: float = 0.0
+    entry_high: float = 0.0
+    entry_mid: float = 0.0
+    tp1_price: float = 0.0
+    tp2_price: float = 0.0
+    stop_price: float = 0.0
+    potential_pct: float = 0.0
+    risk_reward: float = 0.0
+    human_setup_hint_ru: str = ""
+    raw_pattern_notes_ru: str = ""
+    positioning_summary_ru: str = ""
+    underlying_benchmark: str = ""
+    news_items: tuple[NewsArticle, ...] = ()
+
+
+@dataclass(frozen=True)
+class SwingLlmAnalysisResult:
+    """Plain-Russian LLM explanation of a SWING setup, reasons, and key risk."""
+
+    idea_summary_ru: str
+    reasons_summary_ru: str = ""
+    risk_summary_ru: str = ""
+    has_catalyst: bool = False
+    model_used: str = ""
+    tokens_used: int = 0
+
+
+def format_swing_reasons_html(
+    result: SwingLlmAnalysisResult,
+    *,
+    news_items: Sequence[NewsArticle] = (),
+) -> str:
+    """Format SWING `Причины` line with clickable italic source links when backed by news."""
+    driver_text = (result.reasons_summary_ru or "").strip()
+    src_suffix = ""
+    if news_items and (result.has_catalyst or not _is_no_external_news_statement(driver_text)):
+        from tinvest_signal_engine.domain.news_intelligence import (
+            format_news_article_sources_html,
+        )
+
+        unique_links: list[str] = []
+        for item in news_items:
+            link_html = format_news_article_sources_html(item, max_sources=2)
+            if link_html and "<a href=" in link_html and link_html not in unique_links:
+                unique_links.append(link_html)
+            if len(unique_links) >= 2:
+                break
+        if unique_links:
+            src_suffix = f" <i>({', '.join(unique_links)})</i>"
+    if driver_text and not _is_generic_filler(driver_text):
+        return f"{html.escape(driver_text)}{src_suffix}"
+    if result.has_catalyst and src_suffix:
+        return f"Подтверждено новостным фоном{src_suffix}"
+    return ""
+
+
 # ==============================================================================
 # Helper mappings for human-readable instrument context (Domain pure functions)
 # ==============================================================================

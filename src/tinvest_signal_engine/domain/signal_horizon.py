@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -1436,6 +1437,349 @@ def format_intraday_swing_alignment_badge(
     return f"⚠️ Против старшего свинга ({sw_ru}) — только короткий откат"
 
 
+_MOEX_PERPETUAL_TICKERS: frozenset[str] = frozenset(
+    {
+        "USDRUBF",
+        "EURRUBF",
+        "CNYRUBF",
+        "GLDRUBF",
+        "IMOEXF",
+        "BTCUSDF",
+        "ETHUSDF",
+        "SOLUSDF",
+        "XRPUSDF",
+        "TRXUSDF",
+        "SP500F",
+        "QQQF",
+    }
+)
+
+_DEFAULT_SWING_CARRY_BOILERPLATES: frozenset[str] = frozenset(
+    {
+        "Без маржинального процента; следите за базисом к споту и экспирацией.",
+        "Учитывайте фандинг вечного контракта (обычно каждые 8ч).",
+        "Для лонга с плечом / шорта учитывайте овернайт-комиссию брокера.",
+    }
+)
+
+
+def is_moex_perpetual_futures(ticker: str, instrument_id: str = "") -> bool:
+    """Return True for MOEX auto-prolonging perpetual futures (no fixed expiry)."""
+    del instrument_id
+    clean = (ticker or "").upper().split("_", maxsplit=1)[0].strip()
+    return clean in _MOEX_PERPETUAL_TICKERS or clean.endswith(("USDF", "RUBF"))
+
+
+def humanize_swing_carry_note_ru(
+    ticker: str,
+    instrument_id: str,
+    raw_note: str = "",
+) -> str:
+    """Return plain-Russian overnight/funding note accurate for perpetual vs dated futures."""
+    note = (raw_note or "").strip()
+    if note and note not in _DEFAULT_SWING_CARRY_BOILERPLATES:
+        return note
+    clean_t = (ticker or "").upper().split("_", maxsplit=1)[0].strip()
+    iid = (instrument_id or "").upper()
+    if is_moex_perpetual_futures(clean_t, iid):
+        return "Вечный фьючерс без экспирации — учитывайте ежедневный фандинг (отклонение цены от спота)."
+    if "SPBDMFUT" in iid or "PERP" in iid or clean_t.endswith("PERPA"):
+        return "Вечный контракт без экспирации — учитывайте списание фандинга (обычно каждые 8 часов)."
+    if "SPBFUT" in iid:
+        return "Срочный фьючерс без платы за плечо — следите за датой экспирации контракта."
+    return "По акциям учитывайте комиссию брокера за перенос шорта или плеча через ночь."
+
+
+def sanitize_swing_prose_ru(text: str) -> str:
+    """Strip accidental internal research tags from prose strings shown to end users."""
+    out = (text or "").strip()
+    if not out:
+        return ""
+    out = re.sub(r"\s*\(\s*без\s+EMA\s*\)", "", out, flags=re.IGNORECASE)
+    out = re.sub(r"\s{2,}", " ", out)
+    return out.strip()
+
+
+def _infer_swing_is_long(signal_type: str, direction: str = "") -> bool:
+    d_norm = (direction or "").strip().lower()
+    if d_norm in {"long", "buy"}:
+        return True
+    if d_norm in {"short", "sell"}:
+        return False
+    st = (signal_type or "").strip().lower()
+    return st.endswith("_long")
+
+
+def humanize_swing_label_ru(signal_type: str, direction: str = "") -> str:
+    """Map any SWING signal_type (including lab detectors) into a plain-Russian 3–7 word title."""
+    st = (signal_type or "").strip().lower()
+    is_long = _infer_swing_is_long(st, direction)
+
+    if "_oi_" in st or "positioning_crowding" in st:
+        if any(k in st for k in ("crowd", "retail_trap", "rlz", "rl60", "lspread", "ls60", "lsp60", "rl_")):
+            return "Разворот против перегретой толпы"
+        return "Движение вместе с крупными игроками"
+    if "double_bottom" in st or "wbot" in st:
+        return "Фигура разворота «Двойное дно»"
+    if "double_top" in st:
+        return "Фигура разворота «Двойная вершина»"
+    if "triangle" in st or "dtri" in st:
+        return "Выход цены из треугольника"
+    if "htf" in st:
+        return "Пробой фигуры «Флаг» по тренду"
+    if any(k in st for k in ("darvas", "rect", "shelf", "clshelf")):
+        return "Выход цены из плоской полки"
+    if any(
+        k in st
+        for k in ("sfp", "spring", "upthrust", "failed_break", "bwick", "uwick", "_fail", "trap", "gap_dn_hv", "sweep")
+    ):
+        return "Ложный пробой минимума и выкуп" if is_long else "Ложный вынос вверх (ловушка покупателей)"
+    if "rs_leader" in st:
+        return "Лидер роста сильнее широкого рынка"
+    if "rs_laggard" in st or "rs_pb" in st:
+        return "Слабость бумаги к широкому рынку"
+    if "relative_value_parity" in st:
+        return "Схождение ценового расхождения в паре"
+    if any(k in st for k in ("nvi_pvi", "obv", "vpt", "mfi", "cmf", "kvo", "efi", "vwrsi", "vwroc", "svi", "vsa", "svip", "svim")):
+        return "Приток объёмов и возврат покупателей" if is_long else "Отток объёмов и давление продавцов"
+    if any(
+        k in st
+        for k in (
+            "bull_eng",
+            "bear_eng",
+            "hammer",
+            "shoot",
+            "hang_man",
+            "mstar",
+            "evstar",
+            "piercing",
+            "dark_cloud",
+            "_dc_",
+            "twzr",
+            "harami",
+            "doji",
+        )
+    ):
+        return "Разворотная дневная свеча вверх" if is_long else "Разворотная дневная свеча вниз"
+    if any(
+        k in st
+        for k in (
+            "squeeze",
+            "vcp",
+            "nr7",
+            "nr4",
+            "_ib_",
+            "inside",
+            "coil",
+            "atrl",
+            "prkl",
+            "gk",
+            "yz",
+            "vov",
+            "crr",
+            "comp",
+            "clvc",
+            "rcr",
+            "iw5",
+            "svr",
+            "pk5",
+        )
+    ):
+        return "Выход вверх из сжатия цены" if is_long else "Выход вниз из сжатия цены"
+    return "Продолжение восходящего тренда" if is_long else "Развитие нисходящего тренда"
+
+
+def humanize_swing_setup_ru(cand: SwingCandidate) -> str:
+    """Build a natural, jargon-free 1–2 sentence Russian explanation of a daily SWING setup."""
+    st = (cand.signal_type or "").strip().lower()
+    is_long = _infer_swing_is_long(st, cand.direction)
+    raw_blob = " ".join(
+        (
+            SWING_SIGNAL_LABELS_RU.get(cand.signal_type, ""),
+            " ".join(cand.confluence_reasons_ru),
+        )
+    ).lower()
+
+    if "nvi_pvi" in st:
+        lead = (
+            "На дневном графике ослабевает поддержка как в активные, так и в спокойные торговые дни — "
+            "продажи усиливаются со стороны и крупных участников, и розничных трейдеров."
+        )
+    elif "_oi_" in st or "positioning_crowding" in st:
+        if any(k in st for k in ("crowd", "retail_trap", "rlz", "rl60", "lspread", "ls60", "lsp60", "rl_")):
+            lead = (
+                "На срочном рынке накопился заметный перевес позиций частных трейдеров, "
+                "а цена начала разворачиваться против толпы."
+                if is_long
+                else "На срочном рынке частные трейдеры слишком активно ставят на рост, "
+                "а цена теряет импульс и разворачивается вниз."
+            )
+        else:
+            lead = (
+                "Крупные участники срочного рынка набирают позиции в рост, "
+                "и дневная структура цены подтверждает выход вверх."
+                if is_long
+                else "Крупные участники срочного рынка смещаются в продажи, "
+                "и дневной график подтверждает ослабление инструмента."
+            )
+    elif "double_bottom" in st or "wbot" in st:
+        lead = "После двух тестов поддержки цена уверенно пробила линию шеи вверх — формируется разворот в рост."
+    elif "double_top" in st:
+        lead = "Покупатели дважды не смогли обновить максимум, и цена ушла ниже поддержки — формируется разворот вниз."
+    elif "triangle" in st or "dtri" in st:
+        lead = (
+            "После длительного сужения диапазона покупатели прорвали верхнюю границу треугольника."
+            if is_long
+            else "После сужения колебаний продавцы продавили нижнюю границу треугольника."
+        )
+    elif "htf" in st:
+        lead = "После сильного импульса вверх и короткой консолидации цена снова выходит на продолжение роста."
+    elif any(k in st for k in ("darvas", "rect", "shelf", "clshelf")):
+        lead = (
+            "Инструмент долго держался в узком боковом коридоре и теперь выходит вверх к новым уровням."
+            if is_long
+            else "Инструмент не удержал нижнюю границу боковой полки — инициатива перешла к продавцам."
+        )
+    elif any(
+        k in st
+        for k in ("sfp", "spring", "upthrust", "failed_break", "bwick", "uwick", "_fail", "trap", "gap_dn_hv", "sweep")
+    ):
+        lead = (
+            "Короткий прокол минимума быстро выкупили — продавцам не удалось закрепиться ниже, вероятен отскок вверх."
+            if is_long
+            else "Попытка пробить максимум не удержалась: цену быстро вернули вниз, что указывает на ловушку для покупателей."
+        )
+    elif "rs_leader" in st:
+        lead = "Бумага выглядит заметно сильнее широкого рынка и пробивает локальные максимумы на опережение."
+    elif "rs_laggard" in st or "rs_pb" in st:
+        lead = "Бумага заметно отстаёт от широкого рынка: слабые попытки отскока снова выкупаются продавцами."
+    elif "relative_value_parity" in st:
+        lead = (
+            "Цена сильно отстала от связанного ориентира — ожидается догоняющее движение вверх."
+            if is_long
+            else "Цена оторвалась слишком высоко от связанного ориентира — ожидается возвратное снижение."
+        )
+    elif any(k in st for k in ("nvi_pvi", "obv", "vpt", "mfi", "cmf", "kvo", "efi", "vwrsi", "vwroc", "svi", "vsa", "svip", "svim")):
+        lead = (
+            "Баланс объёмов разворачивается в пользу покупателей — спрос постепенно перехватывает контроль над ценой."
+            if is_long
+            else "Денежный поток и баланс объёмов смещаются к продавцам — давление на котировки усиливается."
+        )
+    elif any(
+        k in st
+        for k in (
+            "bull_eng",
+            "bear_eng",
+            "hammer",
+            "shoot",
+            "hang_man",
+            "mstar",
+            "evstar",
+            "piercing",
+            "dark_cloud",
+            "_dc_",
+            "twzr",
+            "harami",
+            "doji",
+        )
+    ):
+        lead = (
+            "На дневном графике после снижения сформировалась разворотная свеча с признаками возврата покупателей."
+            if is_long
+            else "На дневном графике после подъёма сформировалась разворотная свеча с признаками фиксации и продаж."
+        )
+    elif any(
+        k in st
+        for k in (
+            "squeeze",
+            "vcp",
+            "nr7",
+            "nr4",
+            "_ib_",
+            "inside",
+            "coil",
+            "atrl",
+            "prkl",
+            "gk",
+            "yz",
+            "vov",
+            "crr",
+            "comp",
+            "clvc",
+            "rcr",
+            "iw5",
+            "svr",
+            "pk5",
+        )
+    ):
+        lead = (
+            "После периода затишья и узких колебаний цена выходит вверх — волатильность начинает расширяться."
+            if is_long
+            else "После периода сжатия и узкого коридора цена пробивается вниз на растущей амплитуде."
+        )
+    else:
+        lead = (
+            "На дневном графике сохраняется восходящий тренд, и текущий импульс даёт точку входа по движению."
+            if is_long
+            else "На дневном графике сохраняется давление продавцов — структура подтверждает развитие снижения."
+        )
+
+    confirm = ""
+    if "нижних" in raw_blob and "диапазон" in raw_blob:
+        confirm = "День закрылся у нижнего края диапазона."
+    elif "верхних" in raw_blob and "диапазон" in raw_blob:
+        confirm = "День закрылся у верхнего края диапазона."
+    elif any(k in raw_blob for k in ("сухой", "низким объём", "пониженн")):
+        confirm = "Движение проходит на спокойных объёмах без заметного встречного сопротивления."
+    elif any(k in raw_blob for k in ("объёме ≥", "объём ≥", "повышенн", "всплеск", "_hv")):
+        confirm = "Сигнал подтверждён повышенным торговым объёмом."
+    elif "по юрлицам" in raw_blob:
+        confirm = "Крупные участники срочного рынка стоят в ту же сторону."
+
+    return f"{lead} {confirm}".strip()
+
+
+def humanize_swing_positioning_ru(raw_note: str, direction: str = "") -> str:
+    """Convert raw MOEX positioning badge string into clear, jargon-free Russian prose."""
+    text = (raw_note or "").strip()
+    if not text:
+        return ""
+    m = re.search(
+        r"физ\s+(\d+)%\s+лонг\s*·\s*юр\s+нетто\s+(лонг|шорт|нейтр\.?)",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if not m:
+        cleaned = re.sub(r"\s*\(?\s*Z[₆0]+\s*[+−-]?\d*(?:[.,]\d+)?\s*\)?", "", text)
+        cleaned = cleaned.lstrip("👥 ").strip()
+        return sanitize_swing_prose_ru(cleaned)
+
+    retail_pct = int(m.group(1))
+    jur_side = m.group(2).lower()
+    if jur_side.startswith("лонг"):
+        jur_phrase = "крупные участники (юрлица) держат чистый лонг"
+    elif jur_side.startswith("шорт"):
+        jur_phrase = "крупные участники (юрлица) держат чистый шорт"
+    else:
+        jur_phrase = "позиции крупных участников (юрлиц) близки к нейтральным"
+
+    low = text.lower()
+    if "против юрлиц" in low:
+        tail = "сигнал идёт против позиции юрлиц — важно строго соблюдать стоп"
+    elif "по юрлицам" in low:
+        tail = "сигнал направлен в сторону крупного капитала"
+    elif "против перевеса толпы" in low:
+        tail = "сигнал направлен против перевеса розничных трейдеров"
+    else:
+        is_long = _infer_swing_is_long("", direction)
+        tail = (
+            "учитывайте перевес участников при входе"
+            if (is_long and jur_side.startswith("шорт")) or (not is_long and jur_side.startswith("лонг"))
+            else "фон позиций поддерживает направление идеи"
+        )
+    return f"На Мосбирже {jur_phrase}, а {retail_pct}% физлиц стоят в лонге — {tail}."
+
+
 def format_swing_signal_html(
     cand: SwingCandidate,
     *,
@@ -1444,48 +1788,76 @@ def format_swing_signal_html(
     web_terminal_url: str = _DEFAULT_WEB_TERMINAL_URL,
     llm_context_ru: str = "",
     positioning_note_ru: str = "",
+    idea_summary_ru: str = "",
+    reasons_html: str = "",
+    risk_summary_ru: str = "",
 ) -> str:
-    """Render a SWING Telegram HTML card matching the exact Intraday (Моментумы) layout."""
+    """Render a clean, jargon-free SWING Telegram HTML card matching Intraday formatting."""
     t_esc = html.escape(format_display_ticker(cand.ticker))
-    label_ru = html.escape(SWING_SIGNAL_LABELS_RU.get(cand.signal_type, cand.signal_type))
     term_href = html.escape(ticker_terminal_url or web_terminal_url, quote=True)
     wterm_href = html.escape(web_terminal_url, quote=True)
     inv_href = html.escape(instrument_page_url or web_terminal_url, quote=True)
 
-    sign = 1.0 if cand.direction == "long" else -1.0
+    is_long = cand.direction.strip().lower() == "long"
+    dir_ru = "ЛОНГ" if is_long else "ШОРТ"
+    win_ru = cand.holding_window_ru.strip()
+    badge_ru = f"{dir_ru} · Свинг {win_ru}" if win_ru else f"{dir_ru} · Свинг"
+
+    sign = 1.0 if is_long else -1.0
     base = cand.entry_mid if cand.entry_mid > 0 else 1.0
     tp1_pct = ((cand.tp1_price - base) / base) * 100.0 * sign
     tp2_pct = ((cand.tp2_price - base) / base) * 100.0 * sign
     stop_pct = ((cand.stop_price - base) / base) * 100.0 * sign
 
     header_block = (
-        f'<a href="{term_href}"><b>{t_esc}</b></a>\n'
+        f'<a href="{term_href}"><b>{t_esc}</b></a> · <b>{html.escape(badge_ru)}</b>\n'
         f'<b>Терминал:</b> <a href="{wterm_href}">tbank.ru/terminal</a> · <a href="{inv_href}">карточка инструмента</a>'
     )
-    thesis_lines = [f"{label_ru} · Свинг ({html.escape(cand.holding_window_ru)})"]
-    if cand.confluence_reasons_ru:
-        thesis = "; ".join(html.escape(r) for r in cand.confluence_reasons_ru[:4])
-        thesis_lines.append(f"{thesis}.")
+
+    idea_text = sanitize_swing_prose_ru(idea_summary_ru) or humanize_swing_setup_ru(cand)
+    blocks: list[str] = [header_block, f"• <b>Суть:</b> {html.escape(idea_text)}"]
+
+    if abs(cand.entry_high - cand.entry_low) < 1e-9:
+        entry_line = f"• <b>Вход:</b> около <code>{cand.entry_mid:g}</code>"
+    else:
+        entry_line = (
+            f"• <b>Вход:</b> <code>{cand.entry_low:g}–{cand.entry_high:g}</code> "
+            f"(ориентир <code>{cand.entry_mid:g}</code>)"
+        )
     levels_block = "\n".join(
         (
-            f"<b>Зона входа:</b> <code>{cand.entry_low:g}–{cand.entry_high:g}</code> (ориентир <code>{cand.entry_mid:g}</code>)",
+            entry_line,
             (
-                f"<b>TP1 (безубыток):</b> <code>{cand.tp1_price:g}</code> ({signed_float(tp1_pct, 1)}%) "
-                f"· <b>TP2:</b> <code>{cand.tp2_price:g}</code> ({signed_float(tp2_pct, 1)}%)"
+                f"• <b>Цели:</b> 1-я <code>{cand.tp1_price:g}</code> ({signed_float(tp1_pct, 1)}%, стоп в безубыток) "
+                f"· 2-я <code>{cand.tp2_price:g}</code> ({signed_float(tp2_pct, 1)}%)"
             ),
             (
-                f"<b>Стоп (1D ATR):</b> <code>{cand.stop_price:g}</code> ({signed_float(stop_pct, 1)}%) "
-                f"· <b>R:R</b> 1:{cand.risk_reward:.1f}"
+                f"• <b>Стоп:</b> <code>{cand.stop_price:g}</code> ({signed_float(stop_pct, 1)}%) "
+                f"· потенциал/риск <b>{cand.risk_reward:.1f} : 1</b>"
             ),
         )
     )
-    blocks = [header_block, "\n".join(thesis_lines), levels_block]
+    blocks.append(levels_block)
+
     if positioning_note_ru.strip():
-        blocks.append(f"<b>{html.escape(positioning_note_ru.strip())}</b>")
-    if cand.carry_note_ru:
-        blocks.append(f"<b>Перенос:</b> {html.escape(cand.carry_note_ru)}")
-    if llm_context_ru.strip():
-        blocks.append(html.escape(llm_context_ru.strip()))
+        pos_human = humanize_swing_positioning_ru(positioning_note_ru, cand.direction)
+        if pos_human:
+            blocks.append(f"• <b>Крупные игроки:</b> {html.escape(pos_human)}")
+
+    if reasons_html.strip():
+        blocks.append(f"• <b>Причины:</b> {reasons_html.strip()}")
+    elif llm_context_ru.strip():
+        blocks.append(f"• <b>Причины:</b> {html.escape(sanitize_swing_prose_ru(llm_context_ru))}")
+
+    carry_clean = humanize_swing_carry_note_ru(cand.ticker, cand.instrument_id, cand.carry_note_ru)
+    risk_clean = sanitize_swing_prose_ru(risk_summary_ru)
+    if risk_clean and carry_clean:
+        blocks.append(f"• <b>Риск:</b> {html.escape(risk_clean)} {html.escape(carry_clean)}")
+    elif risk_clean:
+        blocks.append(f"• <b>Риск:</b> {html.escape(risk_clean)}")
+    elif carry_clean:
+        blocks.append(f"• <b>Удержание:</b> {html.escape(carry_clean)}")
+
     return "\n\n".join(blocks)
 
 

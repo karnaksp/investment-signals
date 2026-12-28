@@ -247,8 +247,10 @@ def test_swing_card_formats_perpa_ticker_and_spacing() -> None:
     )
     blocks = card.split("\n\n")
     assert len(blocks) == 4
-    assert "<b>ETH/USDPerpa</b>" in blocks[0]
+    assert "<b>ETH/USDPerpa</b></a> · <b>ЛОНГ · Свинг 3–7 дн.</b>" in blocks[0]
     assert "symbolId,ETHUSDPERPA" in blocks[0]
-    assert "· Свинг (" in blocks[1]
-    assert "<b>Зона входа:</b>" in blocks[2]
-    assert blocks[3].startswith("<b>Перенос:</b>")
+    assert blocks[1].startswith("• <b>Суть:</b>")
+    assert "• <b>Вход:</b>" in blocks[2]
+    assert "• <b>Цели:</b>" in blocks[2]
+    assert "• <b>Стоп:</b>" in blocks[2]
+    assert blocks[3].startswith("• <b>Удержание:</b> Без маржинального процента")

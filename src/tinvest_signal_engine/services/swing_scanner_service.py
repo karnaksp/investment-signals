@@ -526,6 +526,20 @@ def _send_swing_alert(
     class_code = cand.instrument_id.split("_", maxsplit=1)[1] if "_" in cand.instrument_id else "TQBR"
     term_url = t_invest_terminal_open_chart_url(ticker=cand.ticker, class_code=class_code)
     inv_url = t_invest_instrument_url(ticker=cand.ticker, class_code=class_code)
+    swing_llm: dict[str, str] = {}
+    try:
+        from tinvest_signal_engine.adapters.signal_llm_factory import (
+            get_global_llm_service,
+        )
+
+        llm_svc = get_global_llm_service()
+        if llm_svc is not None:
+            swing_llm = llm_svc.enrich_swing_candidate(
+                cand, positioning_note_ru=positioning_note_ru
+            )
+    except Exception as exc:
+        logger.debug("Swing LLM enrichment skipped for %s: %s", cand.ticker, exc)
+
     payload: dict[str, Any] = {
         "chat_id": chat_id,
         "message_thread_id": thread_id,
@@ -535,6 +549,9 @@ def _send_swing_alert(
             instrument_page_url=inv_url,
             web_terminal_url=t_invest_web_terminal_url(),
             positioning_note_ru=positioning_note_ru,
+            idea_summary_ru=swing_llm.get("idea_summary_ru", ""),
+            reasons_html=swing_llm.get("reasons_html", ""),
+            risk_summary_ru=swing_llm.get("risk_summary_ru", ""),
         ),
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
@@ -1162,7 +1179,8 @@ def format_active_swings_summary_html(
 ) -> str:
     """Format active SWING setups with live PnL and durable 30d scorecard for /swing."""
     from tinvest_signal_engine.domain.number_format import signed_float
-    from tinvest_signal_engine.domain.signal_horizon import SWING_SIGNAL_LABELS_RU
+    from tinvest_signal_engine.domain.signal_horizon import humanize_swing_label_ru
+    from tinvest_signal_engine.domain.text_utils import format_display_ticker
     from tinvest_signal_engine.services.shadow_evaluator import _load_json_dict
 
     swings = RedisSwingStore(rc).list_active_swings()
@@ -1182,7 +1200,7 @@ def format_active_swings_summary_html(
         lines = ["<b>🧭 Активные свинг-идеи (1–7 дн.)</b>"]
         for st in swings[:12]:
             dir_ru = "ЛОНГ" if st.direction == "long" else "ШОРТ"
-            lbl = SWING_SIGNAL_LABELS_RU.get(st.signal_type, st.signal_type)
+            lbl = humanize_swing_label_ru(st.signal_type, st.direction)
             live_px = _extract_live_price(prices, st.ticker)
             pnl_part = ""
             if live_px > 0.0 and st.entry_mid > 0.0:
@@ -1196,8 +1214,8 @@ def format_active_swings_summary_html(
                 else st.stop_price
             )
             lines.append(
-                f"• <b>{html.escape(st.ticker)}</b> · {dir_ru}{be_badge}{pnl_part} · "
-                f"TP2 <code>{st.tp2_price:g}</code> · стоп <code>{eff_stop:g}</code> · {html.escape(lbl)}"
+                f"• <b>{html.escape(format_display_ticker(st.ticker))}</b> · {dir_ru}{be_badge}{pnl_part} · "
+                f"цель <code>{st.tp2_price:g}</code> · стоп <code>{eff_stop:g}</code> · {html.escape(lbl)}"
             )
         if thread_id is None:
             lines.append(

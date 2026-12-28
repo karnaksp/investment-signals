@@ -34,6 +34,8 @@ from tinvest_signal_engine.domain.signal_llm import (
     PreMarketBriefingResult,
     RetracementGuardContext,
     RetracementGuardDecision,
+    SwingLlmAnalysisResult,
+    SwingLlmContext,
 )
 from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 
@@ -418,6 +420,110 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             )
         except Exception as ex:
             logger.warning("Gemini analyzer error for %s: %s", context.ticker, ex)
+            return None
+
+    def analyze_swing_signal(
+        self, context: SwingLlmContext
+    ) -> SwingLlmAnalysisResult | None:
+        """Generate plain-Russian, jargon-free explanation, reasons, and risk for a SWING card."""
+        if not self.enabled:
+            return None
+
+        news_text = (
+            "\n".join(
+                f"- [{n.source or 'Новость'}] {n.title}" + (f": {n.summary}" if n.summary else "")
+                for n in context.news_items
+            )
+            if context.news_items
+            else "Свежих профильных новостей за последние 48 часов не найдено."
+        )
+        dir_ru = "ЛОНГ (ставка на рост)" if context.direction.strip().lower() == "long" else "ШОРТ (ставка на снижение)"
+        facts_lines = [
+            f"Инструмент: {context.ticker}" + (f" — {context.instrument_name}" if context.instrument_name else ""),
+            f"Направление идеи: {dir_ru}",
+        ]
+        if context.holding_window_ru:
+            facts_lines.append(f"Горизонт удержания: {context.holding_window_ru}")
+        if context.entry_mid > 0:
+            facts_lines.append(
+                f"Зона входа: {context.entry_low:g}–{context.entry_high:g} (ориентир {context.entry_mid:g}), "
+                f"цели {context.tp1_price:g} / {context.tp2_price:g}, стоп {context.stop_price:g}, "
+                f"потенциал/риск {context.risk_reward:.1f}:1"
+            )
+        if context.human_setup_hint_ru:
+            facts_lines.append(f"Черновое описание сетапа: {context.human_setup_hint_ru}")
+        if context.raw_pattern_notes_ru:
+            facts_lines.append(f"Технические заметки алгоритма (переведи на простой язык!): {context.raw_pattern_notes_ru}")
+        if context.positioning_summary_ru:
+            facts_lines.append(f"Позиционирование участников: {context.positioning_summary_ru}")
+        if context.underlying_benchmark:
+            facts_lines.append(f"Специфика базового актива: {context.underlying_benchmark}")
+
+        system_prompt = (
+            "Ты — старший рыночный редактор для активных частных инвесторов и трейдеров.\n"
+            "Объясни среднесрочную (свинг) торговую идею ПРОСТЫМ, ЖИВЫМ, ПОНЯТНЫМ РУССКИМ ЯЗЫКОМ.\n"
+            "КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО:\n"
+            "- упоминать названия академических индикаторов, авторов, формулы и внутренние аббревиатуры "
+            "(NVI, PVI, Fosback, SMA, EMA, ATR, CLV, OBV, VPT, MFI, CMF, VCP, NR7, NR4, IB, SFP, FVG, BOS, "
+            "TIC, POC, OLS, Amihud, SampEn, Kendall, Spearman, Parkinson, Garman-Klass, Yang-Zhang, Z60, R:R, «без EMA», FUTOI);\n"
+            "- писать англицизмы без нужды и шаблонные фразы про «повышенную волатильность»;\n"
+            "- противоречить заданному направлению идеи (ЛОНГ/ШОРТ).\n"
+            "Переведи механику алгоритма в понятный рыночный смысл: кто перехватил инициативу (покупатели или продавцы), "
+            "усиливается ли давление, уходит ли объём, был ли ложный пробой уровня или выход из узкого коридора.\n"
+            "Ответ — строго валидный JSON без Markdown-обёртки."
+        )
+        user_prompt = f"""ДАННЫЕ СВИНГ-ИДЕИ:
+{chr(10).join(facts_lines)}
+
+НОВОСТНОЙ И МАКРО-ФОН:
+{news_text}
+
+Верни JSON со следующими полями:
+- "idea_summary_ru": string (1–2 понятных предложения на русском: что сейчас происходит на дневном графике и почему возникла идея, без аббревиатур и формул)
+- "reasons_summary_ru": string (1–2 коротких предложения: если в новостях/макро есть реальная причина движения — чётко объясни её; если внешних новостей нет — честно напиши, что явных новостей нет и идея основана на поведении цены и объёмов)
+- "has_catalyst": boolean (true только если в блоке НОВОСТНОЙ И МАКРО-ФОН есть реальный внешний новостной драйвер)
+- "risk_summary_ru": string (1 короткое конкретное предложение о главном риске сценария для этой идеи, без общих фраз)"""
+
+        url = f"{GEMINI_API_BASE}/models/{self._analyzer_model}:generateContent"
+        payload: dict[str, Any] = {
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": [{"parts": [{"text": user_prompt}]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "maxOutputTokens": 600,
+                "temperature": 0.2,
+                "thinkingConfig": {"thinkingBudget": 0},
+            },
+        }
+        try:
+            resp = self._post_with_fallback(url, payload)
+            if resp is None or resp.status_code != 200:
+                logger.warning(
+                    "Gemini swing analyzer returned HTTP %s",
+                    resp.status_code if resp else "None",
+                )
+                return None
+            data = resp.json()
+            raw_text = _extract_candidate_text(data)
+            if not raw_text:
+                return None
+            parsed = json.loads(raw_text)
+            usage = data.get("usageMetadata", {})
+            tokens_used = int(usage.get("totalTokenCount") or 0)
+            model_used = str(resp.extensions.get("gemini_model") or self._analyzer_model)
+            idea_txt = str(parsed.get("idea_summary_ru") or "").strip()
+            if not idea_txt:
+                return None
+            return SwingLlmAnalysisResult(
+                idea_summary_ru=idea_txt,
+                reasons_summary_ru=str(parsed.get("reasons_summary_ru") or "").strip(),
+                risk_summary_ru=str(parsed.get("risk_summary_ru") or "").strip(),
+                has_catalyst=bool(parsed.get("has_catalyst")),
+                model_used=model_used,
+                tokens_used=tokens_used,
+            )
+        except Exception as ex:
+            logger.warning("Gemini swing analyzer error for %s: %s", context.ticker, ex)
             return None
 
     def analyze_position_report(

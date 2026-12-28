@@ -167,17 +167,22 @@ def test_swing_card_matches_intraday_format_and_no_ema_approved() -> None:
     blocks = card_html.split("\n\n")
     assert len(blocks) >= 3
     header_lines = blocks[0].splitlines()
-    assert header_lines[0] == '<a href="https://www.tbank.ru/terminal/?workspace=new_tab&amp;widget_name=CHART_TV&amp;widget_settings=symbolId,SBER"><b>SBER</b></a>'
+    assert header_lines[0] == '<a href="https://www.tbank.ru/terminal/?workspace=new_tab&amp;widget_name=CHART_TV&amp;widget_settings=symbolId,SBER"><b>SBER</b></a> · <b>ЛОНГ · Свинг 2–5 дн.</b>'
     assert "Тип:" not in card_html
     assert header_lines[1].startswith("<b>Терминал:</b>")
-    assert "· Свинг (" in blocks[1]
+    assert blocks[1].startswith("• <b>Суть:</b>")
     assert "карточка инструмента" in card_html
-    assert "<b>Зона входа:</b>" in card_html
-    assert "<b>TP1 (безубыток):</b>" in card_html
-    assert "<b>TP2:</b>" in card_html
-    assert "<b>Стоп (1D ATR):</b>" in card_html
+    assert "• <b>Вход:</b>" in card_html
+    assert "• <b>Цели:</b> 1-я" in card_html
+    assert "стоп в безубыток" in card_html
+    assert "• <b>Стоп:</b>" in card_html
+    assert "потенциал/риск" in card_html
+    assert "• <b>Удержание:</b>" in card_html
     assert "Конфлюэнс:" not in card_html
     assert "EMA20" not in card_html
+    assert "TP1 (безубыток)" not in card_html
+    assert "1D ATR" not in card_html
+    assert "R:R" not in card_html
 
 
 def test_modern_non_ema_swing_detectors_fire_correctly() -> None:
@@ -683,3 +688,76 @@ def test_swing_conflict_blocking_reversal_and_realization_clear(monkeypatch: Any
     rc.kv[svc.KEY_MOEX_PRICES] = f'{{"SBER_TQBR": {{"last": {new_active.tp2_price + 1.0}, "volume": 1000000}}}}'
     svc._reconcile_active_swings(store, lstore, {"SBER_TQBR": {"last": new_active.tp2_price + 1.0}}, chat_id="-1001")  # noqa: SLF001
     assert store.get_active_swing("SBER") is None
+
+
+def test_all_swing_signal_types_render_jargon_free_and_no_duplicates() -> None:
+    from tinvest_signal_engine.domain.signal_horizon import (
+        SWING_SIGNAL_TYPES,
+        SwingCandidate,
+        humanize_swing_label_ru,
+    )
+
+    banned_tokens = (
+        "(без EMA)",
+        "Fosback",
+        "NVI",
+        "PVI",
+        "SMA(",
+        "EMA",
+        "1D ATR",
+        "TP1 (безубыток)",
+        "R:R",
+        "SampEn",
+        "Amihud",
+        "CLV",
+        "FUTOI",
+        "Z₆₀",
+        "(TQBR",
+        "(SPBFUT",
+        "(крипто 24/7",
+    )
+    now = datetime(2026, 12, 28, 7, 0, tzinfo=UTC)
+
+    for sig_type in sorted(SWING_SIGNAL_TYPES):
+        direction = "long" if sig_type.endswith("_long") else "short"
+        label = humanize_swing_label_ru(sig_type, direction)
+        assert label and len(label) <= 60, f"Bad humanized label for {sig_type}: {label!r}"
+        for tok in banned_tokens:
+            assert tok not in label, f"Jargon {tok!r} leaked into label for {sig_type}: {label!r}"
+
+        cand = SwingCandidate(
+            ticker="ETHUSDF" if sig_type == "swing_nvi_pvi_conf_short" else "SBER",
+            instrument_id="ETHUSDF_SPBFUT" if sig_type == "swing_nvi_pvi_conf_short" else "SBER_TQBR",
+            signal_type=sig_type,
+            direction=direction,
+            entry_low=1523.58,
+            entry_high=1535.82,
+            entry_mid=1529.7,
+            stop_price=1420.0 if direction == "long" else 1641.72,
+            tp1_price=1630.0 if direction == "long" else 1422.16,
+            tp2_price=1760.0 if direction == "long" else 1296.7,
+            daily_atr_pct=3.5,
+            potential_pct=15.2,
+            risk_reward=2.1,
+            confluence_score=4,
+            confluence_reasons_ru=(
+                "NVI и PVI (Fosback): оба индекса ниже SMA(30) — выход умных денег и толпы (без EMA)",
+                "закрытие бара в нижних 40% диапазона",
+            )
+            if sig_type == "swing_nvi_pvi_conf_short"
+            else ("raw technical note (без EMA)",),
+            carry_note_ru="Без маржинального процента; следите за базисом к споту и экспирацией."
+            if sig_type == "swing_nvi_pvi_conf_short"
+            else "Для лонга с плечом / шорта учитывайте овернайт-комиссию брокера.",
+            holding_window_ru="3–10 дн.",
+            detected_at=now,
+        )
+        card = format_swing_signal_html(cand)
+        for tok in banned_tokens:
+            assert tok not in card, f"Jargon {tok!r} leaked into card for {sig_type}:\n{card}"
+        non_empty_lines = [ln.strip() for ln in card.splitlines() if ln.strip()]
+        assert len(non_empty_lines) == len(set(non_empty_lines)), f"Duplicate line in {sig_type}:\n{card}"
+        if sig_type == "swing_nvi_pvi_conf_short":
+            assert "Вечный фьючерс без экспирации" in card
+            assert "экспирацией" not in card
+            assert "<b>ETH/USDF</b></a> · <b>ШОРТ · Свинг 3–10 дн.</b>" in card

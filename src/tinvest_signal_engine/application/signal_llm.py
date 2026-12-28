@@ -24,10 +24,12 @@ from tinvest_signal_engine.domain.signal_llm import (
     RecentSignalSummary,
     RetracementGuardContext,
     RetracementGuardDecision,
+    SwingLlmContext,
     format_derivatives_anomaly_html,
     format_llm_analysis_html,
     format_llm_analysis_plain,
     format_retracement_guard_html,
+    format_swing_reasons_html,
     resolve_benchmark_note,
     resolve_instrument_info,
 )
@@ -1046,6 +1048,112 @@ class SignalLlmEnrichmentUseCase:
         except Exception as ex:
             logger.warning("Loss attribution analysis failed for %s: %s", context.signal_id, ex)
             return None
+
+    def enrich_swing_candidate(
+        self,
+        cand: Any,
+        *,
+        positioning_note_ru: str = "",
+    ) -> dict[str, str]:
+        """Enrich a SWING setup via senior LLM and 3-stage news/web reason lookup (fail-open)."""
+        if not self._enabled:
+            return {}
+        analyze_fn = getattr(self._llm_analyzer, "analyze_swing_signal", None)
+        if not callable(analyze_fn):
+            return {}
+        if self._budget_store is not None and not self._budget_store.allow(
+            feature="signal_enrichment", estimated_tokens=1800
+        ):
+            logger.info("LLM daily budget reached for SWING enrichment of %s", cand.ticker)
+            return {}
+
+        ticker = str(getattr(cand, "ticker", "") or "").upper().strip()
+        signal_type = str(getattr(cand, "signal_type", "") or "").strip()
+        inst_id = str(getattr(cand, "instrument_id", "") or "")
+        class_code = inst_id.split("_", maxsplit=1)[1] if "_" in inst_id else ""
+
+        # Stage 1: Internal bot/NewsHub feeds (48h window for multi-day swing context)
+        relevant_news: list[NewsArticle] = []
+        try:
+            raw_news = self._news_provider.get_recent_news(ticker, max_age_hours=48, limit=6)
+            relevant_news = self._select_relevant_news(
+                ticker=ticker,
+                signal_type=signal_type,
+                raw_news=raw_news,
+                targeted_search=False,
+            )
+        except Exception as ex:
+            logger.warning("Swing Stage-1 news lookup failed for %s: %s", ticker, ex)
+
+        # Stage 2/3: Google News RSS -> Gemini Google Search Grounding fallback
+        if not relevant_news and self._fallback_news_providers:
+            for fb_provider in self._fallback_news_providers:
+                try:
+                    fb_raw = fb_provider.get_recent_news(ticker, max_age_hours=48, limit=4)
+                except Exception as ex:
+                    logger.warning(
+                        "Swing fallback news provider %s failed for %s: %s",
+                        type(fb_provider).__name__,
+                        ticker,
+                        ex,
+                    )
+                    continue
+                relevant_news = self._select_relevant_news(
+                    ticker=ticker,
+                    signal_type=signal_type,
+                    raw_news=fb_raw,
+                    targeted_search=True,
+                )
+                if relevant_news:
+                    break
+
+        from tinvest_signal_engine.domain.signal_horizon import (
+            humanize_swing_positioning_ru,
+            humanize_swing_setup_ru,
+        )
+
+        inst_name, asset_class = resolve_instrument_info(ticker, class_code)
+        context = SwingLlmContext(
+            ticker=ticker,
+            signal_type=signal_type,
+            direction=str(getattr(cand, "direction", "long") or "long"),
+            holding_window_ru=str(getattr(cand, "holding_window_ru", "") or ""),
+            instrument_name=inst_name,
+            asset_class=asset_class,
+            entry_low=float(getattr(cand, "entry_low", 0.0) or 0.0),
+            entry_high=float(getattr(cand, "entry_high", 0.0) or 0.0),
+            entry_mid=float(getattr(cand, "entry_mid", 0.0) or 0.0),
+            tp1_price=float(getattr(cand, "tp1_price", 0.0) or 0.0),
+            tp2_price=float(getattr(cand, "tp2_price", 0.0) or 0.0),
+            stop_price=float(getattr(cand, "stop_price", 0.0) or 0.0),
+            potential_pct=float(getattr(cand, "potential_pct", 0.0) or 0.0),
+            risk_reward=float(getattr(cand, "risk_reward", 0.0) or 0.0),
+            human_setup_hint_ru=humanize_swing_setup_ru(cand),
+            raw_pattern_notes_ru="; ".join(str(r) for r in (getattr(cand, "confluence_reasons_ru", ()) or ())[:4]),
+            positioning_summary_ru=humanize_swing_positioning_ru(
+                positioning_note_ru, str(getattr(cand, "direction", "") or "")
+            ),
+            underlying_benchmark=resolve_benchmark_note(ticker),
+            news_items=tuple(relevant_news[:3]),
+        )
+        try:
+            result = analyze_fn(context)
+        except Exception as ex:
+            logger.warning("Swing LLM enrichment failed for %s: %s", ticker, ex)
+            return {}
+        if result is None:
+            return {}
+        if self._budget_store is not None:
+            self._budget_store.record_usage(
+                feature="signal_enrichment",
+                tokens_used=max(0, int(result.tokens_used or 0)) or 900,
+            )
+        return {
+            "idea_summary_ru": str(result.idea_summary_ru or "").strip(),
+            "reasons_html": format_swing_reasons_html(result, news_items=relevant_news[:3]),
+            "risk_summary_ru": str(result.risk_summary_ru or "").strip(),
+            "model_used": str(result.model_used or ""),
+        }
 
 
 
