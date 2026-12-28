@@ -5,9 +5,10 @@ from __future__ import annotations
 import contextlib
 import logging
 import ssl
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -292,6 +293,29 @@ def run_bond_swing_scan_once(
     with ThreadPoolExecutor(max_workers=2) as pool:
         results.extend(pool.map(_fetch_item, universe))
 
+    # Build exact same-date SU26* fixed-coupon OFZ curve from already-fetched TQOB bars (zero extra HTTP).
+    curve_raw: dict[date, list[tuple[str, float, float]]] = defaultdict(list)
+    for item, bars in results:
+        if (
+            item.class_code != "TQOB"
+            or not item.ticker.startswith("SU26")
+            or item.coupon_pct is None
+        ):
+            continue
+        for bar in bars:
+            if (
+                bar.yield_close is not None
+                and bar.duration_days is not None
+                and 5.0 <= bar.yield_close <= 30.0
+                and bar.duration_days >= 60.0
+            ):
+                curve_raw[bar.ts.date()].append(
+                    (item.ticker, float(bar.duration_days), float(bar.yield_close))
+                )
+    ofz_curve_by_date: dict[date, tuple[tuple[str, float, float], ...]] = {
+        dt: tuple(sorted(pts, key=lambda x: x[1])) for dt, pts in curve_raw.items()
+    }
+
     candidates = []
     prices_map: dict[str, dict[str, float]] = {}
     for item, bars in results:
@@ -312,6 +336,7 @@ def run_bond_swing_scan_once(
             coupon_pct=item.coupon_pct,
             duration_days=item.duration_days,
             days_to_maturity=dtm,
+            ofz_curve_by_date=ofz_curve_by_date,
         )
         candidates.extend(cands)
 
