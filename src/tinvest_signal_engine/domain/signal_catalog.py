@@ -3222,6 +3222,26 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Шорт",
         "ПЕРВЫЙ RWGUMB2 (CDF Гумбеля-2 на сырой кривой vals[1:], Probe-170, Итерация 188, 0 весов, не-ЦБ будни, native h=30m!) FORTS 15:00→18:00 МСК NOFX4 UP45 SHORT: 2д RWGUMB2 F_SI−med ≥ +0.15089, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 30м до 18:30 МСК). ONLY1M BASE n=68(48d,30d+): ALL +18.78 med +12.4 TR +18.2 OOS +19.7 WR 53.6% PF 2.60 t=+2.78 w4 D=0.25 P0=0.9835 3/3 yrs+ ttl=19:+33.9(58%). EX_U(ex3t25:11): rem=57/68 (83.8% orth!) ALL +15.58 TR +13.5 OOS +18.7 w4 D=0.32 y3=True ttl=15:+31.1(60%); 4/4 BR+; 5/5 thr; 4/4 CTRL; CH 5m parity @1800: A=86.8% corr=+0.8174.",
     ),
+    "pdefbm_hlpoll712_nofx4_1230_airdn45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ HLPOLL7 (полином Поллачека P_7 с rational-Chebyshev-sine warp на кривой размаха high-low, Probe-181, Итерация 189, 0 весов, не-ЦБ будни, native h=120m!) FORTS 10:00→12:30 МСК NOFX4 DN45 SHORT: prev HLPOLL7 E_BANK−E_MET ≤ -0.11680, AIR ∈ (-500, -45] б.п. (FADE→SHORT, удержание 120м до 14:30 МСК). ONLY1M BASE n=59(43d,26d+): ALL +18.70 med +15.2 TR +16.4 OOS +22.0 WR 62.5% PF 3.02 t=+2.69 w4 D=0.26 P0=0.9775 3/3 yrs+ ttl=5:+6.9(40%). EX_U(rufibl6:10): rem=49/59 (83.1% orth!) ALL +14.25 TR +13.8 OOS +14.8 WR 55.0% PF 2.14 w4 D=0.36 y3=True; 2x=+8.01(w4); BR=3/4+; 4/5* mono thr; 4/4 CTRL; CH 5m parity @1230: A=93.3% corr=+0.8505.",
+    ),
+    "pdefbnk_fmx_mcscor113_allb_eq_1400_resdn100_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ MCSCOR1 (регуляризованный интеграл Скорера Gi на кривой MACD, Probe-172, Итерация 189, 0 весов, не-ЦБ будни, native h=120m!) CORE-25 12:00→14:00 МСК ALLB DN100 LONG: prev MCSCOR1 E_BANK−F_MX ≤ -0.13434, RES ∈ (-600, -100] б.п. (FADE→LONG, удержание 120м до 16:00 МСК). ONLY1M BASE n=55(43d,23d+): ALL +26.78 med +14.7 TR +24.2 OOS +30.6 WR 63.6% PF 3.04 t=+1.78 w4 D=0.35 3/3 yrs+ ttl=6:+3.8(67%). EX_U(ewws2:11|gcbell4:11): rem=39/55 (70.9% orth!) ALL +26.99 TR +29.3 OOS +23.6 WR 62.5% PF 2.82 w5 D=0.25 y3=True ttl=4:+14.4(75%); 2x=+12.78; 5/5 thr; 4/4 CTRL; CH 5m parity @1400: A=92.9% corr=+0.9831.",
+    ),
+    "r2fsi_med_pdkl113_nofx4_1700_airdn45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ PDKL1 (дискретный полином Кравчука K_3(u; N=12, p=0.35) на PAVA-остатке, Probe-169, Итерация 189, 0 весов, не-ЦБ будни, native h=60m!) FORTS 14:00→17:00 МСК NOFX4 DN45 SHORT: 2д PDKL1 F_SI−med ≤ -0.13043, AIR ∈ (-500, -45] б.п. (FADE→SHORT, удержание 60м до 18:00 МСК). ONLY1M BASE n=67(43d,28d+): ALL +24.05 med +29.2 TR +22.6 OOS +26.2 WR 70.4% PF 3.37 t=+3.03 w5 D=0.25 P0=0.9805 3/3 yrs+ ttl=12:+14.5(67%). EX_U(ddkraw10:22): rem=45/67 (67.2% orth!) ALL +19.84 TR +14.6 OOS +27.6 WR 72.2% PF 3.74 w4 D=0.37 y3=True ttl=5:+3.8(60%); 2x=+13.34(w4); 4/4 BR+; 5/5 thr; 4/4 CTRL; CH 5m parity @1700: A=89.5% corr=+0.8371.",
+    ),
+    "pdefmet_fmx_mcclaus313_hb115_eq_1700_resup100_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ MCCLAUS3 (функция Клаузена Cl_3(2πu) на кривой MACD, Probe-174, Итерация 189, 0 весов, не-ЦБ будни, native h=60m!) CORE-25 14:00→17:00 МСК HB115 UP100 LONG: prev MCCLAUS3 E_MET−F_MX ≤ -0.12746, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 60м до 18:00 МСК). ONLY1M BASE n=34(29d,18d+): ALL +20.08 med +17.1 TR +21.5 OOS +18.0 WR 71.4% PF 1.95 t=+1.52 w4 D=0.36 3/3 yrs+ ttl=2:+2.2(100%). EX_U(hfjacdn1:0|fmxrimetval30:4): rem=30/34 (88.2% orth!) ALL +17.59 TR +15.2 OOS +21.1 WR 66.7% PF 1.95 w3 D=0.36 y3=True ttl=2:+2.2; 5/5 thr; 4/4 CTRL; CH 5m parity @1700: A=92.9% corr=+0.8648.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
