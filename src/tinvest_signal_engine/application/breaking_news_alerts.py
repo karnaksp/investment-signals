@@ -287,11 +287,20 @@ def _is_routine_or_non_surprise(
 
 def _extract_significant_numbers(text: str) -> frozenset[str]:
     nums: set[str] = set()
-    for m in _NUM_RE.findall(text or ""):
+    # Normalize spaced thousands like "48 000" -> "48000" while also keeping "48"
+    compact = re.sub(r"(\d)\s+(?=\d{3}\b)", r"\1", text or "")
+    for m in _NUM_RE.findall(compact):
         norm = m.replace(",", ".")
         if len(norm) >= 2 and norm not in {"2024", "2025", "2026", "2027"}:
             nums.add(norm)
+            if norm.endswith("000") and len(norm) >= 5:
+                nums.add(norm[:-3])
     return frozenset(nums)
+
+
+def _normalize_dedup_text(text: str) -> str:
+    # Normalize unicode punctuation (e.g. one-dot leader U+2024 in "Mt․Gox")
+    return re.sub(r"[\u2024\u00b7\u2022\u2010-\u2015]+", " ", text or "")
 
 
 def is_duplicate_of_recent_breaking(
@@ -299,9 +308,9 @@ def is_duplicate_of_recent_breaking(
     recent_sent_signatures: Sequence[Mapping[str, Any]],
     *,
     now: datetime | None = None,
-    dedup_window_minutes: int = 90,
+    dedup_window_minutes: int = 360,
 ) -> bool:
-    """Cross-cluster semantic anti-duplicate guard for first-source breaking alerts."""
+    """Cross-cluster semantic anti-duplicate guard for first-source breaking alerts (6h window)."""
     if not recent_sent_signatures:
         return False
     ref_now = (
@@ -310,8 +319,10 @@ def is_duplicate_of_recent_breaking(
         else (now.replace(tzinfo=UTC) if now.tzinfo is None else now.astimezone(UTC))
     )
     now_ts = ref_now.timestamp()
-    cand_tokens = headline_token_set(cluster.title)
-    cand_nums = _extract_significant_numbers(cluster.title)
+    cand_norm_title = _normalize_dedup_text(cluster.title)
+    cand_full = _normalize_dedup_text(f"{cluster.title} {cluster.summary[:200]}")
+    cand_tokens = headline_token_set(cand_full)
+    cand_nums = _extract_significant_numbers(cand_full)
     cand_tickers = {t.upper() for t in cluster.tickers}
     cand_cat = str(cluster.category)
 
@@ -322,27 +333,31 @@ def is_duplicate_of_recent_breaking(
             sent_ts = 0.0
         if sent_ts > 0 and (now_ts - sent_ts) > dedup_window_minutes * 60:
             continue
-        prev_title = str(sig.get("title") or "")
-        if not prev_title:
+        prev_title = _normalize_dedup_text(str(sig.get("title") or ""))
+        prev_headline_ru = _normalize_dedup_text(str(sig.get("headline_ru") or ""))
+        prev_summary = _normalize_dedup_text(str(sig.get("summary") or ""))
+        if not prev_title and not prev_headline_ru:
             continue
         prev_tickers = tuple(str(t).upper() for t in (sig.get("tickers") or ()) if str(t).strip())
-        if are_similar_headlines(
-            cluster.title,
-            prev_title,
-            tickers_a=cluster.tickers,
-            tickers_b=prev_tickers,
-        ):
-            return True
+        for prev_t in (prev_title, prev_headline_ru):
+            if prev_t and are_similar_headlines(
+                cand_norm_title,
+                prev_t,
+                tickers_a=cluster.tickers,
+                tickers_b=prev_tickers,
+            ):
+                return True
 
-        age_ok_tight = sent_ts <= 0 or (now_ts - sent_ts) <= 60 * 60
+        age_ok_tight = sent_ts <= 0 or (now_ts - sent_ts) <= 240 * 60
         if not age_ok_tight:
             continue
-        prev_tokens = headline_token_set(prev_title)
+        prev_full = f"{prev_title} {prev_headline_ru} {prev_summary}"
+        prev_tokens = headline_token_set(prev_full)
         shared_tokens = cand_tokens & prev_tokens
         prev_tickers_set = set(prev_tickers)
         shared_tickers = cand_tickers & prev_tickers_set
         prev_cat = str(sig.get("category") or "")
-        prev_nums = _extract_significant_numbers(prev_title)
+        prev_nums = _extract_significant_numbers(prev_full)
         shared_nums = cand_nums & prev_nums
 
         if shared_tickers and prev_cat == cand_cat and (len(shared_tokens) >= 2 or bool(shared_nums)):

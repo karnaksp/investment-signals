@@ -2524,7 +2524,7 @@ def _load_recent_breaking_sigs(rc: Any) -> list[dict[str, Any]]:
         return []
     if not isinstance(items, list):
         return []
-    cutoff = time.time() - 90 * 60
+    cutoff = time.time() - 360 * 60
     return [
         it for it in items
         if isinstance(it, dict) and float(it.get("ts") or 0.0) >= cutoff
@@ -2533,7 +2533,7 @@ def _load_recent_breaking_sigs(rc: Any) -> list[dict[str, Any]]:
 
 def _save_recent_breaking_sigs(rc: Any, sigs: list[dict[str, Any]]) -> None:
     try:
-        rc.set(KEY_BREAKING_RECENT_SIGS, json.dumps(sigs[-30:], ensure_ascii=False), ex=7200)
+        rc.set(KEY_BREAKING_RECENT_SIGS, json.dumps(sigs[-60:], ensure_ascii=False), ex=86_400)
     except Exception:
         pass
 
@@ -2550,7 +2550,12 @@ def _load_news_flow_anomalies(rc: Any) -> list[dict[str, Any]]:
         return []
 
 
-def _check_breaking_news_llm_gate(rc: Any, cand: Any) -> bool | None:
+def _check_breaking_news_llm_gate(
+    rc: Any,
+    cand: Any,
+    *,
+    recent_sigs: list[dict[str, Any]] | tuple[Mapping[str, Any], ...] = (),
+) -> bool | None:
     """Run cached date-aware binary YES/NO Flash-Lite gatekeeper for a breaking-news candidate."""
     if os.getenv("BREAKING_NEWS_GATE_ENABLED", "true").lower() not in {"1", "true", "yes"}:
         return True
@@ -2582,6 +2587,11 @@ def _check_breaking_news_llm_gate(rc: Any, cand: Any) -> bool | None:
         gatekeeper_model=gate_model,
         timeout_seconds=float(os.getenv("BREAKING_NEWS_GATE_TIMEOUT_SECONDS") or "12.0"),
     )
+    recent_headlines = tuple(
+        str(s.get("headline_ru") or s.get("title") or "").strip()
+        for s in recent_sigs[-15:]
+        if str(s.get("headline_ru") or s.get("title") or "").strip()
+    )
     try:
         verdict = analyzer.is_breaking_news_publishable(
             title=cluster.title,
@@ -2593,6 +2603,7 @@ def _check_breaking_news_llm_gate(rc: Any, cand: Any) -> bool | None:
             position_warning=cand.position_warning,
             watchlist_hit=cand.watchlist_hit,
             source_url=cluster.url,
+            recent_published_headlines=recent_headlines,
         )
     except Exception as exc:
         logger.warning("Breaking news binary LLM gate failed for %s: %s", cluster.cluster_id, exc)
@@ -2678,7 +2689,7 @@ def dispatch_breaking_news_once(rc: Any, *, now_utc: datetime | None = None) -> 
                 rc.expire(KEY_BREAKING_SENT_SET, 86_400)
                 continue
 
-            verdict = _check_breaking_news_llm_gate(rc, cand)
+            verdict = _check_breaking_news_llm_gate(rc, cand, recent_sigs=recent_sigs)
             if verdict is False:
                 logger.info(
                     "Breaking news vetoed by binary LLM gate (kept in ticker history): %s (%s)",
@@ -2730,10 +2741,19 @@ def dispatch_breaking_news_once(rc: Any, *, now_utc: datetime | None = None) -> 
                 if resp.status_code == 200:
                     rc.sadd(KEY_BREAKING_SENT_SET, cand.cluster.cluster_id)
                     rc.expire(KEY_BREAKING_SENT_SET, 86_400)
+                    headline_plain = ""
+                    if "<b>" in msg_text and "</b>" in msg_text:
+                        import re as _re
+
+                        m_hl = _re.search(r"<b>(.*?)</b>", msg_text, flags=_re.DOTALL)
+                        if m_hl:
+                            headline_plain = " ".join(_re.sub(r"<[^>]+>", " ", m_hl.group(1)).split())[:180]
                     recent_sigs.append(
                         {
                             "cluster_id": cand.cluster.cluster_id,
                             "title": cand.cluster.title,
+                            "headline_ru": headline_plain,
+                            "summary": (cand.cluster.summary or "")[:200],
                             "tickers": list(cand.cluster.tickers),
                             "category": str(cand.cluster.category),
                             "ts": time.time(),

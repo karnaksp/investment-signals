@@ -178,6 +178,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
         watchlist_hit: str = "",
         source_url: str = "",
         today_msk_str: str = "",
+        recent_published_headlines: tuple[str, ...] = (),
     ) -> bool | None:
         """Fast binary YES/NO gatekeeper using Flash-Lite (free-tier / 1-2 output tokens).
 
@@ -205,15 +206,26 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
         ctx_line = " | ".join(ctx_parts)
         clean_summary = " ".join((summary or "").split())[:260]
 
+        recent_block = ""
+        if recent_published_headlines:
+            lines = "\n".join(f"- {h[:130]}" for h in recent_published_headlines[-15:] if h.strip())
+            if lines:
+                recent_block = (
+                    "Уже опубликовано в канале за последние 6 часов (НЕ повторять те же события!):\n"
+                    f"{lines}\n"
+                )
+
         prompt = (
             "Ты строгий бинарный фильтр срочных рыночных новостей для трейдера MOEX (акции, фьючерсы, валюта, сырьё, крипто).\n"
             "Ответь строго ОДНИМ словом: ДА или НЕТ.\n"
             "Отвечай ДА только если это НОВЫЙ, происходящий СЕЙЧАС (сегодня/вчера) рыночный факт/решение/шок, способный сдвинуть цену или ожидания: "
             "решение по ставке, дивиденды (рекомендация/отмена/сюрприз), SPO/IPO/допэмиссия/байбэк/делистинг, санкции, M&A, "
             "авария/остановка производства, дефолт/техдефолт, сильный сюрприз в отчётности/гайденсе, либо подтверждённый ценовой импульс.\n"
-            "Отвечай НЕТ если это: ретроспектива, итоги прошлых месяцев или года, пересказ старых событий (произошедших недели/месяцы назад), "
+            "Отвечай НЕТ если это: ДУБЛИКАТ или пересказ события, уже опубликованного выше (даже другими словами, на другом языке или от другого источника), "
+            "ретроспектива, итоги прошлых месяцев или года, пересказ старых событий (произошедших недели/месяцы назад), "
             "радио/ТВ-передача, подкаст, плановая выплата купонов/погашение облигаций, ежедневный курс ЦБ, "
             "мнения/прогнозы аналитиков, обзоры/дайджесты, общие заявления/обсуждения без решения, мелкий PR или нерыночная новость.\n"
+            f"{recent_block}"
             f"Контекст: {ctx_line}\n"
             f"Заголовок: {title.strip()}\n"
             + (f"Кратко: {clean_summary}\n" if clean_summary and clean_summary != title.strip() else "")
@@ -222,7 +234,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
 
         url = f"{GEMINI_API_BASE}/models/{self._gatekeeper_model}:generateContent"
         gen_cfg: dict[str, Any] = {
-            "maxOutputTokens": 64,
+            "maxOutputTokens": 256,
             "temperature": 0.0,
         }
         if "lite" not in self._gatekeeper_model.lower() and "pro" not in self._gatekeeper_model.lower():
@@ -248,7 +260,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             clean_ans = re.sub(r"^[^А-ЯЁA-Z]+", "", text)
             if clean_ans.startswith(("ДА", "YES")):
                 return True
-            if clean_ans.startswith(("НЕТ", "NO")):
+            if clean_ans.startswith(("НЕТ", "NO")) or clean_ans == "Н":
                 return False
             logger.warning("Gemini breaking-news gate unexpected answer: %r", text)
             return None

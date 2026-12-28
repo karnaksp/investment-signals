@@ -163,3 +163,49 @@ def test_news_tier_gate_and_origin_timestamp_preservation() -> None:
         now=now,
     )
     assert len(res_t1) == 1
+
+    # Cross-source 6h dedup catches spaced numbers ("48 000" vs "48 тысяч") and unicode dot ("Mt․Gox" vs "Mt. Gox")
+    from tinvest_signal_engine.application.breaking_news_alerts import (
+        is_duplicate_of_recent_breaking,
+    )
+
+    btc_first = {
+        "cluster_id": "btc1",
+        "title": "⬇️ ✴️ #BTC < $48 000",
+        "headline_ru": "Биткоин упал ниже $48 000",
+        "tickers": ["BTC"],
+        "category": str(NewsEventCategory.CRYPTO),
+        "ts": (now - timedelta(minutes=85)).timestamp(),
+    }
+    btc_second = NewsCluster(
+        "btc2",
+        "Стоимость биткоина опустилась ниже 48 тысяч долларов",
+        "",
+        now - timedelta(minutes=2),
+        NewsEventCategory.CRYPTO,
+        "NEGATIVE",
+        85,
+        ("BTC",),
+        ("Prime", "RIA"),
+    )
+    assert is_duplicate_of_recent_breaking(btc_second, [btc_first], now=now) is True
+
+    mtgox_first = {
+        "cluster_id": "mg1",
+        "title": "✅ С кошельков обанкротившейся биржи Mt\u2024Gox впервые за полгода перевели 34,358 BTC",
+        "tickers": ["BTC", "CRYPTO"],
+        "category": str(NewsEventCategory.CRYPTO),
+        "ts": (now - timedelta(minutes=130)).timestamp(),
+    }
+    mtgox_second = NewsCluster(
+        "mg2",
+        "Mt. Gox перевела биткоины на $1,66 млрд после полугода бездействия",
+        "",
+        now - timedelta(minutes=2),
+        NewsEventCategory.CRYPTO,
+        "NEGATIVE",
+        82,
+        ("BTC",),
+        ("ForkLog",),
+    )
+    assert is_duplicate_of_recent_breaking(mtgox_second, [mtgox_first], now=now) is True
