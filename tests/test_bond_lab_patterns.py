@@ -181,6 +181,10 @@ def test_swing_lab_classes_and_evaluator_support_tqob_and_tqcb() -> None:
 
 def test_run_bond_swing_scan_fast_exit_when_no_detectors(monkeypatch) -> None:
     monkeypatch.setattr(bond_lab_patterns, "BOND_LAB_DETECTORS", ())
+    monkeypatch.setattr(
+        "tinvest_signal_engine.services.bond_scanner_service.BOND_LAB_DETECTORS",
+        (),
+    )
     res = run_bond_swing_scan_once(send=False)
     assert res["reason"] == "no_bond_detectors"
     assert res["scanned"] == 0
@@ -303,3 +307,159 @@ def test_admin_swing_lab_toggle_accepts_tqob_and_tqcb(monkeypatch) -> None:
             assert resp.status_code == 200, resp.text
             assert resp.json()["key"] == f"bond_demo_long@{cc}"
             assert resp.json()["mode"] == "LIVE"
+
+
+def _make_corp_spread_series(
+    *,
+    last_yield: float = 17.55,
+    last_close: float = 98.4,
+    last_open: float = 98.0,
+    last_value_rub: float = 45_000_000.0,
+    last_dur: float = 540.0,
+    prev_dur: float = 541.0,
+    coupon_pct: float | None = 16.0,
+    rgbi_last: float = 109.0,
+    shift_last_rgbi_days: int = 0,
+):
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+
+    base = datetime(2026, 10, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    for i in range(36):
+        ts = base + timedelta(days=i)
+        # Small alternating noise gives non-zero std (~0.11 pct pt) around 17.0% yield
+        yld = 17.0 + (0.12 if i % 2 == 0 else -0.12)
+        dur = prev_dur if i == 34 else 540.0
+        o, c = 99.0, 99.05
+        val = 25_000_000.0
+        rg_c = 109.0
+        if i == 35:
+            yld = last_yield
+            dur = last_dur
+            o, c = last_open, last_close
+            val = last_value_rub
+            rg_c = rgbi_last
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=o,
+                high=max(o, c) + 0.15,
+                low=min(o, c) - 0.15,
+                close=c,
+                volume=1000.0,
+                value_rub=val,
+                yield_close=yld,
+                duration_days=dur,
+                coupon_pct=coupon_pct,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if i == 35 else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg_c, high=rg_c + 0.1, low=rg_c - 0.1, close=rg_c, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_corp_spread_z30_reclaim_long_fires_and_is_registered() -> None:
+    assert "bond_corp_spread_z30_reclaim_long" in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert "bond_corp_spread_z30_reclaim_long" in SWING_SIGNAL_TYPES
+    assert "bond_corp_spread_z30_reclaim_long" in SWING_SIGNAL_LABELS_RU
+    assert bond_lab_patterns.detect_bond_corp_spread_z30_reclaim_long in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi = _make_corp_spread_series()
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST",
+        "RU000A10TEST_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ТестКорп1Р",
+        coupon_pct=16.0,
+        duration_days=540.0,
+        days_to_maturity=600,
+    )
+    assert len(cands) == 1
+    cand = cands[0]
+    assert cand.signal_type == "bond_corp_spread_z30_reclaim_long"
+    assert cand.direction == "long"
+    assert cand.entry_mid == 98.4
+    assert cand.stop_price < cand.entry_mid < cand.tp1_price < cand.tp2_price
+    assert cand.holding_window_ru == "5–20 торг. дн."
+    assert cand.confluence_score == 5
+
+
+def test_corp_spread_z30_reclaim_long_guards() -> None:
+    bars, rgbi = _make_corp_spread_series()
+    # Wrong board (TQOB excluded)
+    assert (
+        bond_lab_patterns.detect_bond_corp_spread_z30_reclaim_long(
+            "SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=12.0, duration_days=540.0
+        )
+        is None
+    )
+    # Floater (no coupon)
+    bars_flt, rgbi_flt = _make_corp_spread_series(coupon_pct=None)
+    assert (
+        bond_lab_patterns.detect_bond_corp_spread_z30_reclaim_long(
+            "RU000A10FLT", "RU000A10FLT_TQCB", bars_flt, rgbi_bars=rgbi_flt, coupon_pct=None, duration_days=540.0
+        )
+        is None
+    )
+    # FX / sub alias excluded
+    assert (
+        bond_lab_patterns.detect_bond_corp_spread_z30_reclaim_long(
+            "RU000A10CNY", "RU000A10CNY_TQCB", bars, rgbi_bars=rgbi, alias="ОФЗ 33 CNY", coupon_pct=16.0
+        )
+        is None
+    )
+    assert (
+        bond_lab_patterns.detect_bond_corp_spread_z30_reclaim_long(
+            "RU000A10SUB", "RU000A10SUB_TQCB", bars, rgbi_bars=rgbi, alias="ВТБСУБТ2-1", coupon_pct=16.0
+        )
+        is None
+    )
+    # Near maturity excluded
+    assert (
+        bond_lab_patterns.detect_bond_corp_spread_z30_reclaim_long(
+            "RU000A10MAT", "RU000A10MAT_TQCB", bars, rgbi_bars=rgbi, coupon_pct=16.0, days_to_maturity=90
+        )
+        is None
+    )
+    # Red candle excluded
+    bars_red, rgbi_red = _make_corp_spread_series(last_open=98.6, last_close=98.4)
+    assert (
+        bond_lab_patterns.detect_bond_corp_spread_z30_reclaim_long(
+            "RU000A10RED", "RU000A10RED_TQCB", bars_red, rgbi_bars=rgbi_red, coupon_pct=16.0
+        )
+        is None
+    )
+    # Date misalignment with RGBI excluded
+    bars_mis, rgbi_mis = _make_corp_spread_series(shift_last_rgbi_days=1)
+    assert (
+        bond_lab_patterns.detect_bond_corp_spread_z30_reclaim_long(
+            "RU000A10MIS", "RU000A10MIS_TQCB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=16.0
+        )
+        is None
+    )
+    # RGBI 5d selloff excluded
+    bars_rg, rgbi_rg = _make_corp_spread_series(rgbi_last=107.5)
+    assert (
+        bond_lab_patterns.detect_bond_corp_spread_z30_reclaim_long(
+            "RU000A10RG", "RU000A10RG_TQCB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=16.0
+        )
+        is None
+    )
+    # Low turnover excluded
+    bars_val, rgbi_val = _make_corp_spread_series(last_value_rub=5_000_000.0)
+    assert (
+        bond_lab_patterns.detect_bond_corp_spread_z30_reclaim_long(
+            "RU000A10VAL", "RU000A10VAL_TQCB", bars_val, rgbi_bars=rgbi_val, coupon_pct=16.0
+        )
+        is None
+    )
+    # Offer / duration discontinuity excluded
+    bars_jmp, rgbi_jmp = _make_corp_spread_series(prev_dur=900.0, last_dur=540.0)
+    assert (
+        bond_lab_patterns.detect_bond_corp_spread_z30_reclaim_long(
+            "RU000A10JMP", "RU000A10JMP_TQCB", bars_jmp, rgbi_bars=rgbi_jmp, coupon_pct=16.0
+        )
+        is None
+    )
