@@ -323,6 +323,18 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_be4b_15_le84_rc90_dry90_doji30_r5p_crypto_short,
     detect_swing_oi_jn60_m075_gbrs20_ge71_doji30_r5p_short,
     detect_swing_oi_lsp60_m150_udwd15_lem07_nr7_grn_long,
+    detect_swing_gabsa1_25_lem20_gc85_dry85_out_grn_long,
+    detect_swing_pe3_25_le83_rc90_dry85_bull_harami_long,
+    detect_swing_wasc_25_lem21_rc90_dry85_lo5_fail_grn_long,
+    detect_swing_be4b_25_ge98_hv09_nr7_red_short,
+    detect_swing_lvsk_25_lem18_bf90_dry85_bear_eng_short,
+    detect_swing_amiha1_20_lem25_cc90_ib_red_short,
+    detect_swing_be4b_20_ge97_gc85_hang_man_short,
+    detect_swing_dp5vc_25_ge34_cc90_evstar_short,
+    detect_swing_pe3_25_le83_bf90_dry85_bear_harami_short,
+    detect_swing_oi_jn60_p075_amiha1_20_ge12_doji30_r5p_short,
+    detect_swing_oi_rl60_m125_gabsa1_20_lem14_doji30_r5p_short,
+    detect_swing_oi_rl60_m125_amiha1_20_gem01_nr7_red_short,
     detect_swing_wka25_m08_dry95_bf90_doji25_r3p_crypto_short,
     detect_swing_oi_doi7_m100_cb20_85_85_doji_r3p_short,
     detect_swing_oi_jn60_p100_svip20_bull_eng_long,
@@ -834,13 +846,25 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_be4b_15_le84_rc90_dry90_doji30_r5p_crypto_short",
             "swing_oi_jn60_m075_gbrs20_ge71_doji30_r5p_short",
             "swing_oi_lsp60_m150_udwd15_lem07_nr7_grn_long",
+            "swing_gabsa1_25_lem20_gc85_dry85_out_grn_long",
+            "swing_pe3_25_le83_rc90_dry85_bull_harami_long",
+            "swing_wasc_25_lem21_rc90_dry85_lo5_fail_grn_long",
+            "swing_be4b_25_ge98_hv09_nr7_red_short",
+            "swing_lvsk_25_lem18_bf90_dry85_bear_eng_short",
+            "swing_amiha1_20_lem25_cc90_ib_red_short",
+            "swing_be4b_20_ge97_gc85_hang_man_short",
+            "swing_dp5vc_25_ge34_cc90_evstar_short",
+            "swing_pe3_25_le83_bf90_dry85_bear_harami_short",
+            "swing_oi_jn60_p075_amiha1_20_ge12_doji30_r5p_short",
+            "swing_oi_rl60_m125_gabsa1_20_lem14_doji30_r5p_short",
+            "swing_oi_rl60_m125_amiha1_20_gem01_nr7_red_short",
             "swing_g2_uwick40_vr08_s50_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 329
+    assert len(SWING_LAB_DETECTORS) == 338
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
-    assert len(SWING_LAB_POSITIONING_DETECTORS) == 63
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 66
     for sig in expected:
         assert sig in SWING_SIGNAL_TYPES
         assert sig in SWING_SIGNAL_LABELS_RU
@@ -13991,6 +14015,93 @@ def test_iter114_positive_triggers_and_parity() -> None:
     c_oi = detect_swing_oi_lsp60_m150_udwd15_lem07_nr7_grn_long("MXH7", "MXH7_SPBFUT", bars_oi, pos_hist)
     assert c_oi is not None and c_oi.direction == "long"
     assert detect_swing_oi_lsp60_m150_udwd15_lem07_nr7_grn_long("MXH7", "MXH7_SPBFUT", bars_oi[-120:], pos_hist) == c_oi
+
+
+def test_iter115_registry_and_class_guards() -> None:
+    """Iter 115: 12 new detectors registered with strict TQBR/SPBFUT guards."""
+    tq_fns = (
+        detect_swing_gabsa1_25_lem20_gc85_dry85_out_grn_long,
+        detect_swing_pe3_25_le83_rc90_dry85_bull_harami_long,
+        detect_swing_wasc_25_lem21_rc90_dry85_lo5_fail_grn_long,
+        detect_swing_be4b_25_ge98_hv09_nr7_red_short,
+        detect_swing_lvsk_25_lem18_bf90_dry85_bear_eng_short,
+        detect_swing_amiha1_20_lem25_cc90_ib_red_short,
+        detect_swing_be4b_20_ge97_gc85_hang_man_short,
+        detect_swing_dp5vc_25_ge34_cc90_evstar_short,
+        detect_swing_pe3_25_le83_bf90_dry85_bear_harami_short,
+    )
+    wds = _weekdays(85)
+    bars_tq = [DailyBar(d, 100.0, 101.0, 99.0, 100.5, 1000.0) for d in wds]
+    for fn in tq_fns:
+        assert fn in SWING_LAB_DETECTORS
+        assert fn.__name__.removeprefix("detect_") in SWING_LAB_SHADOW_SIGNAL_TYPES
+        assert fn("MXH7", "MXH7_SPBFUT", bars_tq) is None
+        assert fn("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_tq) is None
+
+    oi_fns = (
+        detect_swing_oi_jn60_p075_amiha1_20_ge12_doji30_r5p_short,
+        detect_swing_oi_rl60_m125_gabsa1_20_lem14_doji30_r5p_short,
+        detect_swing_oi_rl60_m125_amiha1_20_gem01_nr7_red_short,
+    )
+    pos_hist = [
+        (d.date().isoformat(), 100_000, 50.0 + (j % 4) * 2.0, 1000 + (j % 4) * 200)
+        for j, d in enumerate(wds[:84])
+    ]
+    for fn in oi_fns:
+        assert fn in SWING_LAB_POSITIONING_DETECTORS
+        assert fn.__name__.removeprefix("detect_") in SWING_LAB_SHADOW_SIGNAL_TYPES
+        assert fn("SBER", "SBER_TQBR", bars_tq, pos_hist) is None
+        assert fn("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_tq, pos_hist) is None
+        assert fn("MXH7", "MXH7_SPBFUT", bars_tq, ()) is None
+
+
+def test_iter115_positive_triggers_and_parity() -> None:
+    """Iter 115: deterministic synthetic bars verifying positive triggers and raw[-120:] parity."""
+    wds = _weekdays(85)
+    # 1) pe3_25_le83_rc90_dry85_bull_harami_long: monotone uptrend (low PE3) + compressed range + dry bull harami
+    bars_pe: list[DailyBar] = []
+    for j in range(83):
+        c0 = 100.0 + j * 0.5
+        rng = 1.0 if j >= 79 else 4.0
+        bars_pe.append(DailyBar(wds[j], c0, c0 + rng, c0 - 0.2, c0 + 0.4, 1000.0))
+    # p1 red mother bar (j=83), last small green harami (j=84)
+    bars_pe.append(DailyBar(wds[83], 143.0, 143.5, 141.5, 141.8, 1000.0))
+    bars_pe.append(DailyBar(wds[84], 142.0, 142.6, 141.9, 142.5, 600.0))
+    c_pe = detect_swing_pe3_25_le83_rc90_dry85_bull_harami_long("SBER", "SBER_TQBR", bars_pe)
+    assert c_pe is not None and c_pe.direction == "long"
+    assert detect_swing_pe3_25_le83_rc90_dry85_bull_harami_long("SBER", "SBER_TQBR", bars_pe[-120:]) == c_pe
+
+    # 2) lvsk_25_lem18_bf90_dry85_bear_eng_short: mostly high vol with occasional low vol dips (neg logvol skew) + bf90 + dry bear_eng
+    bars_lv: list[DailyBar] = []
+    for j in range(83):
+        vol = 500.0 if (j in (62, 68, 74, 80)) else 5000.0
+        if j >= 79:
+            bars_lv.append(DailyBar(wds[j], 100.0, 102.0, 99.0, 100.2, vol))
+        else:
+            bars_lv.append(DailyBar(wds[j], 100.0, 102.0, 99.0, 101.8, vol))
+    bars_lv.append(DailyBar(wds[83], 100.0, 101.0, 99.8, 100.8, 5000.0))
+    bars_lv.append(DailyBar(wds[84], 101.0, 101.2, 99.5, 99.7, 2000.0))
+    c_lv = detect_swing_lvsk_25_lem18_bf90_dry85_bear_eng_short("SBER", "SBER_TQBR", bars_lv)
+    assert c_lv is not None and c_lv.direction == "short"
+    assert detect_swing_lvsk_25_lem18_bf90_dry85_bear_eng_short("SBER", "SBER_TQBR", bars_lv[-120:]) == c_lv
+
+    # 3) oi_jn60_p075_amiha1_20_ge12_doji30_r5p_short: clustered Amihud regime + long jur net (Z60>=+0.75) + doji after 5d rally
+    bars_oi: list[DailyBar] = []
+    for j in range(84):
+        if j < 74:
+            bars_oi.append(DailyBar(wds[j], 100.0, 101.0, 99.0, 100.1, 2000.0))
+        else:
+            base = 100.0 + (j - 74) * 0.6
+            bars_oi.append(DailyBar(wds[j], base, base + 2.5, base - 0.5, base + 2.0, 500.0))
+    bars_oi.append(DailyBar(wds[84], 107.0, 108.0, 106.0, 107.1, 500.0))
+    pos_hist = [
+        (d.date().isoformat(), 100_000, 50.0 + (j % 4) * 2.0, 1000 + (j % 4) * 200)
+        for j, d in enumerate(wds[:83])
+    ]
+    pos_hist.append((wds[83].date().isoformat(), 100_000, 52.0, 3000))
+    c_oi = detect_swing_oi_jn60_p075_amiha1_20_ge12_doji30_r5p_short("MXH7", "MXH7_SPBFUT", bars_oi, pos_hist)
+    assert c_oi is not None and c_oi.direction == "short"
+    assert detect_swing_oi_jn60_p075_amiha1_20_ge12_doji30_r5p_short("MXH7", "MXH7_SPBFUT", bars_oi[-120:], pos_hist) == c_oi
 
 
 
