@@ -1225,6 +1225,27 @@ _OBS_SWR_LOCK = threading.Lock()
 _OBS_SWR_IN_FLIGHT: set[int] = set()
 
 
+def _encode_obs_envelope(obs: Sequence[Any]) -> str:
+    envelope = {
+        "ts": time.time(),
+        "obs": [
+            {
+                "signal_id": o.signal_id,
+                "ticker": o.ticker,
+                "instrument_id": o.instrument_id,
+                "signal_type": o.signal_type,
+                "direction": o.direction,
+                "detected_at": o.detected_at.isoformat(),
+                "entry_price": o.entry_price,
+                "best_return_pct": o.best_return_pct,
+                "best_horizon_seconds": o.best_horizon_seconds,
+            }
+            for o in obs
+        ],
+    }
+    return json.dumps(envelope, ensure_ascii=False)
+
+
 def _fetch_and_cache_channel_perf_observations(
     *,
     win_days: int,
@@ -1271,27 +1292,10 @@ def _fetch_and_cache_channel_perf_observations(
                     try:
                         cache_rc = rc if rc is not None else build_redis_client()
                         if cache_rc is not None:
-                            envelope = {
-                                "ts": time.time(),
-                                "obs": [
-                                    {
-                                        "signal_id": o.signal_id,
-                                        "ticker": o.ticker,
-                                        "instrument_id": o.instrument_id,
-                                        "signal_type": o.signal_type,
-                                        "direction": o.direction,
-                                        "detected_at": o.detected_at.isoformat(),
-                                        "entry_price": o.entry_price,
-                                        "best_return_pct": o.best_return_pct,
-                                        "best_horizon_seconds": o.best_horizon_seconds,
-                                    }
-                                    for o in obs
-                                ],
-                            }
                             cache_rc.setex(
                                 cache_key,
                                 _OBS_REDIS_TTL_SECONDS,
-                                json.dumps(envelope, ensure_ascii=False),
+                                _encode_obs_envelope(obs),
                             )
                     except Exception as exc:
                         logger.debug("Channel performance Redis cache write fallback: %s", exc)
@@ -1379,13 +1383,32 @@ def _decode_obs_envelope(
 def prewarm_channel_perf_caches(
     windows: tuple[int, ...] = (30, 14, 7),
 ) -> dict[int, int]:
-    """Prewarm Redis SWR observation caches for key analytics windows."""
+    """Prewarm Redis SWR observation caches in a single fetch by slicing the largest window."""
+    norm_windows = sorted({max(1, min(90, int(w))) for w in windows}, reverse=True)
+    if not norm_windows:
+        return {}
     rc = build_redis_client()
-    counts: dict[int, int] = {}
-    for w in windows:
-        win = max(1, min(90, int(w)))
-        obs = _fetch_and_cache_channel_perf_observations(win_days=win, rc=rc)
-        counts[win] = len(obs)
+    max_win = norm_windows[0]
+    all_obs = _fetch_and_cache_channel_perf_observations(win_days=max_win, rc=rc)
+    counts: dict[int, int] = {max_win: len(all_obs)}
+    now_utc = datetime.now(tz=UTC)
+    for win in norm_windows[1:]:
+        cutoff = now_utc - timedelta(days=win)
+        sub_obs = [
+            o
+            for o in all_obs
+            if (o.detected_at if o.detected_at.tzinfo is not None else o.detected_at.replace(tzinfo=UTC)) >= cutoff
+        ]
+        if rc is not None and sub_obs:
+            try:
+                rc.setex(
+                    f"stats:channel_perf:obs:{win}d",
+                    _OBS_REDIS_TTL_SECONDS,
+                    _encode_obs_envelope(sub_obs),
+                )
+            except Exception as exc:
+                logger.debug("Channel performance sliced cache write fallback (%sd): %s", win, exc)
+        counts[win] = len(sub_obs)
     return counts
 
 

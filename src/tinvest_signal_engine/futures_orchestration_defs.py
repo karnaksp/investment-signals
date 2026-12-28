@@ -384,6 +384,8 @@ shadow_promotion_audit_schedule = ScheduleDefinition(
     retry_policy=RetryPolicy(max_retries=1, delay=30),
 )
 def refresh_pattern_stats_op(context) -> None:
+    import gc
+
     from tinvest_signal_engine.services.phase6_audit import (
         refresh_pattern_confidence_stats,
     )
@@ -399,6 +401,8 @@ def refresh_pattern_stats_op(context) -> None:
         context.log.info("Refreshed swing win-rate stats: %s keys", len(sw_stats or {}))
     except Exception as exc:
         context.log.warning("Swing win-rate refresh skipped: %s", exc)
+    finally:
+        gc.collect()
     try:
         from tinvest_signal_engine.services.visual_card_service import (
             prewarm_channel_perf_caches,
@@ -408,6 +412,8 @@ def refresh_pattern_stats_op(context) -> None:
         context.log.info("Prewarmed channel performance caches: %s", prewarm_counts)
     except Exception as exc:
         context.log.warning("Channel performance cache prewarm skipped: %s", exc)
+    finally:
+        gc.collect()
 
 
 @job(name="refresh_pattern_stats_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "600"})
@@ -418,7 +424,7 @@ def refresh_pattern_stats_job() -> None:
 refresh_pattern_stats_schedule = ScheduleDefinition(
     name="refresh_pattern_stats_4h",
     job=refresh_pattern_stats_job,
-    cron_schedule="10,40 * * * *",
+    cron_schedule="10 */2 * * *",
     execution_timezone="Europe/Moscow",
     default_status=DefaultScheduleStatus.RUNNING,
 )

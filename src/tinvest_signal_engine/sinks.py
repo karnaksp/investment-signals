@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import logging
 import math
 import re
@@ -1370,6 +1371,37 @@ class TelegramAlertSink:
             f"https://api.telegram.org/bot{self._bot_token}/sendMessage",
             json=payload,
         )
+        if response.status_code >= 400:
+            try:
+                detail: Any = response.json()
+            except Exception:
+                detail = response.text[:300]
+            logger.error(
+                "Telegram send_message HTTP %s: %s",
+                response.status_code,
+                detail,
+            )
+            if response.status_code == 400 and parse_mode:
+                from tinvest_signal_engine.domain.text_utils import (
+                    truncate_multiline_ellipsis,
+                )
+
+                plain_text = html.unescape(re.sub(r"<[^>]+>", "", text))
+                plain_payload: dict[str, Any] = {
+                    "chat_id": self._chat_id,
+                    "text": truncate_multiline_ellipsis(plain_text, 4096),
+                    "disable_web_page_preview": True,
+                }
+                if self._message_thread_id is not None:
+                    plain_payload["message_thread_id"] = self._message_thread_id
+                if disable_notification:
+                    plain_payload["disable_notification"] = True
+                if reply_markup is not None:
+                    plain_payload["reply_markup"] = reply_markup
+                response = self._client.post(
+                    f"https://api.telegram.org/bot{self._bot_token}/sendMessage",
+                    json=plain_payload,
+                )
         response.raise_for_status()
         from tinvest_signal_engine.adapters.redis_audience_analytics import (
             track_published_topic_post,

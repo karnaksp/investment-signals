@@ -103,6 +103,60 @@ INTERVAL_MAP = {
 }
 
 
+_GRPC_KEEPALIVE_OPTIONS: tuple[tuple[str, int], ...] = (
+    ("grpc.keepalive_time_ms", 60_000),
+    ("grpc.keepalive_timeout_ms", 20_000),
+    ("grpc.keepalive_permit_without_calls", 0),
+    ("grpc.http2.max_pings_without_data", 0),
+)
+
+
+def _spawn_background_candle_recovery(
+    *,
+    existing_thread: threading.Thread | None,
+    settings: RuntimeSettings,
+    target: str | None,
+    producer: KafkaProducer,
+    schedule: MarketSchedule,
+    registry: Any,
+    instrument_configs: Any,
+    client_cls: Any = Client,
+    recover_fn: Callable[..., int] | None = None,
+) -> threading.Thread:
+    """Launch periodic candle recovery off the live stream thread (single-flight)."""
+    if existing_thread is not None and existing_thread.is_alive():
+        return existing_thread
+    effective_recover = recover_fn or _recover_session_candles
+
+    def _run() -> None:
+        try:
+            with client_cls(
+                settings.tinvest_token,
+                target=target,
+                app_name=settings.tinvest_app_name,
+                options=_GRPC_KEEPALIVE_OPTIONS,
+            ) as bg_client:
+                effective_recover(
+                    client=bg_client,
+                    producer=producer,
+                    settings=settings,
+                    schedule=schedule,
+                    registry=registry,
+                    instrument_configs=instrument_configs,
+                    lookback_minutes=settings.ingestor_candle_recovery_overlap_minutes,
+                )
+        except Exception:
+            logger.warning("Background candle recovery failed", exc_info=True)
+
+    thread = threading.Thread(
+        target=_run,
+        name="ingestor-candle-recovery",
+        daemon=True,
+    )
+    thread.start()
+    return thread
+
+
 class _KafkaPublishError(RuntimeError):
     pass
 
@@ -737,6 +791,7 @@ def main() -> None:
                     settings.tinvest_token,
                     target=target,
                     app_name=settings.tinvest_app_name,
+                    options=_GRPC_KEEPALIVE_OPTIONS,
                 ) as client:
                     registry_key = (instruments_mtime, len(instrument_configs))
                     if cached_registry is None or cached_registry_key != registry_key:
@@ -778,6 +833,7 @@ def main() -> None:
                     market_data_stream = client.create_market_data_stream()
                     subscribe_to_stream(market_data_stream, instrument_configs)
                     last_published_at: dict[tuple[str, str], float] = {}
+                    candle_recovery_thread: threading.Thread | None = None
                     session_guard = _StreamSessionGuard(
                         stream=market_data_stream,
                         tracker=health,
@@ -807,18 +863,16 @@ def main() -> None:
                                 monotonic_now=monotonic_now,
                                 interval_seconds=recovery_interval,
                             ):
-                                _recover_session_candles(
-                                    client=client,
-                                    producer=kafka_producer,
+                                candle_recovery_thread = _spawn_background_candle_recovery(
+                                    existing_thread=candle_recovery_thread,
                                     settings=settings,
+                                    target=target,
+                                    producer=kafka_producer,
                                     schedule=schedule,
                                     registry=registry,
                                     instrument_configs=instrument_configs,
-                                    lookback_minutes=(
-                                        settings.ingestor_candle_recovery_overlap_minutes
-                                    ),
                                 )
-                                last_candle_recovery_at = time.monotonic()
+                                last_candle_recovery_at = monotonic_now
                             if reload_iv > 0:
                                 now = time.monotonic()
                                 if now - last_config_poll >= reload_iv:

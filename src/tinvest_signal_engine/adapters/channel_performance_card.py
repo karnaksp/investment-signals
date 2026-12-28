@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import html
+import logging
+import re
 from datetime import UTC
 from functools import lru_cache
 from io import BytesIO
@@ -11,16 +13,19 @@ from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.adapters.delivery_senders import telegram_http_client
+from tinvest_signal_engine.adapters.telegram_command_replies import (
+    _safe_truncate_html,
+)
 from tinvest_signal_engine.domain.channel_performance import (
     ChannelPerformanceReport,
     display_signal_label,
 )
-from tinvest_signal_engine.domain.text_utils import truncate_multiline_ellipsis
 
 if TYPE_CHECKING:
     from datetime import date, datetime
 
 _MSK = ZoneInfo("Europe/Moscow")
+logger = logging.getLogger(__name__)
 
 
 _BG = (10, 15, 30)
@@ -652,7 +657,7 @@ def render_channel_performance_caption(report: ChannelPerformanceReport) -> str:
             f"профит {bs.tp_count}{be_part}{ec_part} / стоп {bs.stop_count}{open_part}</i>"
         )
     caption = "\n".join(lines)
-    return truncate_multiline_ellipsis(caption, 1024)
+    return _safe_truncate_html(caption, 1024)
 
 
 class TelegramChannelPerformancePublisher:
@@ -689,6 +694,25 @@ class TelegramChannelPerformancePublisher:
                 data=data,
                 files={"photo": ("channel_performance.png", photo, "image/png")},
             )
+            if response.status_code == 400:
+                desc = ""
+                try:
+                    err_body = response.json()
+                    if isinstance(err_body, dict):
+                        desc = str(err_body.get("description") or "")[:200]
+                except Exception:
+                    desc = response.text[:200]
+                logger.warning(
+                    "Telegram sendPhoto channel performance returned HTTP 400 (%s); retrying with plain caption",
+                    desc,
+                )
+                plain_data = {k: v for k, v in data.items() if k != "parse_mode"}
+                plain_data["caption"] = html.unescape(re.sub(r"<[^>]+>", "", caption))[:1000]
+                response = client.post(
+                    f"https://api.telegram.org/bot{self._bot_token}/sendPhoto",
+                    data=plain_data,
+                    files={"photo": ("channel_performance.png", photo, "image/png")},
+                )
             response.raise_for_status()
             body = response.json()
             if not body.get("ok"):
