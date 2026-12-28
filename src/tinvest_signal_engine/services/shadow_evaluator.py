@@ -1003,7 +1003,7 @@ def _enqueue_live_shadow_signals_to_delivery(
                 payload=payload,
                 source_event_id=event_id,
                 source_event_at=detected_at,
-                signal_schema_version="v1",
+                signal_schema_version="1.0.0",
                 expectation_catalog_version=SHADOW_BRIDGE_VERSION,
                 detector_config_version=SHADOW_BRIDGE_VERSION,
                 delivery_config_version=SHADOW_BRIDGE_VERSION,

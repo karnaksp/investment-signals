@@ -454,7 +454,7 @@ def _prepared_signal(
         payload=payload,
         source_event_id=source_event_id,
         source_event_at=snapshot.observed_at,
-        signal_schema_version="morning-retracement-signal-v1",
+        signal_schema_version="1.0.0",
         expectation_catalog_version=runtime.expectation_catalog_version,
         detector_config_version=policy.policy_version,
         delivery_config_version=f"morning-settings-{settings.revision}",

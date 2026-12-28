@@ -471,3 +471,4 @@ def test_enqueue_live_shadow_signals_fetches_missing_5m_notional(
     assert by_tk["SOLUSDF"]["window_notional_currency"] == "price_units"
     assert by_tk["SBER"]["window_notional"] == pytest.approx(12_000_000.0)
     assert by_tk["SBER"]["window_notional_currency"] == "price_units"
+    assert all(p.signal.signal_schema_version == "1.0.0" for p in persisted)
