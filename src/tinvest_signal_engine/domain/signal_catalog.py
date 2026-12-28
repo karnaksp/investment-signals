@@ -3242,6 +3242,26 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "ПЕРВЫЙ MCCLAUS3 (функция Клаузена Cl_3(2πu) на кривой MACD, Probe-174, Итерация 189, 0 весов, не-ЦБ будни, native h=60m!) CORE-25 14:00→17:00 МСК HB115 UP100 LONG: prev MCCLAUS3 E_MET−F_MX ≤ -0.12746, RES ∈ [+100, +600) б.п. (CONT→LONG, удержание 60м до 18:00 МСК). ONLY1M BASE n=34(29d,18d+): ALL +20.08 med +17.1 TR +21.5 OOS +18.0 WR 71.4% PF 1.95 t=+1.52 w4 D=0.36 3/3 yrs+ ttl=2:+2.2(100%). EX_U(hfjacdn1:0|fmxrimetval30:4): rem=30/34 (88.2% orth!) ALL +17.59 TR +15.2 OOS +21.1 WR 66.7% PF 1.95 w3 D=0.36 y3=True ttl=2:+2.2; 5/5 thr; 4/4 CTRL; CH 5m parity @1700: A=92.9% corr=+0.8648.",
     ),
+    "r2efoil_fri_wmalag9308_nofx4_1030_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "WMALAG93 (ассоциированный полином Лагерра L_9^(3) с skew-Gaussian-quadratic warp на отклонении WMA, Probe-182, Итерация 190, 0 весов, не-ЦБ будни, DIR_EMPTY 0r, native h=120m!) FORTS 10:00→10:30 МСК NOFX4 UP45 LONG: 2д WMALAG93 E_OIL−F_RI ≤ -0.08030, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 12:30 МСК). ONLY1M n=28(25d,17d+): ALL +22.95 med +22.6 TR +15.5 OOS +32.8 WR 58.3% PF 2.20 t=+1.48 w4 D=0.39 P0=0.9455 yrs={2025:15:+13.5,2026:13:+33.8} (0 срабатываний в 2024) ttl=3:+63.8(100%); 2x=+12.26(oo=+22.2,w3); 5/5 thr; 4/4 CTRL all<0; DEL +0..+20m=+22.9..+26.7; CH 5m parity @1030: A=95.8% corr=+0.9481.",
+    ),
+    "pdfhv25_fsv_mcjac83506_nofx4_1030_airdn45_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "MCJAC835 (полином Якоби P_8^(0.3,1.5) с skew-Gaussian-quadratic warp на кривой MACD, Probe-182, Итерация 190, 0 весов, не-ЦБ будни, DIR_EMPTY 0r, native h=120m!) FORTS 10:00→10:30 МСК NOFX4 DN45 SHORT: prev MCJAC835 HV25−F_SV ≤ -0.06049, AIR ∈ (-500, -45] б.п. (CONT→SHORT, удержание 120м до 12:30 МСК). ONLY1M n=30(25d,17d+): ALL +21.94 med +27.0 TR +15.9 OOS +30.9 WR 66.7% PF 5.46 t=+1.74 w5 D=0.39 P0=0.9430 yrs={2024:3:-17.7,2025:13:+11.0,2026:14:+40.6} ttl=3:+44.1(67%); 2x=+11.23(oo=+20.2,w4); 3/3 BR+; 4/4 CTRL all<0; DEL +0..+20m=+20.4..+30.9; CH 5m parity @1030: A=90.5% corr=+0.8688.",
+    ),
+    "r2flv25_fmx_ewbnkt217_all6_1410_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "EWBNKT2 (CDF Бенктандера-II на каузальном осцилляторе EWMA, Probe-172, Итерация 190, 0 весов, не-ЦБ будни, y3=True, 6/6 BR+, native h=120m!) FORTS 12:00→14:10 МСК ALL6 UP45 LONG: 2д EWBNKT2 LV25−F_MX ≥ +0.16708, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 16:10 МСК). ONLY1M BASE n=49(36d,22d+): ALL +21.79 med +17.9 TR +13.3 OOS +34.1 WR 75.0% PF 6.82 t=+2.96 w4 D=0.28 P0=0.9795 y3=True ttl=17:+44.5(88%). EX_U(wmbarn1:7|mckelvk2:3): rem=39/49 +14.18 oo=+35.4 WR=75.0% ttl=12:+50.6(92%); 6/6 BR+; 4/4 CTRL all<0; CH 5m parity @1410: A=94.4% corr=+0.8509.",
+    ),
+    "pdfhv25_fsv_hlwebd415_nofx4_1740_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "HLWEBD4 (параболический цилиндр Вебера D_4 на кривой размаха high-low, Probe-171, Итерация 190, 0 весов, не-ЦБ будни, y3=True, 4/4 BR+, native h=60m!) FORTS 15:00→17:40 МСК NOFX4 UP45 LONG: prev HLWEBD4 HV25−F_SV ≤ -0.14667, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 60м до 18:40 МСК). ONLY1M BASE n=71(55d,30d+): ALL +19.41 med +8.2 TR +15.4 OOS +25.2 WR 55.2% PF 3.74 t=+2.48 w5 D=0.43 P0=0.9490 y3=True ttl=7:+3.1(57%). EX_U(ddsinin1:11): rem=60/71 +11.51 tr=+7.3 oo=+17.9 w4 y3=True; 4/4 BR+; 4/4 CTRL all<0; CH 5m parity @1740: A=85.7% corr=+0.8716.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
