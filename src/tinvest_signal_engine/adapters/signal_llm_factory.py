@@ -70,6 +70,7 @@ def create_llm_enrichment_service(
     providers: list[Any] = [payload_provider]
     budget_store: Any | None = None
     regime_provider = None
+    positioning_provider = None
 
     try:
         from tinvest_signal_engine.adapters.news_hub import RedisNewsHubStore
@@ -99,6 +100,43 @@ def create_llm_enrichment_service(
                 return snap.compact_badge_ru
 
             regime_provider = _read_regime
+
+            import time as _time
+
+            pos_cache: list[Any] = [0.0, None]
+
+            def _read_positioning(ticker: str, direction_hint: str) -> str:
+                try:
+                    from tinvest_signal_engine.adapters.moex_forts_positioning import (
+                        RedisFortsPositioningStore,
+                    )
+                    from tinvest_signal_engine.domain.moex_forts_positioning import (
+                        format_positioning_badge_ru,
+                        resolve_positioning_for_ticker,
+                        resolve_positioning_zscores_for_ticker,
+                    )
+
+                    now_m = _time.monotonic()
+                    if (now_m - float(pos_cache[0])) >= 60.0:
+                        pos_cache[1] = RedisFortsPositioningStore(redis_client).load()
+                        pos_cache[0] = now_m
+                    p_snap = pos_cache[1]
+                    if p_snap is None:
+                        return ""
+                    f_pos = resolve_positioning_for_ticker(p_snap, ticker)
+                    if f_pos is None:
+                        return ""
+                    f_z = resolve_positioning_zscores_for_ticker(p_snap, ticker)
+                    return format_positioning_badge_ru(
+                        f_pos,
+                        signal_direction=direction_hint,
+                        requested_ticker=ticker,
+                        z_scores=f_z,
+                    )
+                except Exception:
+                    return ""
+
+            positioning_provider = _read_positioning
     except Exception as exc:
         logger.debug("Redis LLM helpers unavailable; falling back to RSS: %s", exc)
 
@@ -119,6 +157,7 @@ def create_llm_enrichment_service(
         use_llm_news_gatekeeper=False,
         budget_store=budget_store,
         market_regime_provider=regime_provider,
+        positioning_provider=positioning_provider,
     )
 
     logger.info(

@@ -1196,5 +1196,234 @@ def test_swing_llm_enrichment_and_thought_filtering() -> None:
         assert banned not in card
 
 
+def test_participant_context_oi_and_promoted_alpha_pattern_enrichment() -> None:
+    analyzer = MockLlmAnalyzer(
+        analysis_to_return=LlmAnalysisResult(
+            has_catalyst=False,
+            catalyst_summary=(
+                "Внешних новостей нет — после выноса максимума собрали стоп-ликвидность "
+                "продавцов и разгрузили объём об запоздалые покупки."
+            ),
+            reaction_type="LIQUIDITY_SWEEP",
+            trade_bias="SHORT",
+            suggested_action="FADE",
+            risk_factor="Повторный пробой пика на новом притоке ОИ.",
+            invalidation_level="Закрытие 5m выше 27920.",
+        )
+    )
+    provider_calls: list[tuple[str, str]] = []
+
+    def _fake_pos_provider(ticker: str, direction: str) -> str:
+        provider_calls.append((ticker, direction))
+        return "👥 MOEX (SR): физ 72% лонг · юр нетто шорт -15k"
+
+    uc = SignalLlmEnrichmentUseCase(
+        news_provider=MockNewsProvider(()),
+        llm_analyzer=analyzer,
+        positioning_provider=_fake_pos_provider,
+        cooldown_seconds=0,
+    )
+
+    # Microstructure-only spoofing signal remains skipped by default
+    skipped = uc.enrich_payload(
+        ticker="SRH7",
+        signal_type="orderbook_spoofing_bid_pull",
+        payload={"quality_score": 0.95},
+        quality_score=0.95,
+    )
+    assert "llm_analysis" not in skipped
+    assert not analyzer.analyze_signal_calls
+
+    # Promoted Alpha/Shadow Lab directional pattern IS analyzed by default
+    payload_promoted = {
+        "direction": "short",
+        "price_change_pct": -0.35,
+        "open_interest_delta": -420.0,
+        "swept_level": 27850.0,
+        "fakeout_peak": 27910.0,
+        "trapped_delta_qty": 1150.0,
+        "crowd_divergence_badge_ru": "Пульс: 78% за лонг (перегрев толпы)",
+        "news_anomaly_badge_ru": "Тихое движение: 40 лент молчат",
+    }
+    out = uc.enrich_payload(
+        ticker="SRH7",
+        signal_type="alpha_liquidity_trap_short",
+        payload=payload_promoted,
+        quality_score=0.9,
+    )
+    assert out["llm_analysis_status"] == "completed"
+    assert len(analyzer.analyze_signal_calls) == 1
+    ctx = analyzer.analyze_signal_calls[0]
+    assert provider_calls == [("SRH7", "short")]
+    assert ctx.open_interest_delta == -420.0
+    assert "физ 72% лонг" in ctx.positioning_context
+    assert "Пульс: 78% за лонг" in ctx.crowd_context
+    assert "Тихое движение: 40 лент молчат" in ctx.crowd_context
+    assert "снятый уровень 27850" in ctx.session_price_context
+    assert "ликвидация и выход длинных позиций по стопам" in ctx.session_price_context
+
+    # Pre-populated moex_positioning_badge_ru takes precedence over provider fallback
+    uc.enrich_payload(
+        ticker="RIH7",
+        signal_type="alpha_squeeze_breakout_long",
+        payload={
+            "direction": "long",
+            "price_change_pct": 0.42,
+            "oi_delta": 310.0,
+            "moex_positioning_badge_ru": "👥 MOEX (RI): юрлица набирают лонг",
+        },
+        quality_score=0.9,
+    )
+    assert len(provider_calls) == 1
+    ctx2 = analyzer.analyze_signal_calls[1]
+    assert ctx2.open_interest_delta == 310.0
+    assert ctx2.positioning_context == "👥 MOEX (RI): юрлица набирают лонг"
+    assert "инициативный набор длинных позиций" in ctx2.session_price_context
+
+
+def test_prompts_include_participant_psychology_and_suppress_spurious_links() -> None:
+    from datetime import UTC, datetime
+    from unittest.mock import MagicMock
+
+    from tinvest_signal_engine.adapters.gemini_analyzer import GeminiLlmAnalyzer
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+    from tinvest_signal_engine.domain.signal_llm import (
+        SwingLlmAnalysisResult,
+        SwingLlmContext,
+        format_swing_reasons_html,
+    )
+
+    mock_client = MagicMock()
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.extensions = {}
+    mock_resp.json.return_value = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {
+                            "text": (
+                                '{"has_catalyst": false, '
+                                '"catalyst_summary": "Внешних новостей нет — крупный участник собрал стопы за уровнем.", '
+                                '"reaction_type": "LIQUIDITY_SWEEP", "trade_bias": "SHORT", '
+                                '"suggested_action": "FADE", "risk_factor": "Возврат выше пика.", '
+                                '"invalidation_level": "Выше 27920.", "market_context_summary": "Тонкий стакан.", '
+                                '"confidence_score": 0.72, "orderflow_interpretation": "Продажи после выноса."}'
+                            )
+                        }
+                    ]
+                }
+            }
+        ],
+        "usageMetadata": {"totalTokenCount": 950},
+    }
+    mock_client.post.return_value = mock_resp
+
+    analyzer = GeminiLlmAnalyzer(api_key="test-key", client=mock_client)
+    res = analyzer.analyze_signal(
+        LlmSignalContext(
+            ticker="SRH7",
+            signal_type="bull_trap_short",
+            open_interest_delta=-250.0,
+            positioning_context="физ 74% лонг · юр нетто шорт",
+            crowd_context="Тихое движение: 40 лент молчат",
+        )
+    )
+    assert res is not None
+    req_json = mock_client.post.call_args[1]["json"]
+    sys_txt = req_json["systemInstruction"]["parts"][0]["text"]
+    usr_txt = req_json["contents"][0]["parts"][0]["text"]
+    assert "МЕХАНИКА КРУПНЫХ УЧАСТНИКОВ И ПСИХОЛОГИЯ ТОЛПЫ" in sys_txt
+    assert "Изменение открытого интереса (ΔOI): -250 контрактов" in usr_txt
+    assert "Позиционирование участников (физлица vs юрлица MOEX): физ 74% лонг · юр нетто шорт" in usr_txt
+    assert "Сентимент толпы и межрыночный контекст: Тихое движение: 40 лент молчат" in usr_txt
+
+    # Tangential news link MUST be hidden when has_catalyst=False and text says "Внешних новостей нет"
+    tangential = (NewsArticle(title="Обзор сектора", source="RBC", url="https://rbc.ru/tangential"),)
+    intraday_html = format_llm_analysis_html(res, news_items=tangential)
+    assert "Внешних новостей нет — крупный участник собрал стопы за уровнем." in intraday_html
+    assert "rbc.ru" not in intraday_html
+
+    # Long substantive explanation (>95 chars) is preserved even if it contains a boilerplate substring
+    long_res = LlmAnalysisResult(
+        has_catalyst=False,
+        catalyst_summary=(
+            "Подтверждённых корпоративных новостей в ленте нет, однако на открытии США цену "
+            "вывели за локальный максимум для сбора стоп-заявок и набора встречного шорта."
+        ),
+        reaction_type="LIQUIDITY_SWEEP",
+        trade_bias="SHORT",
+        suggested_action="FADE",
+        risk_factor="Повторный тест максимума.",
+    )
+    long_html = format_llm_analysis_html(long_res, news_items=tangential)
+    assert "для сбора стоп-заявок и набора встречного шорта." in long_html
+    assert "rbc.ru" not in long_html
+
+    # SWING prompt includes participant psychology & suppresses unrelated links
+    mock_resp.json.return_value = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {
+                            "text": (
+                                '{"idea_summary_ru": "Продавцы давят после ложного прокола.", '
+                                '"reasons_summary_ru": "Без новостного повода: перегруженная длинная сторона толпы даёт топливо снижению.", '
+                                '"has_catalyst": false, '
+                                '"risk_summary_ru": "Возврат выше уровня сломает сценарий."}'
+                            )
+                        }
+                    ]
+                }
+            }
+        ],
+        "usageMetadata": {"totalTokenCount": 820},
+    }
+    sw_ctx = SwingLlmContext(
+        ticker="SRH7",
+        signal_type="swing_fakeout_short",
+        direction="short",
+        holding_window_ru="3–10 дн.",
+        positioning_summary_ru="физлица сильно в лонге, юрлица в шорте",
+    )
+    sw_res = analyzer.analyze_swing_signal(sw_ctx)
+    assert sw_res is not None
+    sw_req = mock_client.post.call_args[1]["json"]
+    sw_sys = sw_req["systemInstruction"]["parts"][0]["text"]
+    assert "психологию толпы" in sw_sys
+    assert "кукловод" in sw_sys
+    sw_reasons = format_swing_reasons_html(sw_res, news_items=tangential)
+    assert "Без новостного повода:" in sw_reasons
+    assert "rbc.ru" not in sw_reasons
+
+    # Ensure SwingLlmAnalysisResult & SwingCandidate remain unused-free
+    assert isinstance(sw_res, SwingLlmAnalysisResult)
+    assert isinstance(
+        SwingCandidate(
+            ticker="SRH7",
+            instrument_id="SRH7_SPBFUT",
+            signal_type="swing_fakeout_short",
+            direction="short",
+            entry_low=1.0,
+            entry_high=2.0,
+            entry_mid=1.5,
+            stop_price=3.0,
+            tp1_price=1.0,
+            tp2_price=0.5,
+            daily_atr_pct=1.0,
+            potential_pct=10.0,
+            risk_reward=2.0,
+            confluence_score=3,
+            confluence_reasons_ru=(),
+            carry_note_ru="",
+            holding_window_ru="3–10 дн.",
+            detected_at=datetime(2026, 12, 28, 7, 0, tzinfo=UTC),
+        ),
+        SwingCandidate,
+    )
+
+
 
 

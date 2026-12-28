@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
 from tinvest_signal_engine.domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
+from tinvest_signal_engine.domain.pattern_adaptation import is_directional_pattern_type
 from tinvest_signal_engine.domain.signal_llm import (
     AssetPositionAnalysisResult,
     AssetPositionLlmContext,
@@ -148,6 +149,7 @@ class SignalLlmEnrichmentUseCase:
         use_llm_news_gatekeeper: bool = True,
         budget_store: Any | None = None,
         market_regime_provider: Callable[[], str] | None = None,
+        positioning_provider: Callable[[str, str], str] | None = None,
         fallback_news_providers: Sequence[NewsProviderPort] = (),
     ) -> None:
         self._news_provider = news_provider
@@ -156,6 +158,7 @@ class SignalLlmEnrichmentUseCase:
         self._enabled = enabled
         self._min_quality_score = min_quality_score
         self._cooldown_seconds = cooldown_seconds
+        self._allow_all_directional_patterns = relevant_signal_types is None
         self._relevant_types = (
             relevant_signal_types
             if relevant_signal_types is not None
@@ -165,6 +168,7 @@ class SignalLlmEnrichmentUseCase:
         self._use_llm_news_gatekeeper = use_llm_news_gatekeeper
         self._budget_store = budget_store
         self._market_regime_provider = market_regime_provider
+        self._positioning_provider = positioning_provider
         self._last_analysis_at: dict[str, float] = {}
         self._analysis_cache: dict[str, dict[str, Any]] = {}
         self._news_relevance_cache: dict[tuple[str, str], bool] = {}
@@ -364,7 +368,9 @@ class SignalLlmEnrichmentUseCase:
         if not self._enabled:
             return False
 
-        if signal_type not in self._relevant_types:
+        if signal_type not in self._relevant_types and not (
+            self._allow_all_directional_patterns and is_directional_pattern_type(signal_type)
+        ):
             logger.debug(
                 "Skipping LLM analysis for %s: signal_type '%s' not in relevant_types",
                 ticker,
@@ -741,6 +747,38 @@ class SignalLlmEnrichmentUseCase:
                             + conf_note
                         )
 
+            oi_delta = _to_float(
+                payload.get("open_interest_delta")
+                if payload.get("open_interest_delta") is not None
+                else payload.get("oi_delta")
+            )
+            if not session_price_context:
+                session_price_context = _build_generic_structure_context(
+                    signal_type,
+                    payload,
+                    oi_delta=oi_delta,
+                    price_change_pct=price_change,
+                )
+
+            positioning_context = str(payload.get("moex_positioning_badge_ru") or "").strip()
+            if not positioning_context and self._positioning_provider is not None:
+                try:
+                    positioning_context = str(
+                        self._positioning_provider(ticker, direction) or ""
+                    ).strip()
+                except Exception:
+                    positioning_context = ""
+
+            crowd_parts = [
+                str(payload.get(k) or "").strip()
+                for k in (
+                    "crowd_divergence_badge_ru",
+                    "news_anomaly_badge_ru",
+                    "global_venue_context_ru",
+                )
+            ]
+            crowd_context = " · ".join(part for part in crowd_parts if part)
+
             effective_market_regime = str(payload.get("market_regime") or "")
             if not effective_market_regime and self._market_regime_provider is not None:
                 try:
@@ -769,6 +807,9 @@ class SignalLlmEnrichmentUseCase:
                 underlying_benchmark=benchmark_note,
                 recent_signals_history=recent_history,
                 session_price_context=session_price_context,
+                open_interest_delta=oi_delta,
+                positioning_context=positioning_context,
+                crowd_context=crowd_context,
             )
 
             cache_key = f"{ticker}:{signal_type}"
@@ -1183,6 +1224,67 @@ _CATEGORY_RU_NAMES: dict[str, str] = {
     "individuals": "Физические лица",
     "legal_entities": "Юридические лица",
 }
+
+
+def _build_generic_structure_context(
+    signal_type: str,
+    payload: dict[str, Any],
+    *,
+    oi_delta: float | None,
+    price_change_pct: float | None,
+) -> str:
+    """Build factual level/OI structure hints for anomalies and promoted patterns."""
+    bits: list[str] = []
+    r_lo = _to_float(payload.get("range_low"))
+    r_hi = _to_float(payload.get("range_high"))
+    if r_lo is not None and r_hi is not None:
+        bits.append(f"диапазон [{r_lo:g} .. {r_hi:g}]")
+    for key, label in (
+        ("swept_level", "снятый уровень"),
+        ("sweep_extreme", "экстремум выноса"),
+        ("fakeout_peak", "пик ложного выноса"),
+        ("spring_low", "минимум выноса"),
+    ):
+        val = _to_float(payload.get(key))
+        if val is not None:
+            bits.append(f"{label} {val:g}")
+    tr_d = _to_float(payload.get("trapped_delta_qty"))
+    if tr_d is not None and tr_d != 0:
+        bits.append(f"запертая дельта {tr_d:+,.0f}")
+    wick = _to_float(payload.get("wick_ratio"))
+    if wick is not None and wick > 0:
+        bits.append(f"тень отбоя {wick * 100:.0f}%")
+    entry_px = _to_float(
+        payload.get("entry_price")
+        if payload.get("entry_price") is not None
+        else payload.get("trigger_close")
+    )
+    if entry_px is not None:
+        bits.append(f"ориентир входа {entry_px:g}")
+    tgt_px = _to_float(payload.get("target_price"))
+    if tgt_px is not None:
+        bits.append(f"цель {tgt_px:g}")
+    inv_px = _to_float(
+        payload.get("invalidation_price")
+        if payload.get("invalidation_price") is not None
+        else payload.get("stop_price")
+    )
+    if inv_px is not None:
+        bits.append(f"отмена/стоп {inv_px:g}")
+
+    if oi_delta is not None and oi_delta != 0 and price_change_pct is not None and abs(price_change_pct) >= 0.05:
+        if price_change_pct > 0 and oi_delta > 0:
+            bits.append("рост цены на притоке нового открытого интереса (инициативный набор длинных позиций)")
+        elif price_change_pct > 0 and oi_delta < 0:
+            bits.append("рост цены на падении открытого интереса (закрытие коротких позиций / срабатывание стопов шортистов)")
+        elif price_change_pct < 0 and oi_delta > 0:
+            bits.append("снижение цены на росте открытого интереса (инициативный набор коротких позиций)")
+        else:
+            bits.append("снижение цены на падении открытого интереса (ликвидация и выход длинных позиций по стопам)")
+
+    if not bits:
+        return ""
+    return f"Структура сигнала ({signal_type}): " + ", ".join(bits) + "."
 
 
 def _to_float(value: Any) -> float | None:

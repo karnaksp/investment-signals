@@ -61,6 +61,9 @@ class LlmSignalContext:
     underlying_benchmark: str = ""
     recent_signals_history: tuple[str, ...] = ()
     session_price_context: str = ""
+    open_interest_delta: float | None = None
+    positioning_context: str = ""
+    crowd_context: str = ""
 
 
 @dataclass(frozen=True)
@@ -153,6 +156,18 @@ _NO_EXTERNAL_NEWS_MARKERS = (
     "новостей нет",
     "новостных драйверов нет",
     "новостного драйвера нет",
+    "новостного повода нет",
+    "новостного фона нет",
+    "без новостного",
+    "без внешних новостей",
+    "в отсутствие новостей",
+    "внешних новостей нет",
+    "внешнего новостного",
+    "внешних инфоповодов нет",
+    "не связан с новостями",
+    "не связано с новостями",
+    "новостей в ленте нет",
+    "корпоративных новостей в ленте нет",
     "специфичных новостей",
     "специфических новостей",
     "прямых новостей нет",
@@ -165,7 +180,9 @@ def _is_generic_filler(text: str) -> bool:
     norm = (text or "").strip().lower()
     if not norm:
         return True
-    return any(p in norm for p in _FILLER_SUBSTRINGS)
+    return norm in _FILLER_SUBSTRINGS or (
+        len(norm) <= 95 and any(p in norm for p in _FILLER_SUBSTRINGS)
+    )
 
 
 def _is_no_external_news_statement(text: str) -> bool:
