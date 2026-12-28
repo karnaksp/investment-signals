@@ -295,6 +295,7 @@ def run_bond_swing_scan_once(
 
     # Build exact same-date SU26* fixed-coupon OFZ curve from already-fetched TQOB bars (zero extra HTTP).
     curve_raw: dict[date, list[tuple[str, float, float]]] = defaultdict(list)
+    ofz_coupons: dict[str, float] = {}
     for item, bars in results:
         if (
             item.class_code != "TQOB"
@@ -302,6 +303,7 @@ def run_bond_swing_scan_once(
             or item.coupon_pct is None
         ):
             continue
+        ofz_coupons[item.ticker] = float(item.coupon_pct)
         for bar in bars:
             if (
                 bar.yield_close is not None
@@ -337,6 +339,7 @@ def run_bond_swing_scan_once(
             duration_days=item.duration_days,
             days_to_maturity=dtm,
             ofz_curve_by_date=ofz_curve_by_date,
+            ofz_coupons=ofz_coupons,
         )
         candidates.extend(cands)
 

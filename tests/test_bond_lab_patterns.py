@@ -1040,3 +1040,83 @@ def test_ofz_hpw_noise_relief_s1500_long_fires_and_guards() -> None:
     for k in range(1, 6):
         future_curve[dates[-1] + timedelta(days=k)] = _make_su26_curve([dates[-1]], last_noise_bps=50.0)[dates[-1]]
     assert fn("SU26218RMFS6", "SU26218RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=10.0, ofz_curve_by_date=future_curve) is None
+
+
+def test_corp_gspread_ns4_volshock_long_fires_and_guards() -> None:
+    sig = "bond_corp_gspread_ns4_volshock_long"
+    fn = bond_lab_patterns.detect_bond_corp_gspread_ns4_volshock_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    # Verify pure-stdlib 4p NS+Coupon recovers known coupon slope gamma=0.08 pp per 1% coupon
+    durs = (250.0, 420.0, 620.0, 880.0, 1180.0, 1500.0, 1820.0, 2150.0)
+    cpns = (7.0, 12.0, 8.5, 13.5, 7.5, 11.5, 9.0, 13.0)
+    ofz_coupons = {f"SU2620{j}RMFS0": c for j, c in enumerate(cpns)}
+    pts4 = [(d, 14.0 + 0.0016 * d + 0.08 * c, c) for d, c in zip(durs, cpns, strict=True)]
+    beta4 = bond_lab_patterns._fit_ns_coupon(pts4)
+    assert beta4 is not None
+    assert abs(beta4[3] - 0.08) < 0.01
+
+    bars, rgbi, dates = _make_curve_bars(
+        count=32,
+        base_yield=17.5,
+        last_yield=18.2,
+        last_dur=540.0,
+        prev_dur=541.0,
+        last_open=98.0,
+        last_high=98.6,
+        last_low=97.9,
+        last_close=98.5,
+        last_value_rub=60_000_000.0,
+        hist_value_rub=20_000_000.0,
+        coupon_pct=16.0,
+    )
+    curve = {}
+    for idx, dt in enumerate(dates):
+        shift = 0.02 if idx % 2 == 0 else -0.02
+        curve[dt] = tuple(
+            (f"SU2620{j}RMFS0", d, 14.0 + shift + 0.0016 * d + 0.08 * c)
+            for j, (d, c) in enumerate(zip(durs, cpns, strict=True))
+        )
+    cands = detect_bond_lab_candidates(
+        "RU000A10NS4",
+        "RU000A10NS4_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="РЖД 1Р-45R",
+        coupon_pct=16.0,
+        duration_days=540.0,
+        days_to_maturity=600,
+        ofz_curve_by_date=curve,
+        ofz_coupons=ofz_coupons,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 5
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Guards: missing coupons/curve, TQOB, FX/sub, near maturity, low vol_ratio, low Z20, RGBI selloff
+    assert fn("RU000A10NS4", "RU000A10NS4_TQCB", bars, rgbi_bars=rgbi, coupon_pct=16.0, ofz_curve_by_date=curve) is None
+    assert fn("RU000A10NS4", "RU000A10NS4_TQCB", bars, rgbi_bars=rgbi, coupon_pct=16.0, ofz_coupons=ofz_coupons) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=12.0, ofz_curve_by_date=curve, ofz_coupons=ofz_coupons) is None
+    assert fn("RU000A10CNY", "RU000A10CNY_TQCB", bars, rgbi_bars=rgbi, alias="Полюс CNY", coupon_pct=16.0, ofz_curve_by_date=curve, ofz_coupons=ofz_coupons) is None
+    assert fn("RU000A10NS4", "RU000A10NS4_TQCB", bars, rgbi_bars=rgbi, coupon_pct=16.0, days_to_maturity=90, ofz_curve_by_date=curve, ofz_coupons=ofz_coupons) is None
+    bars_lv, rgbi_lv, dates_lv = _make_curve_bars(
+        count=32, base_yield=17.5, last_yield=18.2, last_value_rub=25_000_000.0, hist_value_rub=20_000_000.0, coupon_pct=16.0
+    )
+    curve_lv = {dt: curve[dates[0]] for dt in dates_lv}
+    assert fn("RU000A10NS4", "RU000A10NS4_TQCB", bars_lv, rgbi_bars=rgbi_lv, coupon_pct=16.0, ofz_curve_by_date=curve_lv, ofz_coupons=ofz_coupons) is None
+    bars_flat, rgbi_flat, dates_flat = _make_curve_bars(
+        count=32, base_yield=17.5, last_yield=17.5, last_value_rub=60_000_000.0, hist_value_rub=20_000_000.0, coupon_pct=16.0
+    )
+    curve_flat = {dt: curve[dates[0]] for dt in dates_flat}
+    assert fn("RU000A10NS4", "RU000A10NS4_TQCB", bars_flat, rgbi_bars=rgbi_flat, coupon_pct=16.0, ofz_curve_by_date=curve_flat, ofz_coupons=ofz_coupons) is None
+    bars_rg, rgbi_rg, dates_rg = _make_curve_bars(
+        count=32, base_yield=17.5, last_yield=18.2, last_value_rub=60_000_000.0, hist_value_rub=20_000_000.0, coupon_pct=16.0, rgbi_last=107.5
+    )
+    curve_rg = {dt: curve[dates[0]] for dt in dates_rg}
+    assert fn("RU000A10NS4", "RU000A10NS4_TQCB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=16.0, ofz_curve_by_date=curve_rg, ofz_coupons=ofz_coupons) is None

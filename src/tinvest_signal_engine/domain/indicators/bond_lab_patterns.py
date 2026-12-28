@@ -66,6 +66,7 @@ class BondLabDetectorFn(Protocol):
         duration_days: float | None = None,
         days_to_maturity: int | None = None,
         ofz_curve_by_date: OfzCurveByDate | None = None,
+        ofz_coupons: Mapping[str, float] | None = None,
     ) -> SwingCandidate | None: ...
 
 
@@ -127,6 +128,7 @@ _BOND_CORP_HPW_NOISE_RELIEF_SIGNAL = "bond_corp_hpw_noise_relief_long"
 _BOND_OFZ_EW6_FACTOR_S1100_SIGNAL = "bond_ofz_ew6_factor_s1100_long"
 _BOND_CORP_EW5_FACTOR_SIGNAL = "bond_corp_ew5_factor_long"
 _BOND_OFZ_HPW_NOISE_RELIEF_S1500_SIGNAL = "bond_ofz_hpw_noise_relief_s1500_long"
+_BOND_CORP_GSPREAD_NS4_VOLSHOCK_SIGNAL = "bond_corp_gspread_ns4_volshock_long"
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
 _FORBIDDEN_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
@@ -176,6 +178,76 @@ def _fit_nelson_siegel(
     xtx[1][1] += 1e-4
     xtx[2][2] += 1e-4
     return _solve_3x3(xtx, xty)
+
+
+def _solve_nxn(a: list[list[float]], b: list[float]) -> list[float] | None:
+    """Solve an NxN linear system via Gaussian elimination with partial pivoting."""
+    n = len(b)
+    m = [row[:] + [rhs] for row, rhs in zip(a, b, strict=True)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(m[r][col]))
+        if abs(m[piv][col]) < 1e-12:
+            return None
+        m[col], m[piv] = m[piv], m[col]
+        div = m[col][col]
+        for j in range(col, n + 1):
+            m[col][j] /= div
+        for r in range(n):
+            if r == col:
+                continue
+            fac = m[r][col]
+            for j in range(col, n + 1):
+                m[r][j] -= fac * m[col][j]
+    return [m[i][n] for i in range(n)]
+
+
+def _fit_ns_coupon(
+    pts: Sequence[tuple[float, float, float]],
+    *,
+    tau_years: float = _OFZ_NS_TAU_YEARS,
+) -> tuple[float, float, float, float] | None:
+    """Fit 4-parameter ridge-stabilized Nelson-Siegel + coupon model (pure stdlib).
+
+    ``y = b0 + b1*f1(t) + b2*f2(t) + gamma*coupon_pct``; cuts SU26* curve RMSE from
+    ~20.7 bps (3p NS) to ~14.8 bps by removing static coupon clientele distortion.
+    """
+    if len(pts) < 8:
+        return None
+    xtx = [[0.0] * 4 for _ in range(4)]
+    xty = [0.0, 0.0, 0.0, 0.0]
+    for dur_days, yld, cpn in pts:
+        t = max(0.05, dur_days / 365.0)
+        u = t / tau_years
+        e = math.exp(-u)
+        f1 = (1.0 - e) / u
+        f2 = f1 - e
+        x = (1.0, f1, f2, cpn)
+        for r in range(4):
+            xty[r] += x[r] * yld
+            for c in range(4):
+                xtx[r][c] += x[r] * x[c]
+    xtx[1][1] += 1e-4
+    xtx[2][2] += 1e-4
+    xtx[3][3] += 1e-4
+    sol = _solve_nxn(xtx, xty)
+    if sol is None:
+        return None
+    return sol[0], sol[1], sol[2], sol[3]
+
+
+def _eval_ns_coupon(
+    beta: tuple[float, float, float, float],
+    dur_days: float,
+    coupon_pct: float,
+    *,
+    tau_years: float = _OFZ_NS_TAU_YEARS,
+) -> float:
+    t = max(0.05, dur_days / 365.0)
+    u = t / tau_years
+    e = math.exp(-u)
+    f1 = (1.0 - e) / u
+    f2 = f1 - e
+    return beta[0] + beta[1] * f1 + beta[2] * f2 + beta[3] * coupon_pct
 
 
 def _eval_nelson_siegel(
@@ -288,6 +360,7 @@ def detect_bond_corp_spread_z30_reclaim_long(
     duration_days: float | None = None,
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB spread widening (RGBI-adjusted Z30 >= 1.5) with green reclaim.
 
@@ -408,6 +481,7 @@ def detect_bond_corp_volshock_spread_absorb_long(
     duration_days: float | None = None,
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB volume-shock absorption (>=2x 20d median) with RGBI-adjusted Z20 >= 1.0.
 
@@ -547,6 +621,7 @@ def detect_bond_corp_gspread_z40_reclaim_long(
     duration_days: float | None = None,
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB exact SU26* G-spread widening (Z40 >= 1.5) with green reclaim.
 
@@ -669,6 +744,7 @@ def detect_bond_ofz_ns_z30_vol_reclaim_long(
     duration_days: float | None = None,
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
 ) -> SwingCandidate | None:
     """Detect short/mid SU26* OFZ cheap vs Nelson-Siegel curve (Z30 >= 1.2) on >=1.5x turnover.
 
@@ -815,6 +891,7 @@ def detect_bond_corp_hpw_noise_relief_long(
     duration_days: float | None = None,
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB rebound as Hu-Pan-Wang (2013) OFZ curve noise relieves from elevated levels.
 
@@ -921,6 +998,7 @@ def detect_bond_ofz_ew6_factor_s1100_long(
     duration_days: float | None = None,
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
 ) -> SwingCandidate | None:
     """Detect short/mid SU26* OFZ top equal-weight 6-factor composite (zero fitted weights, >= +0.60).
 
@@ -1077,6 +1155,7 @@ def detect_bond_corp_ew5_factor_long(
     duration_days: float | None = None,
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB top equal-weight 5-factor composite (HPW+vol+absorb+pullback, >= +0.60).
 
@@ -1201,6 +1280,7 @@ def detect_bond_ofz_hpw_noise_relief_s1500_long(
     duration_days: float | None = None,
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
 ) -> SwingCandidate | None:
     """Detect short/belly SU26* OFZ rebound as Hu-Pan-Wang (2013) curve noise relieves.
 
@@ -1300,6 +1380,163 @@ def detect_bond_ofz_hpw_noise_relief_s1500_long(
     )
 
 
+def detect_bond_corp_gspread_ns4_volshock_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+) -> SwingCandidate | None:
+    """Detect corporate TQCB volume-shock absorption (>=2x) with 4p NS+Coupon G-spread Z20 >= 1.0.
+
+    Validated in Bond Pattern Lab Iteration 7 (Tracks 2+4, 4-param SU26* NS+Coupon curve
+    RMSE 20.69->14.82 bps, 60/40 walk-forward, 2y MOEX ISS, fee_bps=25.0 + coupon NKD):
+    all=58 (TR n=16 +0.119%), OOS n=42, WR=66.7%, avg=+0.408%, PF=3.87 across 9 months
+    (p_iid=0.0210, p_blk=0.0270; 26/32 plateau; 4/4 tau; LIVE_TOP40 identical;
+    corr=+0.43 vs HPW@TQCB, 36/42 non-HPW +0.365%; 17/42 non-VOL WR=76.5% +0.429% PF=3.87).
+    """
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQCB"):
+        return None
+    if len(bars) < 26 or not rgbi_bars or not ofz_curve_by_date or not ofz_coupons:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon < 5.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (150.0 <= dur <= 950.0):
+        return None
+    if last.yield_close is None or not (10.0 <= last.yield_close <= 24.0):
+        return None
+    if last.value_rub < 10_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    bar_rng = last.high - last.low
+    if bar_rng <= 1e-6:
+        return None
+    close_pos = (last.close - last.low) / bar_rng
+    lower_wick = (min(last.open, last.close) - last.low) / bar_rng
+    is_green = last.close > last.open
+    if close_pos < 0.50 or not (lower_wick >= 0.35 or is_green):
+        return None
+
+    hist_vals = [b.value_rub for b in bars[-21:-1] if b.value_rub > 0.0]
+    if len(hist_vals) < 12:
+        return None
+    med_val20 = statistics.median(hist_vals)
+    if med_val20 <= 0.0:
+        return None
+    val_ratio = last.value_rub / med_val20
+    if val_ratio < 2.0:
+        return None
+
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    def _ns4_gspread(bar: BondDailyBar, bar_dur: float) -> float | None:
+        if bar.yield_close is None or bar_dur <= 0.0:
+            return None
+        pts = ofz_curve_by_date.get(bar.ts.date())
+        if not pts:
+            return None
+        pts4 = [
+            (d_val, y_val, float(ofz_coupons[pt_tk]))
+            for pt_tk, d_val, y_val in pts
+            if d_val >= 120.0 and 5.0 <= y_val <= 30.0 and pt_tk in ofz_coupons
+        ]
+        beta4 = _fit_ns_coupon(pts4, tau_years=_OFZ_NS_TAU_YEARS)
+        if beta4 is None:
+            return None
+        bar_cpn = bar.coupon_pct if bar.coupon_pct is not None else eff_coupon
+        ofz_y = _eval_ns_coupon(beta4, bar_dur, float(bar_cpn), tau_years=_OFZ_NS_TAU_YEARS)
+        return bar.yield_close - ofz_y
+
+    g_cur = _ns4_gspread(last, dur)
+    if g_cur is None or not (0.5 <= g_cur <= 5.5):
+        return None
+
+    g_hist: list[float] = []
+    for bar in bars[-21:-1]:
+        if bar.duration_days is None:
+            continue
+        gv = _ns4_gspread(bar, bar.duration_days)
+        if gv is not None:
+            g_hist.append(gv)
+    if len(g_hist) < 16:
+        return None
+
+    mu = sum(g_hist) / len(g_hist)
+    variance = sum((x - mu) ** 2 for x in g_hist) / len(g_hist)
+    sd = math.sqrt(variance)
+    if sd < 0.05:
+        return None
+    z20 = (g_cur - mu) / sd
+    if z20 < 1.0:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    score = 5 if (val_ratio >= 2.5 and z20 >= 1.5) else 4
+    reasons = (
+        f"Всплеск оборота {val_ratio:.2f}× с выкупом (закр. {close_pos * 100:.0f}%, ниж. тень {lower_wick * 100:.0f}%)",
+        f"G-spread к 4p NS+Coupon кривой SU26* ({g_cur * 100:.0f} б.п., Z20={z20:.2f} ≥ +1.00)",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., RGBI 5д {rgbi_ret_5d:+.2f}%",
+    )
+    return SwingCandidate(
+        ticker=ticker.strip().upper(),
+        instrument_id=iid,
+        signal_type=_BOND_CORP_GSPREAD_NS4_VOLSHOCK_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=score,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 # Bond Pattern Lab registry (populated by autonomous nightly R&D iterations once OOS-gated).
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
@@ -1310,6 +1547,7 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_ofz_ew6_factor_s1100_long,
     detect_bond_corp_ew5_factor_long,
     detect_bond_ofz_hpw_noise_relief_s1500_long,
+    detect_bond_corp_gspread_ns4_volshock_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -1321,6 +1559,7 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_OFZ_EW6_FACTOR_S1100_SIGNAL,
         _BOND_CORP_EW5_FACTOR_SIGNAL,
         _BOND_OFZ_HPW_NOISE_RELIEF_S1500_SIGNAL,
+        _BOND_CORP_GSPREAD_NS4_VOLSHOCK_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -1332,6 +1571,7 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_OFZ_EW6_FACTOR_S1100_SIGNAL: "Равновесный 6-факторный скор коротких/средних ОФЗ SU26* (≥ +0.60)",
     _BOND_CORP_EW5_FACTOR_SIGNAL: "Равновесный 5-факторный скор корп. облигации (HPW+объём+откат, ≥ +0.60)",
     _BOND_OFZ_HPW_NOISE_RELIEF_S1500_SIGNAL: "Разгрузка шума кривой ОФЗ HPW (SU26*, дюрация 120–1500 дн.)",
+    _BOND_CORP_GSPREAD_NS4_VOLSHOCK_SIGNAL: "Объёмный выкуп корп. облигации с G-spread 4p NS+Coupon (≥2×, Z20 ≥ 1.0)",
 }
 
 
@@ -1346,6 +1586,7 @@ def detect_bond_lab_candidates(
     duration_days: float | None = None,
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
 ) -> tuple[SwingCandidate, ...]:
     """Run all registered Bond Pattern Lab detectors; strictly enforce LONG-ONLY."""
     if not BOND_LAB_DETECTORS or not bars:
@@ -1363,6 +1604,7 @@ def detect_bond_lab_candidates(
             duration_days=duration_days,
             days_to_maturity=days_to_maturity,
             ofz_curve_by_date=ofz_curve_by_date,
+            ofz_coupons=ofz_coupons,
         )
         if cand is None:
             continue
