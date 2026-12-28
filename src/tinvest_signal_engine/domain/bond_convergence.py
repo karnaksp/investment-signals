@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
+
+from tinvest_signal_engine.domain.delivery_recovery import DeliveryFreshnessDecision
 
 if TYPE_CHECKING:
     from datetime import date, datetime
@@ -12,6 +15,11 @@ if TYPE_CHECKING:
 
 POLICY_VERSION = "bond-par-convergence-v1.0.0"
 EVIDENCE_VERSION = "tinvest-bonds-2026-07-v1"
+BOND_CONVERGENCE_EVENT_TYPE = "bond_convergence_observation"
+BOND_CONVERGENCE_SIGNAL_TYPE = "bond_maturity_convergence"
+BOND_CONVERGENCE_MAX_DELIVERY_AGE_SECONDS = 21_600
+BOND_CONVERGENCE_MAX_CANDLE_AGE_DAYS = 14
+_MOSCOW_TZ = ZoneInfo("Europe/Moscow")
 PAR_PRICE = Decimal(100)
 TARGET_TRADING_SESSIONS = 60
 MINIMUM_DEVIATION_POINTS = Decimal("0.3")
@@ -112,4 +120,44 @@ def evaluate_bond_convergence(
         direction_sign=direction_sign,
         gross_distance_bps=gross_distance_bps,
         expected_net_distance_bps=expected_net_distance_bps,
+    )
+
+
+def bond_convergence_freshness(
+    *,
+    source_event_at: datetime,
+    detected_at: datetime,
+    evaluated_at: datetime,
+) -> DeliveryFreshnessDecision:
+    """Evaluate freshness for a daily-candle bond convergence signal."""
+    for field_name, ts in (
+        ("source_event_at", source_event_at),
+        ("detected_at", detected_at),
+        ("evaluated_at", evaluated_at),
+    ):
+        if ts.tzinfo is None or ts.utcoffset() is None:
+            raise ValueError(f"{field_name} must be timezone-aware")
+    source_msk_date = source_event_at.astimezone(_MOSCOW_TZ).date()
+    detected_msk_date = detected_at.astimezone(_MOSCOW_TZ).date()
+    eval_msk_date = evaluated_at.astimezone(_MOSCOW_TZ).date()
+    age = (evaluated_at - detected_at).total_seconds()
+    source_age = (evaluated_at - source_event_at).total_seconds()
+    candle_days = (eval_msk_date - source_msk_date).days
+    allowed = (
+        detected_msk_date == eval_msk_date
+        and -5 <= age <= BOND_CONVERGENCE_MAX_DELIVERY_AGE_SECONDS
+        and source_age >= -5
+        and 0 <= candle_days <= BOND_CONVERGENCE_MAX_CANDLE_AGE_DAYS
+    )
+    return DeliveryFreshnessDecision(
+        allow_external_delivery=allowed,
+        reason_code=(
+            "bond_convergence_fresh"
+            if allowed
+            else "bond_convergence_stale_or_invalid"
+        ),
+        event_age_seconds=age,
+        maximum_event_age_seconds=BOND_CONVERGENCE_MAX_DELIVERY_AGE_SECONDS,
+        source_session=source_msk_date.isoformat(),
+        evaluated_session=eval_msk_date.isoformat(),
     )

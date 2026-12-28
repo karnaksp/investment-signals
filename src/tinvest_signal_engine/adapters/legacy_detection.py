@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from typing import TYPE_CHECKING
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.adapters.signal_turnover import normalize_signal_turnover
 from tinvest_signal_engine.application.reliable_processing import (
@@ -30,7 +31,16 @@ from tinvest_signal_engine.detector_state_persist import (
     export_instrument_state,
     replace_instrument_states,
 )
+from tinvest_signal_engine.domain.bond_convergence import (
+    BOND_CONVERGENCE_EVENT_TYPE,
+    BOND_CONVERGENCE_MAX_DELIVERY_AGE_SECONDS,
+    BOND_CONVERGENCE_SIGNAL_TYPE,
+    bond_convergence_freshness,
+)
 from tinvest_signal_engine.domain.configuration import content_version
+from tinvest_signal_engine.domain.delivery_recovery import (
+    DeliveryFreshnessDecision,
+)
 from tinvest_signal_engine.domain.market_schedule import MarketSchedule
 from tinvest_signal_engine.domain.reliable_processing import (
     DeliveryTarget,
@@ -116,8 +126,11 @@ class LegacyDetectionAdapter:
         signals = self._detector.process(
             event,
             emit_signals=(
-                self._market_schedule.is_signal_emission_active(
-                    event.source_time
+                (
+                    event.event_type == BOND_CONVERGENCE_EVENT_TYPE
+                    or self._market_schedule.is_signal_emission_active(
+                        event.source_time
+                    )
                 )
                 and not bool(event.payload.get("recovery_backfill"))
                 and not (self._futures_curve is not None
@@ -190,10 +203,33 @@ class LegacyDetectionAdapter:
     def _govern_delivery(self, signal: TriggerSignal) -> TriggerSignal:
         if self._delivery_recovery_guard is None:
             return self._policy.apply(signal)
-        freshness = self._delivery_recovery_guard.evaluate(
-            source_event_at=signal.source_event_at,
-            signal_type=signal.signal_type,
-        )
+        if signal.signal_type == BOND_CONVERGENCE_SIGNAL_TYPE:
+            now = self._delivery_recovery_guard.clock()
+            if signal.source_event_at is None:
+                freshness = DeliveryFreshnessDecision(
+                    allow_external_delivery=False,
+                    reason_code="bond_convergence_time_unavailable",
+                    event_age_seconds=None,
+                    maximum_event_age_seconds=BOND_CONVERGENCE_MAX_DELIVERY_AGE_SECONDS,
+                    source_session=None,
+                    evaluated_session=now.astimezone(ZoneInfo("Europe/Moscow")).date().isoformat(),
+                )
+            else:
+                freshness = bond_convergence_freshness(
+                    source_event_at=signal.source_event_at,
+                    detected_at=signal.detected_at,
+                    evaluated_at=now,
+                )
+            if not freshness.allow_external_delivery:
+                self._delivery_recovery_guard.metrics.stale_delivery_suppressed(
+                    reason_code=freshness.reason_code,
+                    signal_type=signal.signal_type,
+                )
+        else:
+            freshness = self._delivery_recovery_guard.evaluate(
+                source_event_at=signal.source_event_at,
+                signal_type=signal.signal_type,
+            )
         if freshness.allow_external_delivery:
             return self._policy.apply(signal)
         return self._policy.suppress(

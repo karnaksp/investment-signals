@@ -319,7 +319,7 @@ class DeliveryNotionalThresholds:
         ticker: str | None = None,
     ) -> float:
         self.refresh()
-        if signal_type in INFORMATIONAL_NOTIFICATION_TYPES:
+        if signal_type in INFORMATIONAL_NOTIFICATION_TYPES or signal_type in _VALIDATED_LONG_HORIZON_TYPES:
             return 0.0
         if signal_type in PROMOTED_SHADOW_SIGNAL_TYPES:
             floor = _CALIBRATED_SIGNAL_MIN_FLOOR_RUB.get(

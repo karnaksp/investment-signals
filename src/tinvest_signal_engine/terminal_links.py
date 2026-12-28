@@ -62,7 +62,9 @@ def t_invest_instrument_url(*, ticker: str, class_code: str) -> str:
         return WEB_TERMINAL
     if cc == "SPBFUT":
         return f"{BASE}/futures/{quote(t, safe='')}/"
-    if cc in {"TQBR", "TQTF", "TQTD", "TQTE", "TQCB", "TQOB"}:
+    if cc in {"TQCB", "TQOB", "TQOD", "TQIR"}:
+        return f"{BASE}/bonds/{quote(t, safe='')}/"
+    if cc in {"TQBR", "TQTF", "TQTD", "TQTE"}:
         if cc == "TQTF":
             return f"{BASE}/etfs/{quote(t, safe='')}/"
         return f"{BASE}/stocks/{quote(t, safe='')}/"

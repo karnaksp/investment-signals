@@ -8,6 +8,7 @@ import os
 import time
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import httpx
@@ -154,9 +155,11 @@ class ConfiguredDeliverySender:
             raise DeliveryFailure("thin_session_structural_blocked")
         if self._is_short_blocked_by_tinvest(signal):
             raise DeliveryFailure("short_not_available_in_tinvest")
-        align_reason = self._check_pre_entry_alignment(signal)
-        if align_reason is not None:
-            raise DeliveryFailure(f"pre_entry_{align_reason}")
+        is_bond_convergence = signal.signal_type == "bond_maturity_convergence"
+        if not is_bond_convergence:
+            align_reason = self._check_pre_entry_alignment(signal)
+            if align_reason is not None:
+                raise DeliveryFailure(f"pre_entry_{align_reason}")
         if task.destination_type not in {"webhook", "telegram"}:
             raise DeliveryFailure("unsupported_destination")
         try:
@@ -173,8 +176,11 @@ class ConfiguredDeliverySender:
                 is_session_signal = signal.signal_type in SESSION_SIGNAL_TYPES
                 is_report_signal = signal.signal_type == REPORT_SIGNAL_TYPE
                 is_informational = is_session_signal or is_report_signal
+                skip_intraday_enrichment = is_informational or is_bond_convergence
                 if self._session_alert_telegram_enabled and is_session_signal:
                     telegram = self._current_telegram_sink(session_alert=True)
+                elif is_bond_convergence:
+                    telegram = self._current_telegram_sink(swing=True)
                 else:
                     telegram = self._current_telegram_sink()
                 try:
@@ -220,7 +226,7 @@ class ConfiguredDeliverySender:
                                            chat_id=telegram.chat_id, message_thread_id=telegram.message_thread_id,
                                            payload=signal.payload, **extra_card_kwargs)
                     else:
-                        if not is_informational:
+                        if not skip_intraday_enrichment:
                             self._attach_trader_and_sizing_context(signal)
                             damp_mult = float(signal.payload.get("pattern_notional_multiplier") or 1.0)
                             if damp_mult > 1.01:
@@ -243,7 +249,7 @@ class ConfiguredDeliverySender:
                             telegram.send(signal, disable_notification=True)
                         else:
                             telegram.send(signal)
-                        if not is_informational:
+                        if not skip_intraday_enrichment:
                             self._register_cluster_leader(signal, telegram)
                             self._register_signal_lifecycle(signal, telegram)
                             try:
@@ -1000,7 +1006,34 @@ class ConfiguredDeliverySender:
         webhook_url = self._webhook.webhook_url if current is None else current
         return WebhookAlertSink(webhook_url)
 
-    def _current_telegram_sink(self, *, session_alert: bool = False) -> TelegramAlertSink:
+    def _resolve_swing_message_thread_id(self) -> int | None:
+        thread_raw = (
+            os.getenv("SWING_TELEGRAM_MESSAGE_THREAD_ID")
+            or load_secret("SWING_TELEGRAM_MESSAGE_THREAD_ID", service_name="delivery_worker")
+            or ""
+        ).strip()
+        if not thread_raw and os.getenv("SWING_TELEGRAM_MESSAGE_THREAD_ID") is None:
+            secret_file = Path(
+                "/var/lib/investment-signals-pro/signalctl/runtime-secrets/delivery-worker/swing-telegram-message-thread-id"
+            )
+            try:
+                if secret_file.is_file():
+                    thread_raw = secret_file.read_text(encoding="utf-8").strip()
+            except OSError as exc:
+                logger.debug("Swing thread secret file unreadable: %s", exc)
+        if not thread_raw:
+            return None
+        try:
+            return int(thread_raw)
+        except ValueError:
+            return None
+
+    def _current_telegram_sink(
+        self,
+        *,
+        session_alert: bool = False,
+        swing: bool = False,
+    ) -> TelegramAlertSink:
         prefix = "SESSION_ALERT_" if session_alert else ""
         configured = self._session_telegram if session_alert else self._telegram
         current_bot_token = load_secret(
@@ -1024,14 +1057,18 @@ class ConfiguredDeliverySender:
         if thread_raw is not None:
             stripped_thread = thread_raw.strip()
             message_thread_id = int(stripped_thread) if stripped_thread else None
+        if swing:
+            swing_thread_id = self._resolve_swing_message_thread_id()
+            if swing_thread_id is not None:
+                message_thread_id = swing_thread_id
         return TelegramAlertSink(
             bot_token=bot_token,
             chat_id=chat_id,
             message_thread_id=message_thread_id,
             client=telegram_http_client(),
-            attach_action_keyboard=not session_alert,
+            attach_action_keyboard=not session_alert and not swing,
             attach_feedback_buttons=(
-                False if session_alert else self._signal_feedback_buttons_enabled
+                False if (session_alert or swing) else self._signal_feedback_buttons_enabled
             ),
         )
 

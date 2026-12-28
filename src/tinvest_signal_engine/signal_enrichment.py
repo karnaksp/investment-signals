@@ -118,7 +118,6 @@ def enrich_signal_for_delivery(
                 "futures_curve_kink",
                 "term_premium_shock",
                 "futures_basis_momentum",
-                "bond_par_convergence",
             } and "derivatives_interpretation" not in p:
                 chain_id = str(p.get("chain_id") or p.get("series_id") or signal.ticker)
                 p = effective_llm.enrich_derivatives_anomaly(
@@ -151,7 +150,11 @@ def enrich_signal_for_delivery(
                         signal = replace(signal, payload=p)
 
             # General signal LLM analysis (runs for all qualifying signals if not already analyzed)
-            if "llm_analysis" not in p and not p.get("llm_analysis_html"):
+            if (
+                signal.signal_type != "bond_maturity_convergence"
+                and "llm_analysis" not in p
+                and not p.get("llm_analysis_html")
+            ):
                 q_score = quality.get("quality_score")
                 q_float = float(q_score) if q_score is not None else None
                 p = effective_llm.enrich_payload(

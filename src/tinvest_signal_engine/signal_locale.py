@@ -304,6 +304,56 @@ def build_telegram_html(
     term_href = html.escape(ticker_terminal_url, quote=True)
     inv_href = html.escape(instrument_page_url, quote=True)
     wterm = html.escape(t_invest_web_terminal_url(), quote=True)
+    if signal.signal_type == "bond_maturity_convergence":
+        p_bond = signal.payload or {}
+        alias_raw = str(signal.alias or "").strip()
+        ticker_raw = str(signal.ticker or "").strip()
+        title_esc = html.escape(alias_raw or ticker_raw)
+        ticker_esc = html.escape(ticker_raw)
+        direction = str(p_bond.get("price_direction") or "").strip().lower()
+        is_up = direction == "up"
+        dir_badge = "ЛОНГ К НОМИНАЛУ" if is_up else "ВЫШЕ НОМИНАЛА"
+        wr_pct = _percent_ru(p_bond.get("historical_success_rate"))
+        wilson_pct = _percent_ru(p_bond.get("historical_wilson_lower_bound"))
+        obs_cnt = int(p_bond.get("historical_eligible_observations") or 0)
+        clean_price_raw = p_bond.get("clean_price")
+        clean_price_str = f"{float(clean_price_raw):.2f}%" if clean_price_raw is not None else "—"
+        target_raw = p_bond.get("target_clean_price", 100.0)
+        target_str = f"{float(target_raw):.0f}%"
+        net_bps_raw = p_bond.get("expected_net_distance_bps")
+        net_pct_str = (
+            f"{float(net_bps_raw) / 100.0:+.2f}%"
+            if is_up and net_bps_raw is not None
+            else f"{-float(net_bps_raw) / 100.0:+.2f}%"
+            if not is_up and net_bps_raw is not None
+            else "—"
+        )
+        maturity_esc = html.escape(str(p_bond.get("maturity_date") or "—"))
+        sessions_cnt = int(p_bond.get("sessions_to_maturity") or 0)
+        risk_map = {"low": "низкий", "moderate": "средний", "high": "высокий"}
+        risk_ru = risk_map.get(str(p_bond.get("risk_level") or "").strip().lower(), "—")
+        note = (
+            "Чистая цена ниже номинала перед погашением — статистически стремится к 100%."
+            if is_up
+            else "Чистая цена выше номинала перед погашением — давление к 100%: осторожно с переплатой; если бумага в портфеле, стоит рассмотреть фиксацию."
+        )
+        header_part = (
+            f'<a href="{term_href}"><b>{title_esc}</b></a> (<code>{ticker_esc}</code>) · '
+            f"<b>ОБЛИГАЦИЯ · {dir_badge}</b>"
+            if alias_raw and alias_raw != ticker_raw
+            else f'<a href="{term_href}"><b>{ticker_esc}</b></a> · <b>ОБЛИГАЦИЯ · {dir_badge}</b>'
+        )
+        return (
+            f"{header_part}\n"
+            f'<b>Терминал:</b> <a href="{wterm}">tbank.ru/terminal</a> · '
+            f'<a href="{inv_href}">карточка облигации</a>\n\n'
+            f"📊 <b>Винрейт:</b> {wr_pct} (n={obs_cnt}, нижняя оценка {wilson_pct})\n"
+            f"<b>Чистая цена:</b> {clean_price_str} → <b>Номинал:</b> {target_str} "
+            f"({net_pct_str} чистое схождение после 20 б.п. издержек)\n"
+            f"<b>Погашение:</b> {maturity_esc} (~{sessions_cnt} торг. сессий)\n"
+            f"<b>Риск-уровень:</b> {risk_ru}\n\n"
+            f"{note}"
+        )
     if signal.signal_type == "morning_retracement_recommendation":
         payload = signal.payload or {}
         direction = "ВВЕРХ" if payload.get("expected_direction") == "up" else "ВНИЗ"
@@ -412,6 +462,39 @@ def format_plain_alert_ru(
 ) -> str:
     """Простой текст без HTML (fallback для Telegram при ошибках разметки)."""
     payload = signal.payload or {}
+    if signal.signal_type == "bond_maturity_convergence":
+        alias_raw = str(signal.alias or "").strip()
+        ticker_raw = str(signal.ticker or "").strip()
+        title = f"{alias_raw} ({ticker_raw})" if alias_raw and alias_raw != ticker_raw else ticker_raw
+        is_up = str(payload.get("price_direction") or "").strip().lower() == "up"
+        dir_badge = "ЛОНГ К НОМИНАЛУ" if is_up else "ВЫШЕ НОМИНАЛА"
+        wr_pct = _percent_ru(payload.get("historical_success_rate"))
+        wilson_pct = _percent_ru(payload.get("historical_wilson_lower_bound"))
+        obs_cnt = int(payload.get("historical_eligible_observations") or 0)
+        clean_price_raw = payload.get("clean_price")
+        clean_price_str = f"{float(clean_price_raw):.2f}%" if clean_price_raw is not None else "—"
+        target_str = f"{float(payload.get('target_clean_price', 100.0)):.0f}%"
+        net_bps_raw = payload.get("expected_net_distance_bps")
+        net_pct_str = (
+            f"{float(net_bps_raw) / 100.0:+.2f}%"
+            if is_up and net_bps_raw is not None
+            else f"{-float(net_bps_raw) / 100.0:+.2f}%"
+            if not is_up and net_bps_raw is not None
+            else "—"
+        )
+        maturity = str(payload.get("maturity_date") or "—")
+        sessions_cnt = int(payload.get("sessions_to_maturity") or 0)
+        risk_map = {"low": "низкий", "moderate": "средний", "high": "высокий"}
+        risk_ru = risk_map.get(str(payload.get("risk_level") or "").strip().lower(), "—")
+        return (
+            f"{title} · ОБЛИГАЦИЯ · {dir_badge}\n"
+            f"Терминал: {ticker_terminal_url} · карточка облигации: {instrument_page_url}\n\n"
+            f"Винрейт: {wr_pct} (n={obs_cnt}, нижняя оценка {wilson_pct})\n"
+            f"Чистая цена: {clean_price_str} -> Номинал: {target_str} "
+            f"({net_pct_str} чистое схождение после 20 б.п. издержек)\n"
+            f"Погашение: {maturity} (~{sessions_cnt} торг. сессий)\n"
+            f"Риск-уровень: {risk_ru}"
+        )
     interpretation = build_signal_interpretation(signal)
     detail = format_display_tickers_in_text(str(interpretation.get("headline_ru") or "").strip())
     hint = str(payload.get("quality_hint_ru") or "").strip()

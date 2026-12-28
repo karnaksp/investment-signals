@@ -4,10 +4,16 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.asset_positions import (
     ASSET_REPORT_VERSION,
     asset_report_freshness,
+)
+from tinvest_signal_engine.domain.bond_convergence import (
+    BOND_CONVERGENCE_MAX_DELIVERY_AGE_SECONDS,
+    BOND_CONVERGENCE_SIGNAL_TYPE,
+    bond_convergence_freshness,
 )
 from tinvest_signal_engine.domain.commodity_positions import DIGEST_VERSION
 from tinvest_signal_engine.domain.daily_positions import (
@@ -118,6 +124,29 @@ class QueuedDeliveryRecoveryAdapter:
                     maximum_event_age_seconds=21600,
                     source_session=None,
                     evaluated_session=now.date().isoformat(),
+                )
+        if task.payload.get("signal_type") == BOND_CONVERGENCE_SIGNAL_TYPE:
+            now = self._clock()
+            try:
+                raw_source = task.payload.get("source_event_at")
+                raw_detected = task.payload.get("detected_at")
+                if not isinstance(raw_source, (str, datetime)) or not isinstance(raw_detected, (str, datetime)):
+                    raise ValueError("bond convergence timestamps missing")
+                source_at = parse_timestamp(raw_source)
+                detected_at = parse_timestamp(raw_detected)
+                return bond_convergence_freshness(
+                    source_event_at=source_at,
+                    detected_at=detected_at,
+                    evaluated_at=now,
+                )
+            except (KeyError, TypeError, ValueError):
+                return DeliveryFreshnessDecision(
+                    allow_external_delivery=False,
+                    reason_code="bond_convergence_invalid",
+                    event_age_seconds=None,
+                    maximum_event_age_seconds=BOND_CONVERGENCE_MAX_DELIVERY_AGE_SECONDS,
+                    source_session=None,
+                    evaluated_session=now.astimezone(ZoneInfo("Europe/Moscow")).date().isoformat(),
                 )
         raw_source_at = task.payload.get("source_event_at")
         source_event_at: datetime | None = None

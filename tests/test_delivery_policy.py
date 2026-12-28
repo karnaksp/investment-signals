@@ -93,6 +93,7 @@ def test_validated_bond_convergence_is_delivered(monkeypatch) -> None:
                 "historical_success_rate": 0.9365,
                 "historical_wilson_lower_bound": 0.8923,
                 "historical_eligible_observations": 189,
+                "window_notional": 0.0,
             },
         )
     )

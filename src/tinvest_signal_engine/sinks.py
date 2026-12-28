@@ -1273,6 +1273,10 @@ def _should_attach_signal_keyboard(
 
     if signal.signal_type in INFORMATIONAL_SIGNAL_TYPES:
         return False
+    if signal.signal_type == "bond_maturity_convergence":
+        return False
+    if (signal.class_code or "").strip().upper() in {"TQCB", "TQOB", "TQOD", "TQIR"}:
+        return False
     if (signal.class_code or "").strip().upper() == "SESSION":
         return False
     if str((signal.payload or {}).get("delivery_channel") or "").strip().lower() == "session":
@@ -1533,9 +1537,15 @@ class TelegramAlertSink:
         )
         from tinvest_signal_engine.domain.session_open import SESSION_SIGNAL_TYPES
 
+        if signal.signal_type in SESSION_SIGNAL_TYPES:
+            cat = "session_alert"
+        elif signal.signal_type == "bond_maturity_convergence":
+            cat = "swing_signal"
+        else:
+            cat = "intraday_signal"
         track_published_topic_post(
             thread_id=self._message_thread_id,
-            category="session_alert" if signal.signal_type in SESSION_SIGNAL_TYPES else "intraday_signal",
+            category=cat,
             label=f"{signal.ticker} · {signal.signal_type}",
             ticker=signal.ticker,
             message_id=self.last_message_id,
