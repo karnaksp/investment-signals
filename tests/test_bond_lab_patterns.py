@@ -844,3 +844,134 @@ def test_corp_hpw_noise_relief_long_fires_and_guards() -> None:
     for k in range(1, 6):
         future_curve[dates[-1] + timedelta(days=k)] = _make_su26_curve([dates[-1]], last_noise_bps=50.0)[dates[-1]]
     assert fn("RU000A10HPW", "RU000A10HPW_TQCB", bars, rgbi_bars=rgbi, coupon_pct=16.0, ofz_curve_by_date=future_curve) is None
+
+
+def test_ofz_ew6_factor_s1100_long_fires_and_guards() -> None:
+    sig = "bond_ofz_ew6_factor_s1100_long"
+    fn = bond_lab_patterns.detect_bond_ofz_ew6_factor_s1100_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    # Curve at dur=540 ~ 14.864%; bond dips cheap to 15.30% on 3x turnover with upper-half close & relieving HPW noise
+    bars, rgbi, dates = _make_curve_bars(
+        count=36,
+        base_yield=14.864,
+        last_yield=15.30,
+        last_dur=540.0,
+        prev_dur=541.0,
+        last_open=98.0,
+        last_high=98.6,
+        last_low=97.9,
+        last_close=98.5,
+        last_value_rub=60_000_000.0,
+        hist_value_rub=20_000_000.0,
+        coupon_pct=9.0,
+    )
+    curve_relief = _make_su26_curve(dates, hist_noise_bps=16.0, prev5_noise_bps=30.0, last_noise_bps=24.0)
+    cands = detect_bond_lab_candidates(
+        "SU26237RMFS6",
+        "SU26237RMFS6_TQOB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ОФЗ 26237",
+        coupon_pct=9.0,
+        duration_days=540.0,
+        days_to_maturity=744,
+        ofz_curve_by_date=curve_relief,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–15 торг. дн."
+    assert hits[0].confluence_score == 5
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Rejects missing curve, non-SU26, CNY alias, TQCB, low turnover (<40M), long duration (>1100d), worsening low-score
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=9.0) is None
+    assert fn("SU29010RMFS4", "SU29010RMFS4_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0, ofz_curve_by_date=curve_relief) is None
+    assert fn("RU000A10DQA8", "RU000A10DQA8_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ 33 CNY", coupon_pct=7.0, ofz_curve_by_date=curve_relief) is None
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQCB", bars, rgbi_bars=rgbi, coupon_pct=9.0, ofz_curve_by_date=curve_relief) is None
+    bars_lv, rgbi_lv, dates_lv = _make_curve_bars(
+        count=36, base_yield=14.864, last_yield=15.30, last_value_rub=25_000_000.0, coupon_pct=9.0
+    )
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_lv, rgbi_bars=rgbi_lv, coupon_pct=9.0, ofz_curve_by_date=_make_su26_curve(dates_lv, hist_noise_bps=16.0, prev5_noise_bps=30.0, last_noise_bps=24.0)) is None
+    bars_ld, rgbi_ld, dates_ld = _make_curve_bars(
+        count=36, base_yield=16.5, last_yield=17.0, last_dur=1500.0, prev_dur=1501.0, coupon_pct=12.0
+    )
+    assert fn("SU26248RMFS3", "SU26248RMFS3_TQOB", bars_ld, rgbi_bars=rgbi_ld, coupon_pct=12.0, ofz_curve_by_date=_make_su26_curve(dates_ld, hist_noise_bps=16.0, prev5_noise_bps=30.0, last_noise_bps=24.0)) is None
+    # Strictly causal: future noisy dates after last bar must NOT alter decision
+    curve_low = _make_su26_curve(dates, hist_noise_bps=18.0, prev5_noise_bps=16.0, last_noise_bps=10.0)
+    future_curve = dict(curve_low)
+    for k in range(1, 6):
+        future_curve[dates[-1] + timedelta(days=k)] = _make_su26_curve([dates[-1]], last_noise_bps=50.0)[dates[-1]]
+    bars_flat, rgbi_flat, _ = _make_curve_bars(
+        count=36, base_yield=14.864, last_yield=14.80, last_open=99.2, last_high=99.3, last_low=98.8, last_close=98.85, last_value_rub=42_000_000.0, hist_value_rub=40_000_000.0, coupon_pct=9.0
+    )
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_flat, rgbi_bars=rgbi_flat, coupon_pct=9.0, ofz_curve_by_date=future_curve) is None
+
+
+def test_corp_ew5_factor_long_fires_and_guards() -> None:
+    sig = "bond_corp_ew5_factor_long"
+    fn = bond_lab_patterns.detect_bond_corp_ew5_factor_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, dates = _make_curve_bars(
+        count=36,
+        base_yield=17.0,
+        last_yield=17.05,
+        last_open=98.0,
+        last_high=98.6,
+        last_low=97.9,
+        last_close=98.5,
+        last_value_rub=60_000_000.0,
+        hist_value_rub=20_000_000.0,
+        coupon_pct=16.0,
+    )
+    curve_relief = _make_su26_curve(dates, hist_noise_bps=16.0, prev5_noise_bps=30.0, last_noise_bps=24.0)
+    cands = detect_bond_lab_candidates(
+        "RU000A10EW5",
+        "RU000A10EW5_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="РЖД 1Р-44R",
+        coupon_pct=16.0,
+        duration_days=540.0,
+        days_to_maturity=600,
+        ofz_curve_by_date=curve_relief,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 5
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Guards: missing curve, TQOB, floater, FX/sub, near maturity, low turnover, RGBI selloff, low composite
+    assert fn("RU000A10EW5", "RU000A10EW5_TQCB", bars, rgbi_bars=rgbi, coupon_pct=16.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=12.0, ofz_curve_by_date=curve_relief) is None
+    assert fn("RU000A10CNY", "RU000A10CNY_TQCB", bars, rgbi_bars=rgbi, alias="Полюс CNY", coupon_pct=16.0, ofz_curve_by_date=curve_relief) is None
+    assert fn("RU000A10SUB", "RU000A10SUB_TQCB", bars, rgbi_bars=rgbi, alias="ВТБСУБТ2-1", coupon_pct=16.0, ofz_curve_by_date=curve_relief) is None
+    assert fn("RU000A10MAT", "RU000A10MAT_TQCB", bars, rgbi_bars=rgbi, coupon_pct=16.0, days_to_maturity=90, ofz_curve_by_date=curve_relief) is None
+    bars_flt, rgbi_flt, dates_flt = _make_curve_bars(count=36, coupon_pct=None)
+    assert fn("RU000A10FLT", "RU000A10FLT_TQCB", bars_flt, rgbi_bars=rgbi_flt, coupon_pct=None, ofz_curve_by_date=_make_su26_curve(dates_flt, hist_noise_bps=16.0, prev5_noise_bps=30.0, last_noise_bps=24.0)) is None
+    bars_rg, rgbi_rg, dates_rg = _make_curve_bars(count=36, coupon_pct=16.0, rgbi_last=107.5)
+    assert fn("RU000A10RG", "RU000A10RG_TQCB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=16.0, ofz_curve_by_date=_make_su26_curve(dates_rg, hist_noise_bps=16.0, prev5_noise_bps=30.0, last_noise_bps=24.0)) is None
+    curve_worsening_low = _make_su26_curve(dates, hist_noise_bps=18.0, prev5_noise_bps=12.0, last_noise_bps=18.0)
+    bars_low, rgbi_low, _ = _make_curve_bars(
+        count=36,
+        base_yield=17.0,
+        last_yield=17.0,
+        last_open=99.0,
+        last_high=99.3,
+        last_low=98.9,
+        last_close=98.95,
+        last_value_rub=20_000_000.0,
+        hist_value_rub=20_000_000.0,
+        coupon_pct=16.0,
+    )
+    assert fn("RU000A10LOW", "RU000A10LOW_TQCB", bars_low, rgbi_bars=rgbi_low, coupon_pct=16.0, ofz_curve_by_date=curve_worsening_low) is None

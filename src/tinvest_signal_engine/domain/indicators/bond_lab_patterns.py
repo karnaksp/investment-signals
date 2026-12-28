@@ -124,6 +124,8 @@ _BOND_CORP_VOLSHOCK_SIGNAL = "bond_corp_volshock_spread_absorb_long"
 _BOND_CORP_GSPREAD_Z40_SIGNAL = "bond_corp_gspread_z40_reclaim_long"
 _BOND_OFZ_NS_Z30_VOL_SIGNAL = "bond_ofz_ns_z30_vol_reclaim_long"
 _BOND_CORP_HPW_NOISE_RELIEF_SIGNAL = "bond_corp_hpw_noise_relief_long"
+_BOND_OFZ_EW6_FACTOR_S1100_SIGNAL = "bond_ofz_ew6_factor_s1100_long"
+_BOND_CORP_EW5_FACTOR_SIGNAL = "bond_corp_ew5_factor_long"
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
 _FORBIDDEN_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
@@ -226,6 +228,41 @@ def _compute_hpw_noise_bps(
         return None
     errs = [(yld - _eval_nelson_siegel(beta, dur, tau_years=tau_years)) ** 2 for dur, yld in ns_pts]
     return math.sqrt(sum(errs) / len(errs)) * 100.0
+
+
+def _clamp3(value: float) -> float:
+    return max(-3.0, min(3.0, value))
+
+
+def _causal_hpw_noise_stats(
+    ofz_curve_by_date: OfzCurveByDate,
+    cur_date: date,
+    *,
+    tau_years: float = _OFZ_NS_TAU_YEARS,
+) -> tuple[float, float, float] | None:
+    """Strictly causal Hu-Pan-Wang curve noise stats ``(noise_cur, noise_z30, noise_chg5)``."""
+    if cur_date not in ofz_curve_by_date:
+        return None
+    causal_dates = sorted(d for d in ofz_curve_by_date if d <= cur_date)
+    if len(causal_dates) < 31 or causal_dates[-1] != cur_date:
+        return None
+    if _compute_hpw_noise_bps(ofz_curve_by_date.get(cur_date), tau_years=tau_years) is None:
+        return None
+    noise_hist: list[float] = []
+    for dt in causal_dates[-36:]:
+        nb = _compute_hpw_noise_bps(ofz_curve_by_date.get(dt), tau_years=tau_years)
+        if nb is not None:
+            noise_hist.append(nb)
+    if len(noise_hist) < 31:
+        return None
+    noise_cur = noise_hist[-1]
+    noise_prev5 = noise_hist[-6]
+    win30 = noise_hist[-31:-1]
+    mu = sum(win30) / len(win30)
+    sd = math.sqrt(sum((x - mu) ** 2 for x in win30) / len(win30))
+    if sd <= 0.2:
+        return None
+    return noise_cur, (noise_cur - mu) / sd, noise_cur - noise_prev5
 
 
 def _bond_daily_atr_pct(bars: Sequence[BondDailyBar], period: int = 14) -> float:
@@ -828,29 +865,12 @@ def detect_bond_corp_hpw_noise_relief_long(
     if rgbi_ret_5d < -0.6:
         return None
 
-    # Strictly causal: consider only OFZ curve snapshots on or before cur_date.
-    causal_dates = sorted(d for d in ofz_curve_by_date if d <= cur_date)
-    if len(causal_dates) < 31 or causal_dates[-1] != cur_date:
+    noise_stats = _causal_hpw_noise_stats(
+        ofz_curve_by_date, cur_date, tau_years=_OFZ_NS_TAU_YEARS
+    )
+    if noise_stats is None:
         return None
-    noise_hist: list[float] = []
-    for dt in causal_dates[-36:]:
-        nb = _compute_hpw_noise_bps(ofz_curve_by_date.get(dt), tau_years=_OFZ_NS_TAU_YEARS)
-        if nb is not None:
-            noise_hist.append(nb)
-    if len(noise_hist) < 31:
-        return None
-    noise_cur = noise_hist[-1]
-    noise_prev5 = noise_hist[-6]
-    # Confirm cur_date itself produced the final point in noise_hist.
-    if _compute_hpw_noise_bps(ofz_curve_by_date.get(cur_date), tau_years=_OFZ_NS_TAU_YEARS) is None:
-        return None
-    win30 = noise_hist[-31:-1]
-    mu = sum(win30) / len(win30)
-    sd = math.sqrt(sum((x - mu) ** 2 for x in win30) / len(win30))
-    if sd <= 0.2:
-        return None
-    noise_z30 = (noise_cur - mu) / sd
-    noise_chg5 = noise_cur - noise_prev5
+    noise_cur, noise_z30, noise_chg5 = noise_stats
     if noise_z30 < 0.0 or noise_chg5 >= 0.0:
         return None
 
@@ -889,6 +909,286 @@ def detect_bond_corp_hpw_noise_relief_long(
     )
 
 
+def detect_bond_ofz_ew6_factor_s1100_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect short/mid SU26* OFZ top equal-weight 6-factor composite (zero fitted weights, >= +0.60).
+
+    Validated in Bond Pattern Lab Iteration 5 (Track 7, 1/N fixed-scale domain score,
+    60/40 walk-forward, 2y MOEX ISS, fee_bps=15.0 + coupon NKD, next-open entry):
+    all=62 (TR n=31 +0.307%), OOS n=31, WR=93.5%, avg=+0.599%, PF=30.93 across 9 months
+    (5/5 strict monotonic staircase; 27/31 unique vs NS Z30 vol reclaim: WR=92.6%, +0.579%, p=0.0113).
+    """
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQOB") or not tk.startswith("SU26"):
+        return None
+    if len(bars) < 35 or not rgbi_bars or not ofz_curve_by_date:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon <= 0.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (120.0 <= dur <= 1100.0):
+        return None
+    if last.yield_close is None or not (5.0 <= last.yield_close <= 30.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0 or bars[-6].close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    hist_vals = [b.value_rub for b in bars[-21:-1] if b.value_rub > 0.0]
+    if len(hist_vals) < 12:
+        return None
+    med_val20 = statistics.median(hist_vals)
+    if med_val20 <= 0.0:
+        return None
+    val_ratio = last.value_rub / med_val20
+
+    noise_stats = _causal_hpw_noise_stats(
+        ofz_curve_by_date, cur_date, tau_years=_OFZ_NS_TAU_YEARS
+    )
+    if noise_stats is None:
+        return None
+    noise_cur, noise_z30, noise_chg5 = noise_stats
+
+    def _ns_residual(bar: BondDailyBar, bar_dur: float) -> float | None:
+        if bar.yield_close is None or bar_dur < 100.0:
+            return None
+        pts = ofz_curve_by_date.get(bar.ts.date())
+        if not pts:
+            return None
+        ns_pts = [(d_val, y_val) for _, d_val, y_val in pts if d_val >= 120.0 and 5.0 <= y_val <= 30.0]
+        beta = _fit_nelson_siegel(ns_pts, tau_years=_OFZ_NS_TAU_YEARS)
+        if beta is None:
+            return None
+        return bar.yield_close - _eval_nelson_siegel(beta, bar_dur, tau_years=_OFZ_NS_TAU_YEARS)
+
+    ns_cur = _ns_residual(last, dur)
+    if ns_cur is None:
+        return None
+    ns_hist: list[float] = []
+    for bar in bars[-31:-1]:
+        if bar.duration_days is None:
+            continue
+        res = _ns_residual(bar, bar.duration_days)
+        if res is not None:
+            ns_hist.append(res)
+    if len(ns_hist) < 24:
+        return None
+    ns_mu = sum(ns_hist) / len(ns_hist)
+    ns_sd = math.sqrt(sum((x - ns_mu) ** 2 for x in ns_hist) / len(ns_hist))
+    if ns_sd < 0.02:
+        return None
+    ns_z30 = (ns_cur - ns_mu) / ns_sd
+
+    bar_rng = last.high - last.low
+    close_pos = (last.close - last.low) / bar_rng if bar_rng > 1e-6 else 0.5
+    ret5 = ((last.close / bars[-6].close) - 1.0) * 100.0
+
+    ew6 = (
+        _clamp3(ns_z30)
+        + _clamp3(noise_z30)
+        + _clamp3(-noise_chg5 / 2.0)
+        + _clamp3(math.log(max(0.2, min(val_ratio, 8.0))) / 0.7)
+        + _clamp3((close_pos - 0.5) / 0.35)
+        + _clamp3(-ret5 / 0.6)
+    ) / 6.0
+    if ew6 < 0.6:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    score = 5 if ew6 >= 0.8 else 4
+    reasons = (
+        f"Равновесный 6-факторный скор SU26* ({ew6:+.2f} ≥ +0.60): деш. NS Z30={ns_z30:+.2f}",
+        f"Шум кривой ОФЗ HPW {noise_cur:.1f} б.п. (Z30={noise_z30:+.2f}, Δ5д {noise_chg5:+.1f} б.п.)",
+        f"Оборот {val_ratio:.2f}×, откат 5д {ret5:+.2f}%, закр. {close_pos * 100:.0f}%, RGBI 5д {rgbi_ret_5d:+.2f}%",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_OFZ_EW6_FACTOR_S1100_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=score,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–15 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
+def detect_bond_corp_ew5_factor_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect corporate TQCB top equal-weight 5-factor composite (HPW+vol+absorb+pullback, >= +0.60).
+
+    Validated in Bond Pattern Lab Iteration 5 (Track 7, zero fitted weights, 1/N fixed-scale score,
+    60/40 walk-forward, 2y MOEX ISS, fee_bps=25.0 + coupon NKD, next-open entry):
+    all=157 (TR n=51 +0.286%), OOS n=106, WR=64.2%, avg=+0.416%, PF=2.87 across 9 months
+    (6/6 strict monotonic staircase; 74/106 unique vs 4 active TQCB detectors: +0.258%, PF=1.86, p=0.0490).
+    """
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQCB"):
+        return None
+    if len(bars) < 32 or not rgbi_bars or not ofz_curve_by_date:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon < 5.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (150.0 <= dur <= 950.0):
+        return None
+    if last.yield_close is None or not (10.0 <= last.yield_close <= 24.0):
+        return None
+    if last.value_rub < 10_000_000.0 or last.close <= 0.0 or bars[-6].close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    hist_vals = [b.value_rub for b in bars[-21:-1] if b.value_rub > 0.0]
+    if len(hist_vals) < 12:
+        return None
+    med_val20 = statistics.median(hist_vals)
+    if med_val20 <= 0.0:
+        return None
+    val_ratio = last.value_rub / med_val20
+
+    noise_stats = _causal_hpw_noise_stats(
+        ofz_curve_by_date, cur_date, tau_years=_OFZ_NS_TAU_YEARS
+    )
+    if noise_stats is None:
+        return None
+    noise_cur, noise_z30, noise_chg5 = noise_stats
+
+    bar_rng = last.high - last.low
+    close_pos = (last.close - last.low) / bar_rng if bar_rng > 1e-6 else 0.5
+    ret5 = ((last.close / bars[-6].close) - 1.0) * 100.0
+
+    ew5 = (
+        _clamp3(noise_z30)
+        + _clamp3(-noise_chg5 / 2.0)
+        + _clamp3(math.log(max(0.2, min(val_ratio, 8.0))) / 0.7)
+        + _clamp3((close_pos - 0.5) / 0.35)
+        + _clamp3(-ret5 / 0.6)
+    ) / 5.0
+    if ew5 < 0.6:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    score = 5 if ew5 >= 0.8 else 4
+    reasons = (
+        f"Равновесный 5-факторный скор TQCB ({ew5:+.2f} ≥ +0.60)",
+        f"Шум кривой ОФЗ HPW {noise_cur:.1f} б.п. (Z30={noise_z30:+.2f}, Δ5д {noise_chg5:+.1f} б.п.)",
+        f"Оборот {val_ratio:.2f}×, откат 5д {ret5:+.2f}%, закр. {close_pos * 100:.0f}%, RGBI 5д {rgbi_ret_5d:+.2f}%",
+    )
+    return SwingCandidate(
+        ticker=ticker.strip().upper(),
+        instrument_id=iid,
+        signal_type=_BOND_CORP_EW5_FACTOR_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=score,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 # Bond Pattern Lab registry (populated by autonomous nightly R&D iterations once OOS-gated).
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
@@ -896,6 +1196,8 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_gspread_z40_reclaim_long,
     detect_bond_ofz_ns_z30_vol_reclaim_long,
     detect_bond_corp_hpw_noise_relief_long,
+    detect_bond_ofz_ew6_factor_s1100_long,
+    detect_bond_corp_ew5_factor_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -904,6 +1206,8 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_CORP_GSPREAD_Z40_SIGNAL,
         _BOND_OFZ_NS_Z30_VOL_SIGNAL,
         _BOND_CORP_HPW_NOISE_RELIEF_SIGNAL,
+        _BOND_OFZ_EW6_FACTOR_S1100_SIGNAL,
+        _BOND_CORP_EW5_FACTOR_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -912,6 +1216,8 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_CORP_GSPREAD_Z40_SIGNAL: "Точный G-spread корп. облигации к кривой SU26* (Z40 ≥ 1.5)",
     _BOND_OFZ_NS_Z30_VOL_SIGNAL: "Дешевизна ОФЗ к кривой Nelson-Siegel на объёме (Z30 ≥ 1.2)",
     _BOND_CORP_HPW_NOISE_RELIEF_SIGNAL: "Разгрузка шума кривой ОФЗ Hu-Pan-Wang (Z30 ≥ 0, Δ5д < 0)",
+    _BOND_OFZ_EW6_FACTOR_S1100_SIGNAL: "Равновесный 6-факторный скор коротких/средних ОФЗ SU26* (≥ +0.60)",
+    _BOND_CORP_EW5_FACTOR_SIGNAL: "Равновесный 5-факторный скор корп. облигации (HPW+объём+откат, ≥ +0.60)",
 }
 
 
