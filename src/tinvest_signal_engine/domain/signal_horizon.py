@@ -445,6 +445,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_rsk15_le20_hv10_cc90_mstar_long",
         "swing_hlac15_ge20_hv09_bf90_mstar_crypto_long",
         "swing_rsk20_ge180_hv09_ib_grn_crypto_long",
+        "swing_brc15_ge48_hv09_gc85_hang_man_short",
+        "swing_gds15_ge68_dry85_bf90_dc_short",
+        "swing_brc15_ge45_hv10_shoot_crypto_short",
     }
 )
 
@@ -770,6 +773,9 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_rsk15_le20_hv10_cc90_mstar_long": "Низкая асимметрия диапазонов 15д (rsk₁₅ ≤ +0.20) + сжатие CLV (5/20 ≤ 0.90) + утренняя звезда ≥1.00× (TQBR, лонг)",
     "swing_hlac15_ge20_hv09_bf90_mstar_crypto_long": "Персистентность диапазона 15д (hl_ac₁₅ ≥ +0.20) + сжатие тел (5/20 ≤ 0.90) + утренняя звезда ≥0.90× (крипто 24/7, лонг)",
     "swing_rsk20_ge180_hv09_ib_grn_crypto_long": "Правый хвост диапазонов 20д (rsk₂₀ ≥ +1.80) + зелёный IB ≥0.90× (крипто 24/7, лонг)",
+    "swing_brc15_ge48_hv09_gc85_hang_man_short": "Сильная связь тело/диапазон 15д (brc₁₅ ≥ +0.48) + сжатие гэпов (5/20 ≤ 0.85) + повешенный ≥0.90× (TQBR, шорт)",
+    "swing_gds15_ge68_dry85_bf90_dc_short": "Перекос гэпов вверх 15д (gds₁₅ ≥ +0.68) + сжатие тел (5/20 ≤ 0.90) + сухая завеса тёмных облаков ≤0.85× (TQBR, шорт)",
+    "swing_brc15_ge45_hv10_shoot_crypto_short": "Сильная связь тело/диапазон 15д (brc₁₅ ≥ +0.45) + падающая звезда ≥1.00× (крипто 24/7, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",

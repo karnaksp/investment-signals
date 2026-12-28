@@ -215,6 +215,9 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_rsk15_le20_hv10_cc90_mstar_long,
     detect_swing_hlac15_ge20_hv09_bf90_mstar_crypto_long,
     detect_swing_rsk20_ge180_hv09_ib_grn_crypto_long,
+    detect_swing_brc15_ge48_hv09_gc85_hang_man_short,
+    detect_swing_gds15_ge68_dry85_bf90_dc_short,
+    detect_swing_brc15_ge45_hv10_shoot_crypto_short,
     detect_swing_wka25_m08_dry95_bf90_doji25_r3p_crypto_short,
     detect_swing_oi_doi7_m100_cb20_85_85_doji_r3p_short,
     detect_swing_oi_jn60_p100_svip20_bull_eng_long,
@@ -618,11 +621,14 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_rsk15_le20_hv10_cc90_mstar_long",
             "swing_hlac15_ge20_hv09_bf90_mstar_crypto_long",
             "swing_rsk20_ge180_hv09_ib_grn_crypto_long",
+            "swing_brc15_ge48_hv09_gc85_hang_man_short",
+            "swing_gds15_ge68_dry85_bf90_dc_short",
+            "swing_brc15_ge45_hv10_shoot_crypto_short",
             "swing_g2_uwick40_vr08_s50_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 238
+    assert len(SWING_LAB_DETECTORS) == 241
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 46
     for sig in expected:
@@ -12930,6 +12936,94 @@ def test_swing_rsk20_ge180_hv09_ib_grn_crypto_long_guards_and_parity() -> None:
     assert cand_120 is not None and cand_120.entry_mid == cand.entry_mid
     assert detect_swing_rsk20_ge180_hv09_ib_grn_crypto_long("NVDA", "NVDAPERPA_SPBDMFUT", sample) is None
     assert detect_swing_rsk20_ge180_hv09_ib_grn_crypto_long("SBER", "SBER_TQBR", sample) is None
+
+
+def test_swing_brc15_ge48_hv09_gc85_hang_man_short_guards_and_parity() -> None:
+    """Iter 106: high 15d body-range correlation + gap coil + hanging man (TQBR SHORT)."""
+    dts = _iter105_weekdays(26)
+    bars: list[DailyBar] = []
+    prev_c = 100.0
+    for j in range(25):
+        # First 20 bars: large gaps so g20 is high; alternating small-range doji & wide-range full body -> high brc15
+        gap = 2.0 if j < 20 else 0.0
+        o = prev_c + (gap if j % 2 == 0 else -gap)
+        if j % 2 == 0:
+            # Small range, tiny body
+            bars.append(DailyBar(dts[j], o, o + 0.5, o - 0.5, o + 0.05, 1000.0))
+            prev_c = o + 0.05
+        else:
+            # Large range, huge body
+            c = o + (3.6 if j < 20 else 2.8)
+            bars.append(DailyBar(dts[j], o, c + 0.2, o - 0.2, c, 1000.0))
+            prev_c = c
+    # Ensure close > ws[-6].close and hanging man (lw>=0.50, bf<=0.35), volume >= 0.90x
+    c_t = max(prev_c, bars[20].close + 0.5)
+    trig = DailyBar(dts[25], c_t, c_t + 0.3, c_t - 4.0, c_t - 0.2, 1200.0)
+    sample = [*bars, trig]
+
+    cand = detect_swing_brc15_ge48_hv09_gc85_hang_man_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None and cand.direction == "short"
+    assert cand.signal_type == "swing_brc15_ge48_hv09_gc85_hang_man_short"
+    assert detect_swing_brc15_ge48_hv09_gc85_hang_man_short in SWING_LAB_DETECTORS
+    cand_120 = detect_swing_brc15_ge48_hv09_gc85_hang_man_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None and cand_120.entry_mid == cand.entry_mid
+    assert detect_swing_brc15_ge48_hv09_gc85_hang_man_short("SRH7", "SRH7_SPBFUT", sample) is None
+
+
+def test_swing_gds15_ge68_dry85_bf90_dc_short_guards_and_parity() -> None:
+    """Iter 106: persistent 15d gap-up imbalance + body coil + dry dark cloud cover (TQBR SHORT)."""
+    dts = _iter105_weekdays(26)
+    bars: list[DailyBar] = []
+    prev_c = 100.0
+    for j in range(25):
+        o = prev_c + 1.0  # consistent positive overnight gaps -> gds15 = +1.0
+        if j < 20:
+            c = o + 3.0
+            bars.append(DailyBar(dts[j], o, c + 0.2, o - 0.2, c, 1000.0))
+        elif j < 24:
+            # Small bodies so bf_comp(5/20) <= 0.90
+            c = o + 0.1
+            bars.append(DailyBar(dts[j], o, o + 2.0, o - 2.0, c, 1000.0))
+        else:
+            # Previous bar green with room for dark cloud cover
+            c = o + 2.0
+            bars.append(DailyBar(dts[j], o, c + 0.3, o - 0.3, c, 1000.0))
+        prev_c = c
+    # Dark cloud cover: open > prev.close, close < midpoint, close > prev.open; dry vol <= 0.85x
+    prev = bars[24]
+    trig = DailyBar(dts[25], prev.close + 0.8, prev.close + 1.2, prev.open + 0.2, prev.open + 0.5, 700.0)
+    sample = [*bars, trig]
+
+    cand = detect_swing_gds15_ge68_dry85_bf90_dc_short("SBER", "SBER_TQBR", sample)
+    assert cand is not None and cand.direction == "short"
+    assert cand.signal_type == "swing_gds15_ge68_dry85_bf90_dc_short"
+    assert detect_swing_gds15_ge68_dry85_bf90_dc_short in SWING_LAB_DETECTORS
+    cand_120 = detect_swing_gds15_ge68_dry85_bf90_dc_short("SBER", "SBER_TQBR", sample[-120:])
+    assert cand_120 is not None and cand_120.entry_mid == cand.entry_mid
+    assert detect_swing_gds15_ge68_dry85_bf90_dc_short("SRH7", "SRH7_SPBFUT", sample) is None
+
+
+def test_swing_brc15_ge45_hv10_shoot_crypto_short_guards_and_parity() -> None:
+    """Iter 106: high 15d body-range correlation + shooting star (crypto SHORT, 2-factor)."""
+    base_dt = datetime(2026, 6, 1, tzinfo=UTC)
+    bars: list[DailyBar] = []
+    for j in range(25):
+        if j % 2 == 0:
+            bars.append(DailyBar(base_dt + timedelta(days=j), 100.0, 100.5, 99.5, 100.05, 1000.0))
+        else:
+            bars.append(DailyBar(base_dt + timedelta(days=j), 100.0, 105.0, 99.8, 104.6, 1000.0))
+    # Shooting star: uw>=0.50, bf<=0.35, lw<=0.20, high volume >= 1.00x
+    trig = DailyBar(base_dt + timedelta(days=25), 104.0, 108.0, 103.5, 103.8, 1200.0)
+    sample = [*bars, trig]
+
+    cand = detect_swing_brc15_ge45_hv10_shoot_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample)
+    assert cand is not None and cand.direction == "short"
+    assert cand.signal_type == "swing_brc15_ge45_hv10_shoot_crypto_short"
+    assert detect_swing_brc15_ge45_hv10_shoot_crypto_short in SWING_LAB_DETECTORS
+    cand_120 = detect_swing_brc15_ge45_hv10_shoot_crypto_short("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", sample[-120:])
+    assert cand_120 is not None and cand_120.entry_mid == cand.entry_mid
+    assert detect_swing_brc15_ge45_hv10_shoot_crypto_short("NVDA", "NVDAPERPA_SPBDMFUT", sample) is None
+    assert detect_swing_brc15_ge45_hv10_shoot_crypto_short("SBER", "SBER_TQBR", sample) is None
 
 
 
