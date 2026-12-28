@@ -3202,6 +3202,26 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Шорт",
         "REUSE PDLEGP10 (полином Лежандра P_10 со skew-Gaussian-quadratic warp на PAVA-остатке, Probe-182, Итерация 187, 0 весов, не-ЦБ будни, native h=120m!) FORTS 11:00→13:00 МСК NOFX4 UP45 SHORT: 2д PDLEGP10 E_MET−F_MX ≥ +0.08749, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 120м до 15:00 МСК). ONLY1M BASE n=39(26d,17d+): ALL +21.02 med +15.8 TR +22.1 OOS +19.5 WR 68.8% PF 9.52 t=+2.67 w4 D=0.32 P0=0.9765 3/3 yrs+ ttl=3:+4.5(33%). EX_U(pdfcr_cvv30:8): rem=31/39 (79.5% orth!) ALL +19.62 TR +19.5 OOS +19.9 WR 69.2% PF 9.24 t=+3.03 w4 y3=True; 2x=+10.37(w4); dr2=+15.00 dr3=+11.28 LODO=+16.95 LOTO=+12.82; BR=3/4+ (SV:-3.2); 4/5* thr; 4/4 CTRL; CH 5m parity @1300: A=100.0% corr=+0.9453.",
     ),
+    "pdflv25_fcr_ewdgm216_all6_1130_airdn45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ EWDGM2 (CDF Дагума a=3.4,p=0.65,c=0.48 на fast-slow EMA осцилляторе, Probe-171, Итерация 188, 0 весов, не-ЦБ будни, DIR_EMPTY 0r!, native h=120m!) FORTS 10:00→11:30 МСК ALL6 DN45 SHORT: prev EWDGM2 LV25−F_CR ≥ +0.16263, AIR ∈ (-500, -45] б.п. (FADE→SHORT, удержание 120м до 13:30 МСК). ONLY1M BASE n=44(29d,19d+): ALL +20.18 med +23.5 TR +10.4 OOS +34.3 WR 66.7% PF 5.80 t=+2.51 w4 D=0.25 P0=0.9930 3/3 yrs+ ttl=3:+21.7(67%). 2x=+9.66(oo=+23.7,w3); dr2=+14.35 dr3=+10.12 LODO=+16.33 LOTO=+18.41; BR=5/5+; 4/5 thr (0.8..1.4x w4); 4/4 CTRL; CH 5m parity @1130: A=97.6% corr=+0.8875.",
+    ),
+    "pdflv25_fcr_ewdaw13_nofx4_1200_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ EWDAW (интеграл Доусона F(2.6s) на fast-slow EMA осцилляторе, Probe-169, Итерация 188, 0 весов, не-ЦБ будни, native h=120m!) FORTS 10:00→12:00 МСК NOFX4 DN45 LONG: prev EWDAW LV25−F_CR ≤ -0.13388, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 120м до 14:00 МСК). ONLY1M BASE n=39(27d,14d+): ALL +30.25 med +11.3 TR +19.5 OOS +45.6 WR 56.2% PF 5.02 t=+2.11 w4 D=0.41 P0=0.9860 3/3 yrs+ ttl=1:+20.3(100%). EX_U(wmaleg51:3): rem=36/39 (92.3% orth!) ALL +23.52 TR +20.4 OOS +27.9 w4 y3=True; 2x=+19.53(oo=+34.9,w4); 4/5 thr; 4/4 CTRL; CH 5m parity @1200: A=100.0% corr=+0.8574.",
+    ),
+    "pdefmed_pdbessy012_nofx4_1330_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "ПЕРВЫЙ PDBESSY0 (регуляризованный интеграл Бесселя Y_0 на PAVA-остатке, Probe-175, Итерация 188, 0 весов, не-ЦБ будни, native h=120m!) FORTS 11:00→13:30 МСК NOFX4 UP45 LONG: prev PDBESSY0 med(E−F) ≤ -0.11662, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 120м до 15:30 МСК). ONLY1M BASE n=31(23d,14d+): ALL +32.54 med +13.1 TR +26.7 OOS +40.7 WR 61.5% PF 4.16 t=+2.18 w4 D=0.52 P0=0.9695 3/3 yrs+ ttl=5:+21.2(80%). EX_U(ddluc15:6): rem=25/31 (80.6% orth!) ALL +28.67 TR +25.2 OOS +33.9 WR=80.0% PF=4.22 w4 D=0.40 y3=True ttl=4:+40.0(100%); 2x=+21.82; 4/4 BR+; 4/4 CTRL; CH 5m parity @1330: A=89.3% corr=+0.8135.",
+    ),
+    "r2fsi_med_rwgumb215_nofx4_1800_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "ПЕРВЫЙ RWGUMB2 (CDF Гумбеля-2 на сырой кривой vals[1:], Probe-170, Итерация 188, 0 весов, не-ЦБ будни, native h=30m!) FORTS 15:00→18:00 МСК NOFX4 UP45 SHORT: 2д RWGUMB2 F_SI−med ≥ +0.15089, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 30м до 18:30 МСК). ONLY1M BASE n=68(48d,30d+): ALL +18.78 med +12.4 TR +18.2 OOS +19.7 WR 53.6% PF 2.60 t=+2.78 w4 D=0.25 P0=0.9835 3/3 yrs+ ttl=19:+33.9(58%). EX_U(ex3t25:11): rem=57/68 (83.8% orth!) ALL +15.58 TR +13.5 OOS +18.7 w4 D=0.32 y3=True ttl=15:+31.1(60%); 4/4 BR+; 5/5 thr; 4/4 CTRL; CH 5m parity @1800: A=86.8% corr=+0.8174.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
