@@ -9,6 +9,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 
+from tinvest_signal_engine.domain.indicators.bond_lab_patterns import (
+    BOND_LAB_SHADOW_SIGNAL_TYPES,
+    BOND_SIGNAL_LABELS_RU,
+)
 from tinvest_signal_engine.domain.number_format import signed_float
 from tinvest_signal_engine.domain.text_utils import format_display_ticker
 
@@ -707,9 +711,11 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_lw_spku_10_ge304_cc90_brk5_red_crypto_short",
         "swing_oi_rl60_p075_wrat_dcor_15_le36_shoot_short",
     }
+    | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
 
 SWING_SIGNAL_LABELS_RU: dict[str, str] = {
+    **BOND_SIGNAL_LABELS_RU,
     "swing_volatility_squeeze_breakout_long": "Сжатие волатильности → пробой вверх",
     "swing_volatility_squeeze_breakout_short": "Сжатие волатильности → пробой вниз",
     "swing_daily_sfp_reversal_long": "Ложный пробой 1D минимума (SFP лонг)",

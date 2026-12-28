@@ -15,7 +15,7 @@ from tinvest_signal_engine.domain.shadow_autonomous_lifecycle import (
 )
 from tinvest_signal_engine.domain.signal_horizon import SWING_SIGNAL_LABELS_RU
 
-SWING_LAB_CLASSES: tuple[str, ...] = ("TQBR", "SPBFUT", "SPBDMFUT")
+SWING_LAB_CLASSES: tuple[str, ...] = ("TQBR", "SPBFUT", "SPBDMFUT", "TQOB", "TQCB")
 
 # Promotion audit gates (units: % of price, net of fee 12 bps + carry 5.5 bps/day)
 SWING_AUTO_PROMOTE_MIN_SAMPLES = 15

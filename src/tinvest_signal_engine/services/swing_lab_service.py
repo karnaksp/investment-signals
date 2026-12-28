@@ -164,6 +164,13 @@ def evaluate_swing_shadow_forward_outcomes(
             cached = swing_store.load_cached_bars(cache_id)
             if cached and len(cached) >= 15:
                 bars_cache[cache_id] = cached
+            elif class_code in {"TQOB", "TQCB"}:
+                from tinvest_signal_engine.services.bond_scanner_service import (
+                    fetch_moex_iss_bond_daily_bars,
+                )
+
+                bond_bars = fetch_moex_iss_bond_daily_bars(cand.ticker, class_code, days=90)
+                bars_cache[cache_id] = tuple(b.to_daily_bar() for b in bond_bars)
             elif class_code in {"TQBR", "SPBFUT"}:
                 bars_cache[cache_id] = fetch_moex_iss_daily_bars(cand.ticker, class_code, days=90)
             else:
@@ -173,11 +180,12 @@ def evaluate_swing_shadow_forward_outcomes(
         future = [b for b in bars if b.ts.date() > cand.detected_at.date()][:holding_days]
         if len(future) < min(3, holding_days):
             continue
+        is_bond = class_code in {"TQOB", "TQCB"}
         net_pct, tp1_hit, _mfe = simulate_swing_trade(
             cand,
             future,
-            fee_bps=fee_bps,
-            daily_carry_bps=daily_carry_bps,
+            fee_bps=15.0 if is_bond else fee_bps,
+            daily_carry_bps=0.0 if is_bond else daily_carry_bps,
         )
         observations.append(
             SwingShadowObservation(

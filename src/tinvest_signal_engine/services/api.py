@@ -3222,10 +3222,10 @@ def create_app() -> FastAPI:
         mode = str(body.get("mode") or "").strip().upper()
         reason = str(body.get("reason") or "").strip()[:200]
         actor = str(body.get("actor") or "admin").strip()[:64]
-        if not _re.fullmatch(r"[a-zA-Z0-9_.-]{2,80}@(TQBR|SPBFUT|SPBDMFUT)", key):
+        if not _re.fullmatch(r"[a-zA-Z0-9_.-]{2,80}@(TQBR|SPBFUT|SPBDMFUT|TQOB|TQCB)", key):
             raise HTTPException(
                 status_code=400,
-                detail="key must match signal_type@TQBR|SPBFUT|SPBDMFUT",
+                detail="key must match signal_type@TQBR|SPBFUT|SPBDMFUT|TQOB|TQCB",
             )
         if mode not in {"LIVE", "SHADOW", "OFF", "AUTO"}:
             raise HTTPException(status_code=400, detail="mode must be LIVE | SHADOW | OFF | AUTO")

@@ -617,14 +617,15 @@ def _send_swing_alert(
         if attach_feedback_buttons is None
         else bool(attach_feedback_buttons)
     )
-    kb = build_signal_action_keyboard(
-        cand.ticker,
-        cand.direction,
-        include_debrief=True,
-        include_feedback=use_feedback,
-    )
-    if kb is not None:
-        payload["reply_markup"] = kb
+    if class_code.upper() not in {"TQOB", "TQCB", "TQOD", "TQIR"}:
+        kb = build_signal_action_keyboard(
+            cand.ticker,
+            cand.direction,
+            include_debrief=True,
+            include_feedback=use_feedback,
+        )
+        if kb is not None:
+            payload["reply_markup"] = kb
     client = telegram_http_client()
     try:
         resp = client.post(
@@ -1223,6 +1224,22 @@ def run_swing_scan_once(
             )
             sent += 1
 
+    bond_scan: dict[str, Any] | None = None
+    if not weekend_crypto_only:
+        try:
+            from tinvest_signal_engine.services.bond_scanner_service import (
+                run_bond_swing_scan_once,
+            )
+
+            bond_scan = run_bond_swing_scan_once(
+                send=send,
+                rc=redis_client,
+                now_utc=now,
+            )
+        except Exception as exc:
+            logger.warning("Bond swing scan failed (non-fatal): %s", type(exc).__name__)
+            bond_scan = {"error": type(exc).__name__}
+
     return {
         "scanned": len(bars_map),
         "candidates": len(candidates),
@@ -1233,6 +1250,7 @@ def run_swing_scan_once(
         "reversed": reversed_count,
         "topic_configured": topic_configured,
         "top_candidates": [c.to_dict() for c in candidates[:8]],
+        "bond_scan": bond_scan,
     }
 
 

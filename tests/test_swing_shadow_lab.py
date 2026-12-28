@@ -272,6 +272,8 @@ def test_resolve_effective_swing_approval_and_forward_dedupe() -> None:
         "TQBR": frozenset({"sig_a"}),
         "SPBFUT": frozenset({"sig_c"}),
         "SPBDMFUT": frozenset(),
+        "TQOB": frozenset(),
+        "TQCB": frozenset(),
     }
 
     # Forward outcome dedupe
