@@ -285,6 +285,17 @@ from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
     detect_swing_gvc20_ge19_dry105_bear_harami_crypto_short,
     detect_swing_oi_rl60_p100_arac2_20_gem01_nr7_red_short,
     detect_swing_oi_jn60_p075_gvc25_lem14_mstar_long,
+    detect_swing_brsk20_ge31_hv09_piercing_long,
+    detect_swing_trmz20_ge85_cc90_hv10_ib_grn_long,
+    detect_swing_hiqrs25_le85_cc90_dry85_maru_red_short,
+    detect_swing_baac2_15_ge21_dry85_hi5_fail_short,
+    detect_swing_cgc15_ge38_gc85_dry85_out_red_short,
+    detect_swing_ubs20_le12_rc90_dry85_ib_red_short,
+    detect_swing_vwclv25_le43_bf90_evstar_short,
+    detect_swing_udvr12_ge33_gc85_nr7_grn_crypto_long,
+    detect_swing_oi_lsp60_m150_uwsk15_ge69_bull_eng_long,
+    detect_swing_oi_rl60_m100_brsk25_lem05_nr7_red_short,
+    detect_swing_oi_lsp60_p100_rmadz20_lem73_doji30_r5p_short,
     detect_swing_wka25_m08_dry95_bf90_doji25_r3p_crypto_short,
     detect_swing_oi_doi7_m100_cb20_85_85_doji_r3p_short,
     detect_swing_oi_jn60_p100_svip20_bull_eng_long,
@@ -758,13 +769,24 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_gvc20_ge19_dry105_bear_harami_crypto_short",
             "swing_oi_rl60_p100_arac2_20_gem01_nr7_red_short",
             "swing_oi_jn60_p075_gvc25_lem14_mstar_long",
+            "swing_brsk20_ge31_hv09_piercing_long",
+            "swing_trmz20_ge85_cc90_hv10_ib_grn_long",
+            "swing_hiqrs25_le85_cc90_dry85_maru_red_short",
+            "swing_baac2_15_ge21_dry85_hi5_fail_short",
+            "swing_cgc15_ge38_gc85_dry85_out_red_short",
+            "swing_ubs20_le12_rc90_dry85_ib_red_short",
+            "swing_vwclv25_le43_bf90_evstar_short",
+            "swing_udvr12_ge33_gc85_nr7_grn_crypto_long",
+            "swing_oi_lsp60_m150_uwsk15_ge69_bull_eng_long",
+            "swing_oi_rl60_m100_brsk25_lem05_nr7_red_short",
+            "swing_oi_lsp60_p100_rmadz20_lem73_doji30_r5p_short",
             "swing_g2_uwick40_vr08_s50_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 298
+    assert len(SWING_LAB_DETECTORS) == 306
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
-    assert len(SWING_LAB_POSITIONING_DETECTORS) == 56
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 59
     for sig in expected:
         assert sig in SWING_SIGNAL_TYPES
         assert sig in SWING_SIGNAL_LABELS_RU
@@ -13640,6 +13662,100 @@ def test_iter111_positive_triggers_and_parity() -> None:
     c_oi = detect_swing_oi_rl60_p100_arac2_20_gem01_nr7_red_short("MXH7", "MXH7_SPBFUT", bars_oi, pos_hist)
     assert c_oi is not None and c_oi.direction == "short"
     assert detect_swing_oi_rl60_p100_arac2_20_gem01_nr7_red_short("MXH7", "MXH7_SPBFUT", bars_oi[-120:], pos_hist) == c_oi
+
+
+def test_iter112_registry_and_class_guards() -> None:
+    """Iter 112: 11 new detectors registered with strict class and crypto-perp guards."""
+    tq_fns = (
+        detect_swing_brsk20_ge31_hv09_piercing_long,
+        detect_swing_trmz20_ge85_cc90_hv10_ib_grn_long,
+        detect_swing_hiqrs25_le85_cc90_dry85_maru_red_short,
+        detect_swing_baac2_15_ge21_dry85_hi5_fail_short,
+        detect_swing_cgc15_ge38_gc85_dry85_out_red_short,
+        detect_swing_ubs20_le12_rc90_dry85_ib_red_short,
+        detect_swing_vwclv25_le43_bf90_evstar_short,
+    )
+    wds = _weekdays(85)
+    bars_tq = [DailyBar(d, 100.0, 101.0, 99.0, 100.5, 1000.0) for d in wds]
+    for fn in tq_fns:
+        assert fn in SWING_LAB_DETECTORS
+        assert fn.__name__.removeprefix("detect_") in SWING_LAB_SHADOW_SIGNAL_TYPES
+        assert fn("MXH7", "MXH7_SPBFUT", bars_tq) is None
+        assert fn("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_tq) is None
+
+    assert detect_swing_udvr12_ge33_gc85_nr7_grn_crypto_long in SWING_LAB_DETECTORS
+    assert "swing_udvr12_ge33_gc85_nr7_grn_crypto_long" in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert detect_swing_udvr12_ge33_gc85_nr7_grn_crypto_long("SBER", "SBER_TQBR", bars_tq) is None
+    assert detect_swing_udvr12_ge33_gc85_nr7_grn_crypto_long("AAPLPERPA", "AAPLPERPA_SPBDMFUT", bars_tq) is None
+    assert detect_swing_udvr12_ge33_gc85_nr7_grn_crypto_long("NVDA", "NVDAPERPA_SPBDMFUT", bars_tq) is None
+
+    oi_fns = (
+        detect_swing_oi_lsp60_m150_uwsk15_ge69_bull_eng_long,
+        detect_swing_oi_rl60_m100_brsk25_lem05_nr7_red_short,
+        detect_swing_oi_lsp60_p100_rmadz20_lem73_doji30_r5p_short,
+    )
+    pos_hist = [
+        (d.date().isoformat(), 100_000, 55.0 + (j % 3), 1000 + (j % 3) * 100)
+        for j, d in enumerate(wds[:84])
+    ]
+    for fn in oi_fns:
+        assert fn in SWING_LAB_POSITIONING_DETECTORS
+        assert fn.__name__.removeprefix("detect_") in SWING_LAB_SHADOW_SIGNAL_TYPES
+        assert fn("SBER", "SBER_TQBR", bars_tq, pos_hist) is None
+        assert fn("MXH7", "MXH7_SPBFUT", bars_tq, ()) is None
+
+
+def test_iter112_positive_triggers_and_parity() -> None:
+    """Iter 112: deterministic synthetic bars verifying positive triggers and raw[-120:] parity."""
+    wds = _weekdays(85)
+    # 1) ubs20_le12_rc90_dry85_ib_red_short: mostly red bars + range coil + dry red inside bar
+    bars_ub: list[DailyBar] = []
+    for j in range(83):
+        if j < 78:
+            bars_ub.append(DailyBar(wds[j], 103.0, 103.5, 96.5, 97.0, 1000.0))
+        else:
+            bars_ub.append(DailyBar(wds[j], 101.0, 101.5, 98.5, 99.0, 1000.0))
+    bars_ub.append(DailyBar(wds[83], 101.5, 102.5, 98.0, 99.0, 1000.0))
+    bars_ub.append(DailyBar(wds[84], 101.0, 102.0, 98.8, 99.4, 700.0))
+    c_ub = detect_swing_ubs20_le12_rc90_dry85_ib_red_short("SBER", "SBER_TQBR", bars_ub)
+    assert c_ub is not None and c_ub.direction == "short"
+    assert detect_swing_ubs20_le12_rc90_dry85_ib_red_short("SBER", "SBER_TQBR", bars_ub[-120:]) == c_ub
+
+    # 2) udvr12_ge33_gc85_nr7_grn_crypto_long: high green vol + gap coil + green NR7 on BTC perp
+    bars_cr: list[DailyBar] = []
+    prev_c = 100.0
+    for j in range(84):
+        if j < 78:
+            gap = 2.5 if j % 2 == 0 else -2.5
+            op = prev_c + gap
+            bars_cr.append(DailyBar(wds[j], op, op + 2.0, op - 2.0, op, 1000.0))
+            prev_c = op
+        else:
+            up = j % 2 == 0
+            cl = prev_c + (1.0 if up else -1.0)
+            bars_cr.append(DailyBar(wds[j], prev_c, max(prev_c, cl) + 1.0, min(prev_c, cl) - 1.0, cl, 2000.0 if up else 400.0))
+            prev_c = cl
+    bars_cr.append(DailyBar(wds[84], prev_c, prev_c + 0.6, prev_c - 0.1, prev_c + 0.4, 1500.0))
+    c_cr = detect_swing_udvr12_ge33_gc85_nr7_grn_crypto_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_cr)
+    assert c_cr is not None and c_cr.direction == "long"
+    assert detect_swing_udvr12_ge33_gc85_nr7_grn_crypto_long("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_cr[-120:]) == c_cr
+
+    # 3) oi_rl60_m100_brsk25_lem05_nr7_red_short: wide red + narrow green bars, low retail_long_pct Z60, red NR7
+    bars_oi: list[DailyBar] = []
+    for j in range(84):
+        if j % 2 == 0:
+            bars_oi.append(DailyBar(wds[j], 103.0, 103.2, 96.8, 97.0, 1000.0))
+        else:
+            bars_oi.append(DailyBar(wds[j], 99.0, 100.2, 98.8, 100.0, 1000.0))
+    bars_oi.append(DailyBar(wds[84], 100.2, 100.3, 99.7, 99.8, 1000.0))
+    pos_hist = [
+        (d.date().isoformat(), 100_000, 50.0 + (j % 4) * 2.0, 1000 + (j % 4) * 200)
+        for j, d in enumerate(wds[:83])
+    ]
+    pos_hist.append((wds[83].date().isoformat(), 100_000, 25.0, 1000))
+    c_oi = detect_swing_oi_rl60_m100_brsk25_lem05_nr7_red_short("MXH7", "MXH7_SPBFUT", bars_oi, pos_hist)
+    assert c_oi is not None and c_oi.direction == "short"
+    assert detect_swing_oi_rl60_m100_brsk25_lem05_nr7_red_short("MXH7", "MXH7_SPBFUT", bars_oi[-120:], pos_hist) == c_oi
 
 
 
