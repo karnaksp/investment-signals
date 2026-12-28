@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+import statistics
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
@@ -115,6 +116,7 @@ def simulate_bond_swing_trade(
 
 
 _BOND_CORP_SPREAD_SIGNAL = "bond_corp_spread_z30_reclaim_long"
+_BOND_CORP_VOLSHOCK_SIGNAL = "bond_corp_volshock_spread_absorb_long"
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _FORBIDDEN_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
 
@@ -249,15 +251,158 @@ def detect_bond_corp_spread_z30_reclaim_long(
     )
 
 
+def detect_bond_corp_volshock_spread_absorb_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+) -> SwingCandidate | None:
+    """Detect corporate TQCB volume-shock absorption (>=2x 20d median) with RGBI-adjusted Z20 >= 1.0.
+
+    Validated in Bond Pattern Lab Iteration 3 (Track 4, 60/40 walk-forward, 2y MOEX ISS,
+    fee_bps=25.0 + coupon NKD, next-open entry, exact date-aligned RGBI):
+    all=76 (TR n=24 avg=+0.181%), OOS n=52, WR=69.2%, avg=+0.476%, PF=3.41 across 10 months
+    (p=0.0030 vs same-regime ctrl; 46/52 non-overlapping with Z30 reclaim: +0.485%, PF=3.58).
+    """
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQCB"):
+        return None
+    if len(bars) < 26 or not rgbi_bars:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon < 5.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (150.0 <= dur <= 950.0):
+        return None
+    if last.yield_close is None or not (10.0 <= last.yield_close <= 24.0):
+        return None
+    if last.value_rub < 10_000_000.0 or last.close <= 0.0:
+        return None
+
+    # Guard against offer / coupon-reset discontinuities.
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    # Require intraday absorption (lower shadow >= 35% or green close) finishing in upper half.
+    bar_rng = last.high - last.low
+    if bar_rng <= 1e-6:
+        return None
+    close_pos = (last.close - last.low) / bar_rng
+    lower_wick = (min(last.open, last.close) - last.low) / bar_rng
+    is_green = last.close > last.open
+    if close_pos < 0.50 or not (lower_wick >= 0.35 or is_green):
+        return None
+
+    # Require abnormal turnover >= 2.0x trailing 20-bar median (excluding current bar).
+    hist_vals = [b.value_rub for b in bars[-21:-1] if b.value_rub > 0.0]
+    if len(hist_vals) < 12:
+        return None
+    med_val20 = statistics.median(hist_vals)
+    if med_val20 <= 0.0:
+        return None
+    val_ratio = last.value_rub / med_val20
+    if val_ratio < 2.0:
+        return None
+
+    # Exact date-aligned RGBI 5-bar regime filter and 20-bar spread-proxy Z-score.
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    rgbi_cur = rgbi_by_date.get(last.ts.date())
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    scale = 100.0 / _RGBI_PROXY_DURATION_YEARS
+    gp_cur = last.yield_close + scale * math.log(rgbi_cur / 100.0)
+    gp_hist: list[float] = []
+    for bar in bars[-21:-1]:
+        if bar.yield_close is None:
+            continue
+        rg_c = rgbi_by_date.get(bar.ts.date())
+        if rg_c is None:
+            continue
+        gp_hist.append(bar.yield_close + scale * math.log(rg_c / 100.0))
+    if len(gp_hist) < 16:
+        return None
+
+    mu = sum(gp_hist) / len(gp_hist)
+    variance = sum((x - mu) ** 2 for x in gp_hist) / len(gp_hist)
+    sd = math.sqrt(variance)
+    if sd < 0.05:
+        return None
+    z20 = (gp_cur - mu) / sd
+    if z20 < 1.0:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    score = 5 if (val_ratio >= 2.5 and z20 >= 1.5) else 4
+    reasons = (
+        f"Всплеск оборота {val_ratio:.2f}× от 20д медианы с выкупом (закр. {close_pos * 100:.0f}%, ниж. тень {lower_wick * 100:.0f}%)",
+        f"Расширение спреда к RGBI (Z20={z20:.2f} ≥ +1.00)",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., RGBI 5д {rgbi_ret_5d:+.2f}%",
+    )
+    return SwingCandidate(
+        ticker=ticker.strip().upper(),
+        instrument_id=iid,
+        signal_type=_BOND_CORP_VOLSHOCK_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=score,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 # Bond Pattern Lab registry (populated by autonomous nightly R&D iterations once OOS-gated).
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
+    detect_bond_corp_volshock_spread_absorb_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
-    {_BOND_CORP_SPREAD_SIGNAL}
+    {
+        _BOND_CORP_SPREAD_SIGNAL,
+        _BOND_CORP_VOLSHOCK_SIGNAL,
+    }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_CORP_SPREAD_SIGNAL: "Расширение спреда корп. облигации к ОФЗ (Z30 ≥ 1.5)",
+    _BOND_CORP_VOLSHOCK_SIGNAL: "Объёмный пролив и выкуп корп. облигации (≥2×, Z20 ≥ 1.0)",
 }
 
 

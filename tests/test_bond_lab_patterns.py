@@ -463,3 +463,133 @@ def test_corp_spread_z30_reclaim_long_guards() -> None:
         )
         is None
     )
+
+
+def _make_corp_volshock_series(
+    *,
+    last_yield: float = 17.55,
+    last_open: float = 98.4,
+    last_high: float = 98.6,
+    last_low: float = 97.6,
+    last_close: float = 98.2,
+    last_value_rub: float = 60_000_000.0,
+    hist_value_rub: float = 20_000_000.0,
+    last_dur: float = 540.0,
+    prev_dur: float = 541.0,
+    coupon_pct: float | None = 16.0,
+    rgbi_last: float = 109.0,
+    shift_last_rgbi_days: int = 0,
+):
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+
+    base = datetime(2026, 10, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    for i in range(28):
+        ts = base + timedelta(days=i)
+        yld = 17.0 + (0.12 if i % 2 == 0 else -0.12)
+        dur = prev_dur if i == 26 else 540.0
+        o, h, lo, c = 99.0, 99.2, 98.9, 99.05
+        val = hist_value_rub
+        rg_c = 109.0
+        if i == 27:
+            yld = last_yield
+            dur = last_dur
+            o, h, lo, c = last_open, last_high, last_low, last_close
+            val = last_value_rub
+            rg_c = rgbi_last
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=o,
+                high=h,
+                low=lo,
+                close=c,
+                volume=1000.0,
+                value_rub=val,
+                yield_close=yld,
+                duration_days=dur,
+                coupon_pct=coupon_pct,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if i == 27 else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg_c, high=rg_c + 0.1, low=rg_c - 0.1, close=rg_c, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_corp_volshock_spread_absorb_long_fires_and_is_registered() -> None:
+    sig = "bond_corp_volshock_spread_absorb_long"
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert bond_lab_patterns.detect_bond_corp_volshock_spread_absorb_long in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    # Red hammer (lower_wick=0.60, close_pos=0.60) with 3x turnover and high Z20
+    bars, rgbi = _make_corp_volshock_series()
+    cands = detect_bond_lab_candidates(
+        "RU000A10VOL",
+        "RU000A10VOL_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ГТЛК 1P-21",
+        coupon_pct=16.0,
+        duration_days=540.0,
+        days_to_maturity=600,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    cand = hits[0]
+    assert cand.direction == "long"
+    assert cand.entry_mid == 98.2
+    assert cand.stop_price < cand.entry_mid < cand.tp1_price < cand.tp2_price
+    assert cand.holding_window_ru == "5–20 торг. дн."
+    assert cand.confluence_score == 5
+
+    # Green reclaim with upper-half close also qualifies even with small lower wick
+    bars_gr, rgbi_gr = _make_corp_volshock_series(
+        last_open=97.9, last_low=97.8, last_high=98.6, last_close=98.5, last_value_rub=42_000_000.0
+    )
+    cand_gr = bond_lab_patterns.detect_bond_corp_volshock_spread_absorb_long(
+        "RU000A10GRN", "RU000A10GRN_TQCB", bars_gr, rgbi_bars=rgbi_gr, coupon_pct=16.0
+    )
+    assert cand_gr is not None
+    assert cand_gr.confluence_score == 4
+
+
+def test_corp_volshock_spread_absorb_long_guards() -> None:
+    fn = bond_lab_patterns.detect_bond_corp_volshock_spread_absorb_long
+    bars, rgbi = _make_corp_volshock_series()
+    # Wrong board (TQOB excluded)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=12.0) is None
+    # Floater (no coupon)
+    bars_flt, rgbi_flt = _make_corp_volshock_series(coupon_pct=None)
+    assert fn("RU000A10FLT", "RU000A10FLT_TQCB", bars_flt, rgbi_bars=rgbi_flt, coupon_pct=None) is None
+    # FX / sub alias excluded
+    assert fn("RU000A10CNY", "RU000A10CNY_TQCB", bars, rgbi_bars=rgbi, alias="Газпром CNY", coupon_pct=16.0) is None
+    assert fn("RU000A10SUB", "RU000A10SUB_TQCB", bars, rgbi_bars=rgbi, alias="ВТБСУБТ2-1", coupon_pct=16.0) is None
+    # Near maturity excluded
+    assert fn("RU000A10MAT", "RU000A10MAT_TQCB", bars, rgbi_bars=rgbi, coupon_pct=16.0, days_to_maturity=90) is None
+    # Insufficient turnover ratio (< 2.0x median)
+    bars_lv, rgbi_lv = _make_corp_volshock_series(last_value_rub=35_000_000.0, hist_value_rub=20_000_000.0)
+    assert fn("RU000A10LV", "RU000A10LV_TQCB", bars_lv, rgbi_bars=rgbi_lv, coupon_pct=16.0) is None
+    # Absolute turnover < 10M excluded
+    bars_val, rgbi_val = _make_corp_volshock_series(last_value_rub=8_000_000.0, hist_value_rub=2_000_000.0)
+    assert fn("RU000A10VAL", "RU000A10VAL_TQCB", bars_val, rgbi_bars=rgbi_val, coupon_pct=16.0) is None
+    # Flat bar excluded
+    bars_flat, rgbi_flat = _make_corp_volshock_series(last_open=98.0, last_high=98.0, last_low=98.0, last_close=98.0)
+    assert fn("RU000A10FLT2", "RU000A10FLT2_TQCB", bars_flat, rgbi_bars=rgbi_flat, coupon_pct=16.0) is None
+    # Close in lower half excluded
+    bars_low, rgbi_low = _make_corp_volshock_series(last_open=98.5, last_high=98.6, last_low=97.6, last_close=97.9)
+    assert fn("RU000A10LOW", "RU000A10LOW_TQCB", bars_low, rgbi_bars=rgbi_low, coupon_pct=16.0) is None
+    # Low Z20 (< 1.0) excluded
+    bars_lz, rgbi_lz = _make_corp_volshock_series(last_yield=17.05)
+    assert fn("RU000A10LZ", "RU000A10LZ_TQCB", bars_lz, rgbi_bars=rgbi_lz, coupon_pct=16.0) is None
+    # Date misalignment with RGBI excluded
+    bars_mis, rgbi_mis = _make_corp_volshock_series(shift_last_rgbi_days=1)
+    assert fn("RU000A10MIS", "RU000A10MIS_TQCB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=16.0) is None
+    # RGBI 5d selloff excluded
+    bars_rg, rgbi_rg = _make_corp_volshock_series(rgbi_last=107.5)
+    assert fn("RU000A10RG", "RU000A10RG_TQCB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=16.0) is None
+    # Offer / duration discontinuity excluded
+    bars_jmp, rgbi_jmp = _make_corp_volshock_series(prev_dur=900.0, last_dur=540.0)
+    assert fn("RU000A10JMP", "RU000A10JMP_TQCB", bars_jmp, rgbi_bars=rgbi_jmp, coupon_pct=16.0) is None
