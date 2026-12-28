@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
     OfzCurvePoint = tuple[str, float, float]
     OfzCurveByDate = Mapping[date, Sequence[OfzCurvePoint]]
+    PeerG4ByDate = Mapping[date, Mapping[str, tuple[str, float]]]
 
 BOND_LAB_CLASSES: tuple[str, ...] = ("TQOB", "TQCB")
 BOND_DEFAULT_FEE_BPS_TQOB = 15.0
@@ -67,6 +68,7 @@ class BondLabDetectorFn(Protocol):
         days_to_maturity: int | None = None,
         ofz_curve_by_date: OfzCurveByDate | None = None,
         ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
     ) -> SwingCandidate | None: ...
 
 
@@ -129,6 +131,8 @@ _BOND_OFZ_EW6_FACTOR_S1100_SIGNAL = "bond_ofz_ew6_factor_s1100_long"
 _BOND_CORP_EW5_FACTOR_SIGNAL = "bond_corp_ew5_factor_long"
 _BOND_OFZ_HPW_NOISE_RELIEF_S1500_SIGNAL = "bond_ofz_hpw_noise_relief_s1500_long"
 _BOND_CORP_GSPREAD_NS4_VOLSHOCK_SIGNAL = "bond_corp_gspread_ns4_volshock_long"
+_BOND_CORP_IDIO_G_VOLSHOCK_SIGNAL = "bond_corp_idio_g_volshock_long"
+_BOND_OFZ_KINK_Z30_VOL_SIGNAL = "bond_ofz_kink_z30_vol_reclaim_long"
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
 _FORBIDDEN_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
@@ -361,6 +365,7 @@ def detect_bond_corp_spread_z30_reclaim_long(
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB spread widening (RGBI-adjusted Z30 >= 1.5) with green reclaim.
 
@@ -482,6 +487,7 @@ def detect_bond_corp_volshock_spread_absorb_long(
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB volume-shock absorption (>=2x 20d median) with RGBI-adjusted Z20 >= 1.0.
 
@@ -622,6 +628,7 @@ def detect_bond_corp_gspread_z40_reclaim_long(
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB exact SU26* G-spread widening (Z40 >= 1.5) with green reclaim.
 
@@ -745,6 +752,7 @@ def detect_bond_ofz_ns_z30_vol_reclaim_long(
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect short/mid SU26* OFZ cheap vs Nelson-Siegel curve (Z30 >= 1.2) on >=1.5x turnover.
 
@@ -892,6 +900,7 @@ def detect_bond_corp_hpw_noise_relief_long(
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB rebound as Hu-Pan-Wang (2013) OFZ curve noise relieves from elevated levels.
 
@@ -999,6 +1008,7 @@ def detect_bond_ofz_ew6_factor_s1100_long(
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect short/mid SU26* OFZ top equal-weight 6-factor composite (zero fitted weights, >= +0.60).
 
@@ -1156,6 +1166,7 @@ def detect_bond_corp_ew5_factor_long(
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB top equal-weight 5-factor composite (HPW+vol+absorb+pullback, >= +0.60).
 
@@ -1281,6 +1292,7 @@ def detect_bond_ofz_hpw_noise_relief_s1500_long(
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect short/belly SU26* OFZ rebound as Hu-Pan-Wang (2013) curve noise relieves.
 
@@ -1392,6 +1404,7 @@ def detect_bond_corp_gspread_ns4_volshock_long(
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB volume-shock absorption (>=2x) with 4p NS+Coupon G-spread Z20 >= 1.0.
 
@@ -1537,6 +1550,376 @@ def detect_bond_corp_gspread_ns4_volshock_long(
     )
 
 
+_ISSUER_PREFIX_MAP: tuple[tuple[str, str], ...] = (
+    ("ржд", "RZD"),
+    ("гтлк", "GTLK"),
+    ("сбер", "SBER"),
+    ("сбсекр", "SBSEC"),
+    ("сбсекьюр", "SBSEC"),
+    ("сбавто", "SBSEC"),
+    ("атомэн", "ATOM"),
+    ("систем", "AFKS"),
+    ("селигдар", "SELG"),
+    ("тб-", "TBANK_ABS"),
+    ("фпк", "FPK"),
+    ("россе", "ROSSETI"),
+    ("ростел", "RTKM"),
+    ("магнит", "MGNT"),
+    ("полюс", "PLZL"),
+    ("камаз", "KAMAZ"),
+    ("позитив", "POSI"),
+    ("фосагро", "PHOR"),
+    ("почта", "POCHTA"),
+    ("стм", "STM"),
+    ("втб", "VTB"),
+    ("делпорт", "DELO"),
+    ("алффб", "ALFA_ABS"),
+    ("пкб", "PKB"),
+    ("афбанк", "AFBANK"),
+    ("а7", "A7"),
+    ("самаробл", "SAMARA"),
+    ("газпр", "GAZPR"),
+    ("совком", "SOVCOM"),
+    ("икс5", "X5"),
+    ("х5", "X5"),
+    ("мтс", "MTS"),
+    ("евраз", "EVRAZ"),
+    ("нориль", "GMKN"),
+    ("норник", "GMKN"),
+    ("яндекс", "YDEX"),
+    ("русал", "RUAL"),
+)
+
+
+def _bond_issuer_key(alias: str, ticker: str) -> str:
+    """Pure-stdlib Russian corporate issuer grouping key for leave-one-issuer-out peer medians."""
+    s = (alias or "").lower()
+    for tag, grp in _ISSUER_PREFIX_MAP:
+        if tag in s:
+            return grp
+    return (ticker or "").strip().upper()[:8]
+
+
+def _local_butterfly_kink(pts: Sequence[OfzCurvePoint] | None, ticker: str) -> float | None:
+    """Compute tau-free local 3-bond linear butterfly kink in log(duration) for an SU26* bond."""
+    if not pts or len(pts) < 3:
+        return None
+    spts = sorted(
+        ((tk, dur, yld) for tk, dur, yld in pts if dur >= 120.0 and 5.0 <= yld <= 30.0),
+        key=lambda x: x[1],
+    )
+    tk_u = ticker.strip().upper()
+    for idx in range(1, len(spts) - 1):
+        _, dl, yl = spts[idx - 1]
+        tk_m, dm, ym = spts[idx]
+        _, dr, yr = spts[idx + 1]
+        if tk_m.strip().upper() != tk_u:
+            continue
+        if 80.0 <= (dr - dl) <= 1600.0 and dl < dm < dr:
+            w = (math.log(dm) - math.log(dl)) / (math.log(dr) - math.log(dl))
+            return ym - (yl + w * (yr - yl))
+    return None
+
+
+def detect_bond_corp_idio_g_volshock_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect corporate TQCB peer-relative 4p NS+Coupon G-spread spike (Z30>=1.0) on volume absorb (>=1.8x).
+
+    Validated in Bond Pattern Lab Iteration 8 (Tracks 2+4, Houweling-van Zundert 2017
+    leave-one-issuer-out residual spread, min_peers=6, g in [0.5, 5.5], fee_bps=25.0 + NKD, h=20):
+    research (no g_own clip) all=92 (TR n=19 +0.231%), OOS n=73, WR=76.7%, avg=+0.508%, PF=3.88
+    (p_iid=0.0010, p_blk=0.0020; corr=+0.265 vs HPW@TQCB; PORT9->10 Sh 3.02->3.16, Ca 5.55->5.80);
+    prod parity (g_own in [0.5, 5.5]) all=60 (TR n=13 +0.511%, WR=61.5%), OOS n=47, WR=80.8%,
+    avg=+0.656%, PF=7.22, 10 months, maxT=0.106, H1=+0.882%/H2=+0.439%, stress 35/45bps=+0.556%/+0.456%,
+    drop-top5=+0.499%, 22/47 unique vs all 6 prior TQCB (+0.736%); LIVE TOP40 TQCB: OOS n=10 WR=70.0% +0.676% PF=3.82.
+    """
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQCB"):
+        return None
+    if len(bars) < 26 or not rgbi_bars or not peer_g4_by_date:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon < 5.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (150.0 <= dur <= 950.0):
+        return None
+    if last.yield_close is None or not (10.0 <= last.yield_close <= 24.0):
+        return None
+    if last.value_rub < 10_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    bar_rng = last.high - last.low
+    if bar_rng <= 1e-6:
+        return None
+    close_pos = (last.close - last.low) / bar_rng
+    lower_wick = (min(last.open, last.close) - last.low) / bar_rng
+    is_green = last.close > last.open
+    if close_pos < 0.50 or not (lower_wick >= 0.35 or is_green):
+        return None
+
+    hist_vals = [b.value_rub for b in bars[-21:-1] if b.value_rub > 0.0]
+    if len(hist_vals) < 12:
+        return None
+    med_val20 = statistics.median(hist_vals)
+    if med_val20 <= 0.0:
+        return None
+    val_ratio = last.value_rub / med_val20
+    if val_ratio < 1.8:
+        return None
+
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    own_iss = _bond_issuer_key(alias, tk)
+
+    def _idio_g(dt: date) -> float | None:
+        day_map = peer_g4_by_date.get(dt)
+        if not day_map:
+            return None
+        own_entry = day_map.get(tk)
+        if own_entry is None:
+            return None
+        g_own = float(own_entry[1])
+        if not (0.5 <= g_own <= 5.5):
+            return None
+        others = [
+            float(pg)
+            for ptk, (piss, pg) in day_map.items()
+            if ptk.strip().upper() != tk and piss != own_iss and 0.5 <= float(pg) <= 5.5
+        ]
+        if len(others) < 6:
+            return None
+        return g_own - statistics.median(others)
+
+    idio_cur = _idio_g(cur_date)
+    if idio_cur is None:
+        return None
+
+    idio_hist: list[float] = []
+    for bar in bars[-31:-1]:
+        val = _idio_g(bar.ts.date())
+        if val is not None:
+            idio_hist.append(val)
+    if len(idio_hist) < 20:
+        return None
+
+    mu = sum(idio_hist) / len(idio_hist)
+    sd = math.sqrt(sum((x - mu) ** 2 for x in idio_hist) / len(idio_hist))
+    if sd < 0.04:
+        return None
+    z30 = (idio_cur - mu) / sd
+    if z30 < 1.0:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    score = 5 if (val_ratio >= 2.2 and z30 >= 1.4) else 4
+    reasons = (
+        f"Идиосинкразический G-spread vs сверстников ({idio_cur * 100:+.0f} б.п., Z30={z30:.2f} ≥ +1.00)",
+        f"Всплеск оборота {val_ratio:.2f}× с выкупом (закр. {close_pos * 100:.0f}%, ниж. тень {lower_wick * 100:.0f}%)",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., RGBI 5д {rgbi_ret_5d:+.2f}%",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_CORP_IDIO_G_VOLSHOCK_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=score,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
+def detect_bond_ofz_kink_z30_vol_reclaim_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect tau-free local 3-bond butterfly kink cheapness (Z30>=1.2) on SU26* with >=1.5x turnover.
+
+    Validated in Bond Pattern Lab Iteration 8 (Track 3, dur 120-1500d, h=15, zero curve parameters,
+    60/40 walk-forward, 2y MOEX ISS, fee_bps=15.0 + coupon NKD, next-open entry):
+    all=53 (TR n=26 +0.331%), OOS n=27, WR=77.8%, avg=+0.438%, PF=4.64 across 10 months
+    (20/20 plateau; 5/5 2x2+OPP proof; H1=+0.475%/H2=+0.404%; span 1000..2500 identical;
+    16/27 unique vs NSV+EW6+OB8: +0.351% PF=2.72; LIVE_TOP40 identical; days=260 +0.289% PF=3.04;
+    dur 1100-1500: n=8 +0.733% PF=30.83 vs ctrl +0.001%).
+    """
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQOB") or not tk.startswith("SU26"):
+        return None
+    if len(bars) < 26 or not rgbi_bars or not ofz_curve_by_date:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon <= 0.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (120.0 <= dur <= 1500.0):
+        return None
+    if last.yield_close is None or not (5.0 <= last.yield_close <= 30.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    bar_rng = last.high - last.low
+    if bar_rng <= 1e-6:
+        return None
+    lower_wick = (min(last.open, last.close) - last.low) / bar_rng
+    is_green = last.close > last.open
+    if not (is_green or lower_wick >= 0.35):
+        return None
+
+    hist_vals = [b.value_rub for b in bars[-21:-1] if b.value_rub > 0.0]
+    if len(hist_vals) < 12:
+        return None
+    med_val20 = statistics.median(hist_vals)
+    if med_val20 <= 0.0:
+        return None
+    val_ratio = last.value_rub / med_val20
+    if val_ratio < 1.5:
+        return None
+
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    kink_cur = _local_butterfly_kink(ofz_curve_by_date.get(cur_date), tk)
+    if kink_cur is None:
+        return None
+
+    kink_hist: list[float] = []
+    for bar in bars[-31:-1]:
+        kv = _local_butterfly_kink(ofz_curve_by_date.get(bar.ts.date()), tk)
+        if kv is not None:
+            kink_hist.append(kv)
+    if len(kink_hist) < 20:
+        return None
+
+    mu = sum(kink_hist) / len(kink_hist)
+    sd = math.sqrt(sum((x - mu) ** 2 for x in kink_hist) / len(kink_hist))
+    if sd < 0.02:
+        return None
+    z30 = (kink_cur - mu) / sd
+    if z30 < 1.2:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    score = 5 if (z30 >= 1.5 and val_ratio >= 1.8) else 4
+    reasons = (
+        f"Локальный излом бабочки SU26* ({kink_cur * 100:+.1f} б.п., Z30={z30:.2f} ≥ +1.20)",
+        f"Всплеск оборота {val_ratio:.2f}× с выкупом (ниж. тень {lower_wick * 100:.0f}%)",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., RGBI 5д {rgbi_ret_5d:+.2f}%",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_OFZ_KINK_Z30_VOL_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=score,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–15 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 # Bond Pattern Lab registry (populated by autonomous nightly R&D iterations once OOS-gated).
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
@@ -1548,6 +1931,8 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_ew5_factor_long,
     detect_bond_ofz_hpw_noise_relief_s1500_long,
     detect_bond_corp_gspread_ns4_volshock_long,
+    detect_bond_corp_idio_g_volshock_long,
+    detect_bond_ofz_kink_z30_vol_reclaim_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -1560,6 +1945,8 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_CORP_EW5_FACTOR_SIGNAL,
         _BOND_OFZ_HPW_NOISE_RELIEF_S1500_SIGNAL,
         _BOND_CORP_GSPREAD_NS4_VOLSHOCK_SIGNAL,
+        _BOND_CORP_IDIO_G_VOLSHOCK_SIGNAL,
+        _BOND_OFZ_KINK_Z30_VOL_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -1572,6 +1959,8 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_CORP_EW5_FACTOR_SIGNAL: "Равновесный 5-факторный скор корп. облигации (HPW+объём+откат, ≥ +0.60)",
     _BOND_OFZ_HPW_NOISE_RELIEF_S1500_SIGNAL: "Разгрузка шума кривой ОФЗ HPW (SU26*, дюрация 120–1500 дн.)",
     _BOND_CORP_GSPREAD_NS4_VOLSHOCK_SIGNAL: "Объёмный выкуп корп. облигации с G-spread 4p NS+Coupon (≥2×, Z20 ≥ 1.0)",
+    _BOND_CORP_IDIO_G_VOLSHOCK_SIGNAL: "Идиосинкразический G-spread корп. облигации vs сверстников (≥1.8×, Z30 ≥ 1.0)",
+    _BOND_OFZ_KINK_Z30_VOL_SIGNAL: "Локальная бабочка ОФЗ SU26* без параметров кривой (≥1.5×, Z30 ≥ 1.2)",
 }
 
 
@@ -1587,6 +1976,7 @@ def detect_bond_lab_candidates(
     days_to_maturity: int | None = None,
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
 ) -> tuple[SwingCandidate, ...]:
     """Run all registered Bond Pattern Lab detectors; strictly enforce LONG-ONLY."""
     if not BOND_LAB_DETECTORS or not bars:
@@ -1605,6 +1995,7 @@ def detect_bond_lab_candidates(
             days_to_maturity=days_to_maturity,
             ofz_curve_by_date=ofz_curve_by_date,
             ofz_coupons=ofz_coupons,
+            peer_g4_by_date=peer_g4_by_date,
         )
         if cand is None:
             continue

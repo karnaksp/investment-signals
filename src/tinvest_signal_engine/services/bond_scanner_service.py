@@ -21,6 +21,9 @@ from tinvest_signal_engine.adapters.redis_swing_store import RedisSwingStore
 from tinvest_signal_engine.domain.indicators.bond_lab_patterns import (
     BOND_LAB_DETECTORS,
     BondDailyBar,
+    _bond_issuer_key,
+    _eval_ns_coupon,
+    _fit_ns_coupon,
     detect_bond_lab_candidates,
 )
 from tinvest_signal_engine.domain.signal_horizon import (
@@ -318,6 +321,37 @@ def run_bond_swing_scan_once(
         dt: tuple(sorted(pts, key=lambda x: x[1])) for dt, pts in curve_raw.items()
     }
 
+    # Build peer 4p NS+Coupon G-spread map across clean fixed-coupon TQCB bars (zero extra HTTP).
+    ns4_by_date = {}
+    for dt, pts in ofz_curve_by_date.items():
+        pts4 = [
+            (d_val, y_val, float(ofz_coupons[pt_tk]))
+            for pt_tk, d_val, y_val in pts
+            if d_val >= 120.0 and 5.0 <= y_val <= 30.0 and pt_tk in ofz_coupons
+        ]
+        beta4 = _fit_ns_coupon(pts4)
+        if beta4 is not None:
+            ns4_by_date[dt] = beta4
+    peer_g4_by_date: dict[date, dict[str, tuple[str, float]]] = defaultdict(dict)
+    for item, bars in results:
+        if item.class_code != "TQCB" or item.coupon_pct is None or item.coupon_pct < 5.0:
+            continue
+        iss_key = _bond_issuer_key(item.short_name, item.ticker)
+        for bar in bars:
+            beta4 = ns4_by_date.get(bar.ts.date())
+            if (
+                beta4 is None
+                or bar.yield_close is None
+                or bar.duration_days is None
+                or not (150.0 <= bar.duration_days <= 950.0)
+                or not (10.0 <= bar.yield_close <= 24.0)
+            ):
+                continue
+            bar_cpn = float(bar.coupon_pct if bar.coupon_pct is not None else item.coupon_pct)
+            g4 = float(bar.yield_close) - _eval_ns_coupon(beta4, float(bar.duration_days), bar_cpn)
+            if 0.5 <= g4 <= 5.5:
+                peer_g4_by_date[bar.ts.date()][item.ticker] = (iss_key, g4)
+
     candidates = []
     prices_map: dict[str, dict[str, float]] = {}
     for item, bars in results:
@@ -340,6 +374,7 @@ def run_bond_swing_scan_once(
             days_to_maturity=dtm,
             ofz_curve_by_date=ofz_curve_by_date,
             ofz_coupons=ofz_coupons,
+            peer_g4_by_date=peer_g4_by_date,
         )
         candidates.extend(cands)
 

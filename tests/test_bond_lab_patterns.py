@@ -1120,3 +1120,151 @@ def test_corp_gspread_ns4_volshock_long_fires_and_guards() -> None:
     )
     curve_rg = {dt: curve[dates[0]] for dt in dates_rg}
     assert fn("RU000A10NS4", "RU000A10NS4_TQCB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=16.0, ofz_curve_by_date=curve_rg, ofz_coupons=ofz_coupons) is None
+
+
+def test_corp_idio_g_volshock_long_fires_and_guards() -> None:
+    sig = "bond_corp_idio_g_volshock_long"
+    fn = bond_lab_patterns.detect_bond_corp_idio_g_volshock_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, dates = _make_curve_bars(
+        count=34,
+        base_yield=17.5,
+        last_yield=18.2,
+        last_dur=540.0,
+        prev_dur=541.0,
+        last_open=98.0,
+        last_high=98.6,
+        last_low=97.9,
+        last_close=98.5,
+        last_value_rub=60_000_000.0,
+        hist_value_rub=20_000_000.0,
+        coupon_pct=16.0,
+    )
+    peer_g4 = {}
+    for idx, dt in enumerate(dates):
+        # 7 distinct non-same-issuer peers hovering around G=2.2%; target sits ~2.4% then widens to 3.1%
+        day_map = {
+            f"PEER{j}": (f"ISS{j}", 2.20 + (0.04 if (idx + j) % 2 == 0 else -0.04))
+            for j in range(7)
+        }
+        # Same-issuer sibling MUST be excluded from peer median
+        day_map["SIBLING"] = ("RZD", 4.90)
+        own_g = 3.10 if idx == len(dates) - 1 else (2.40 + (0.08 if idx % 2 == 0 else -0.08))
+        day_map["RU000A10IDIO"] = ("RZD", own_g)
+        peer_g4[dt] = day_map
+
+    cands = detect_bond_lab_candidates(
+        "RU000A10IDIO",
+        "RU000A10IDIO_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="РЖД 1Р-50R",
+        coupon_pct=16.0,
+        duration_days=540.0,
+        days_to_maturity=600,
+        peer_g4_by_date=peer_g4,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 5
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Guards: missing peers, <6 non-same-issuer peers, TQOB, FX/sub, near maturity, low turnover, low Z30, RGBI selloff
+    assert fn("RU000A10IDIO", "RU000A10IDIO_TQCB", bars, rgbi_bars=rgbi, alias="РЖД 1Р-50R", coupon_pct=16.0) is None
+    sparse_peers = {
+        dt: {k: v for k, v in dm.items() if k in {"RU000A10IDIO", "SIBLING", "PEER0", "PEER1", "PEER2", "PEER3", "PEER4"}}
+        for dt, dm in peer_g4.items()
+    }
+    assert fn("RU000A10IDIO", "RU000A10IDIO_TQCB", bars, rgbi_bars=rgbi, alias="РЖД 1Р-50R", coupon_pct=16.0, peer_g4_by_date=sparse_peers) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=12.0, peer_g4_by_date=peer_g4) is None
+    assert fn("RU000A10CNY", "RU000A10CNY_TQCB", bars, rgbi_bars=rgbi, alias="Полюс CNY", coupon_pct=16.0, peer_g4_by_date=peer_g4) is None
+    assert fn("RU000A10IDIO", "RU000A10IDIO_TQCB", bars, rgbi_bars=rgbi, alias="РЖД 1Р-50R", coupon_pct=16.0, days_to_maturity=90, peer_g4_by_date=peer_g4) is None
+    bars_lv, rgbi_lv, dates_lv = _make_curve_bars(
+        count=34, base_yield=17.5, last_yield=18.2, last_value_rub=25_000_000.0, hist_value_rub=20_000_000.0, coupon_pct=16.0
+    )
+    assert fn("RU000A10IDIO", "RU000A10IDIO_TQCB", bars_lv, rgbi_bars=rgbi_lv, alias="РЖД 1Р-50R", coupon_pct=16.0, peer_g4_by_date={d: peer_g4[dates[i]] for i, d in enumerate(dates_lv)}) is None
+    flat_peers = {dt: {**dm, "RU000A10IDIO": ("RZD", 2.40)} for dt, dm in peer_g4.items()}
+    assert fn("RU000A10IDIO", "RU000A10IDIO_TQCB", bars, rgbi_bars=rgbi, alias="РЖД 1Р-50R", coupon_pct=16.0, peer_g4_by_date=flat_peers) is None
+    bars_rg, rgbi_rg, dates_rg = _make_curve_bars(
+        count=34, base_yield=17.5, last_yield=18.2, last_value_rub=60_000_000.0, hist_value_rub=20_000_000.0, coupon_pct=16.0, rgbi_last=107.5
+    )
+    assert fn("RU000A10IDIO", "RU000A10IDIO_TQCB", bars_rg, rgbi_bars=rgbi_rg, alias="РЖД 1Р-50R", coupon_pct=16.0, peer_g4_by_date={d: peer_g4[dates[i]] for i, d in enumerate(dates_rg)}) is None
+
+
+def test_ofz_kink_z30_vol_reclaim_long_fires_and_guards() -> None:
+    sig = "bond_ofz_kink_z30_vol_reclaim_long"
+    fn = bond_lab_patterns.detect_bond_ofz_kink_z30_vol_reclaim_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, dates = _make_curve_bars(
+        count=34,
+        base_yield=15.5,
+        last_yield=15.9,
+        last_dur=900.0,
+        prev_dur=901.0,
+        last_open=98.0,
+        last_high=98.6,
+        last_low=97.9,
+        last_close=98.4,
+        last_value_rub=60_000_000.0,
+        hist_value_rub=20_000_000.0,
+        coupon_pct=10.0,
+    )
+    curve = {}
+    for idx, dt in enumerate(dates):
+        kink = 0.28 if idx == len(dates) - 1 else (0.04 if idx % 2 == 0 else -0.04)
+        # Bracketed strictly between dur=500 and dur=1300 (span=800 in [80, 1600])
+        curve[dt] = (
+            ("SU26237RMFS6", 500.0, 15.0),
+            ("SU26224RMFS4", 900.0, 15.5 + kink),
+            ("SU26218RMFS6", 1300.0, 16.0),
+        )
+
+    cands = detect_bond_lab_candidates(
+        "SU26224RMFS4",
+        "SU26224RMFS4_TQOB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ОФЗ 26224",
+        coupon_pct=10.0,
+        duration_days=900.0,
+        days_to_maturity=1200,
+        ofz_curve_by_date=curve,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–15 торг. дн."
+    assert hits[0].confluence_score == 5
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Guards: missing curve, non-SU26, TQCB, low turnover (<40M), dur > 1500, wide bracket (>1600), low vol ratio (<1.5x)
+    assert fn("SU26224RMFS4", "SU26224RMFS4_TQOB", bars, rgbi_bars=rgbi, coupon_pct=10.0) is None
+    assert fn("SU29010RMFS4", "SU29010RMFS4_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0, ofz_curve_by_date=curve) is None
+    assert fn("SU26224RMFS4", "SU26224RMFS4_TQCB", bars, rgbi_bars=rgbi, coupon_pct=10.0, ofz_curve_by_date=curve) is None
+    bars_lv, rgbi_lv, _ = _make_curve_bars(
+        count=34, base_yield=15.5, last_yield=15.9, last_dur=900.0, prev_dur=901.0, last_value_rub=25_000_000.0, hist_value_rub=20_000_000.0, coupon_pct=10.0
+    )
+    assert fn("SU26224RMFS4", "SU26224RMFS4_TQOB", bars_lv, rgbi_bars=rgbi_lv, coupon_pct=10.0, ofz_curve_by_date=curve) is None
+    bars_ld, rgbi_ld, _ = _make_curve_bars(
+        count=34, base_yield=15.5, last_yield=15.9, last_dur=1700.0, prev_dur=1701.0, last_value_rub=60_000_000.0, hist_value_rub=20_000_000.0, coupon_pct=10.0
+    )
+    assert fn("SU26224RMFS4", "SU26224RMFS4_TQOB", bars_ld, rgbi_bars=rgbi_ld, coupon_pct=10.0, ofz_curve_by_date=curve) is None
+    wide_curve = {
+        dt: (
+            ("SU26237RMFS6", 200.0, 14.5),
+            ("SU26224RMFS4", 900.0, 15.5 + (0.28 if idx == len(dates) - 1 else (0.04 if idx % 2 == 0 else -0.04))),
+            ("SU26218RMFS6", 2100.0, 16.5),
+        )
+        for idx, dt in enumerate(dates)
+    }
+    assert fn("SU26224RMFS4", "SU26224RMFS4_TQOB", bars, rgbi_bars=rgbi, coupon_pct=10.0, ofz_curve_by_date=wide_curve) is None
