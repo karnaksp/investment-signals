@@ -104,6 +104,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
         analyzer_model: str = DEFAULT_ANALYZER_MODEL,
         timeout_seconds: float = 35.0,
         client: httpx.Client | None = None,
+        lightweight_signal_types: frozenset[str] = frozenset(),
     ) -> None:
         self._api_key = api_key.strip()
         self._gatekeeper_model = gatekeeper_model
@@ -111,6 +112,9 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
         self._timeout = timeout_seconds
         self._client = client or create_llm_http_client(timeout_seconds=timeout_seconds)
         self._retry_after = 0.0
+        self._lightweight_signal_types = frozenset(
+            s.strip().lower() for s in lightweight_signal_types if s.strip()
+        )
 
     @property
     def enabled(self) -> bool:
@@ -409,13 +413,16 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
 - "confidence_score": float (от 0.0 до 1.0)
 """
 
-        url = f"{GEMINI_API_BASE}/models/{self._analyzer_model}:generateContent"
+        use_lightweight = context.signal_type.strip().lower() in self._lightweight_signal_types
+        target_model = self._gatekeeper_model if use_lightweight else self._analyzer_model
+        max_tokens = 360 if use_lightweight else 600
+        url = f"{GEMINI_API_BASE}/models/{target_model}:generateContent"
         payload: dict[str, Any] = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"parts": [{"text": user_prompt}]}],
             "generationConfig": {
                 "responseMimeType": "application/json",
-                "maxOutputTokens": 600,
+                "maxOutputTokens": max_tokens,
                 "temperature": 0.1,
                 "thinkingConfig": {"thinkingBudget": 0},
             },
@@ -438,7 +445,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
 
             usage = data.get("usageMetadata", {})
             tokens_used = int(usage.get("totalTokenCount") or 0)
-            model_used = str(resp.extensions.get("gemini_model") or self._analyzer_model)
+            model_used = str(resp.extensions.get("gemini_model") or target_model)
 
             return LlmAnalysisResult(
                 has_catalyst=bool(parsed.get("has_catalyst")),

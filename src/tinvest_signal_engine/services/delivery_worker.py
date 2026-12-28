@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import gc
 import logging
 import os
 import tempfile
@@ -266,6 +267,7 @@ def main() -> None:
                             evaluate_fast_crypto_shadow_once(rc)
                         except Exception as exc:
                             logger.debug("OKX fast crypto tick error: %s", exc)
+                gc.collect()
 
         threading.Thread(
             target=_run_market_news_pulse,

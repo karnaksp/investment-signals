@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import ssl
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -705,7 +706,7 @@ class MultiSourceNewsPoller:
             ).strip()
             self._proxy_client = (
                 httpx.Client(
-                    timeout=httpx.Timeout(max(timeout_seconds, 7.0), connect=5.0),
+                    timeout=httpx.Timeout(max(timeout_seconds, 12.0), connect=6.0),
                     headers=headers,
                     follow_redirects=True,
                     proxy=resolved_proxy,
@@ -713,6 +714,7 @@ class MultiSourceNewsPoller:
                 if resolved_proxy
                 else self._direct_client
             )
+        self._proxy_sem = threading.Semaphore(4)
         self._etags: dict[str, str] = {}
         self._last_modified: dict[str, str] = {}
         self._skip_until: dict[str, float] = {}
@@ -734,10 +736,25 @@ class MultiSourceNewsPoller:
         if spec.name in self._last_modified:
             headers["If-Modified-Since"] = self._last_modified[spec.name]
         client = self._proxy_client if spec.use_proxy else self._direct_client
-        try:
-            return spec, client.get(spec.url, headers=headers), None
-        except Exception as exc:
-            return spec, None, exc
+        guard = self._proxy_sem if spec.use_proxy else contextlib.nullcontext()
+        transient = (
+            httpx.ReadError,
+            httpx.RemoteProtocolError,
+            httpx.ConnectError,
+            httpx.ConnectTimeout,
+        )
+        for attempt in range(2):
+            try:
+                with guard:
+                    return spec, client.get(spec.url, headers=headers), None
+            except transient as exc:
+                if attempt == 0:
+                    time.sleep(0.4)
+                    continue
+                return spec, None, exc
+            except Exception as exc:
+                return spec, None, exc
+        return spec, None, RuntimeError("unreachable")
 
     def poll_once(self) -> tuple[NewsCluster, ...]:
         now_mono = time.monotonic()

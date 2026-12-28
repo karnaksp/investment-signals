@@ -281,13 +281,19 @@ class ConfiguredDeliverySender:
             raise DeliveryFailure("delivery_timeout") from error
         except httpx.HTTPStatusError as error:
             code = error.response.status_code
+            desc = ""
+            with contextlib.suppress(Exception):
+                body = error.response.json()
+                if isinstance(body, dict):
+                    desc = str(body.get("description") or "")[:160]
             logger.warning(
-                "Delivery HTTP error signal_id=%s signal_type=%s dest=%s attempt=%s status=%s",
+                "Delivery HTTP error signal_id=%s signal_type=%s dest=%s attempt=%s status=%s description=%s",
                 signal.signal_id,
                 signal.signal_type,
                 task.destination_type,
                 task.attempt_count,
                 code,
+                desc,
             )
             raise DeliveryFailure(f"delivery_http_{code}") from error
         except httpx.RequestError as error:

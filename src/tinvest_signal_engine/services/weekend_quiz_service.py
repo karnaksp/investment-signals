@@ -232,6 +232,11 @@ def check_and_resolve_due_quiz_once(
         return False
     if ref_now < resolve_dt:
         return False
+    if (ref_now - resolve_dt) > timedelta(hours=24):
+        expired = WeekendQuizQuestion(**{**q.to_dict(), "status": "EXPIRED"})  # type: ignore[arg-type]
+        rc.set(KEY_QUIZ_ACTIVE, json.dumps(expired.to_dict(), ensure_ascii=False), ex=86_400)
+        logger.info("Expired stale unresolved quiz %s (>24h past resolve_at) without sending", q.quiz_id)
+        return False
 
     votes_raw = rc.hgetall(f"quiz:votes:{q.quiz_id}") or {}
     names_raw = rc.hgetall(f"quiz:names:{q.quiz_id}") or {}
@@ -258,6 +263,21 @@ def check_and_resolve_due_quiz_once(
         client = telegram_http_client()
         try:
             resp = client.post(f"https://api.telegram.org/bot{telegram_token}/sendMessage", json=payload)
+            if resp.status_code == 400 and "reply_to_message_id" in payload:
+                logger.warning(
+                    "Quiz reveal sendMessage returned HTTP 400 with reply_to_message_id (%s); retrying without reply_to",
+                    resp.text[:200],
+                )
+                payload.pop("reply_to_message_id", None)
+                resp = client.post(f"https://api.telegram.org/bot{telegram_token}/sendMessage", json=payload)
+            if resp.status_code == 400:
+                logger.warning(
+                    "Quiz reveal sendMessage returned permanent HTTP 400 (%s); marking FAILED_DELIVERY",
+                    resp.text[:200],
+                )
+                failed = WeekendQuizQuestion(**{**q.to_dict(), "status": "FAILED_DELIVERY"})  # type: ignore[arg-type]
+                rc.set(KEY_QUIZ_ACTIVE, json.dumps(failed.to_dict(), ensure_ascii=False), ex=86_400)
+                return False
             if resp.status_code != 200:
                 logger.warning("Quiz reveal sendMessage returned HTTP %s; will retry", resp.status_code)
                 return False

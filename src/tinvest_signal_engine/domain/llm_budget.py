@@ -31,6 +31,13 @@ def resolve_daily_token_budget(
     return parsed if parsed >= 0 else default
 
 
+def parse_lightweight_signal_types(raw: str | None) -> frozenset[str]:
+    """Parse comma-separated signal types routed to the lightweight LLM tier."""
+    if not raw:
+        return frozenset()
+    return frozenset(item.strip().lower() for item in str(raw).split(",") if item.strip())
+
+
 @dataclass(frozen=True, slots=True)
 class LlmBudgetPolicy:
     """Hard daily token budget split across product categories."""

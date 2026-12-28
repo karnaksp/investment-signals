@@ -17,6 +17,7 @@ from tinvest_signal_engine.adapters.news_provider import (
 from tinvest_signal_engine.application.signal_llm import (
     SignalLlmEnrichmentUseCase,
 )
+from tinvest_signal_engine.domain.llm_budget import parse_lightweight_signal_types
 
 logger = logging.getLogger(__name__)
 
@@ -58,11 +59,13 @@ def create_llm_enrichment_service(
     raw_timeout = float(os.getenv("GEMINI_TIMEOUT_SECONDS", str(timeout_seconds)))
     eff_timeout = max(raw_timeout, 35.0) if "pro" in eff_analyzer.lower() else raw_timeout
 
+    lightweight_types = parse_lightweight_signal_types(os.getenv("LLM_LIGHTWEIGHT_SIGNAL_TYPES"))
     analyzer = GeminiLlmAnalyzer(
         api_key=key,
         gatekeeper_model=eff_gatekeeper,
         analyzer_model=eff_analyzer,
         timeout_seconds=eff_timeout,
+        lightweight_signal_types=lightweight_types,
     )
 
     rss_provider = RssNewsProvider(rss_urls=rss_urls)
@@ -161,9 +164,10 @@ def create_llm_enrichment_service(
     )
 
     logger.info(
-        "Initialized Gemini LLM signal enrichment service (%s / %s, zero-token-gate=True, budget=%s)",
+        "Initialized Gemini LLM signal enrichment service (%s / %s, lightweight_types=%d, zero-token-gate=True, budget=%s)",
         eff_gatekeeper,
         eff_analyzer,
+        len(lightweight_types),
         budget_store is not None,
     )
     return use_case

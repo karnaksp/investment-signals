@@ -143,7 +143,7 @@ def collect_ruble_daily_positions_op(context):
         raise RuntimeError("Some ruble reports are unavailable; retrying without resending saved reports")
 
 
-@job(name="ruble_daily_positions_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "300"})
+@job(name="ruble_daily_positions_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "600"})
 def ruble_daily_positions_job():
     collect_ruble_daily_positions_op()
 
@@ -238,7 +238,7 @@ def publish_daily_channel_performance_dashboard_op(context) -> None:
 @job(
     name="daily_channel_performance_dashboard_job",
     executor_def=in_process_executor,
-    tags={"dagster/max_runtime": "300"},
+    tags={"dagster/max_runtime": "600"},
 )
 def daily_channel_performance_dashboard_job() -> None:
     publish_daily_channel_performance_dashboard_op()
@@ -410,7 +410,7 @@ def refresh_pattern_stats_op(context) -> None:
         context.log.warning("Channel performance cache prewarm skipped: %s", exc)
 
 
-@job(name="refresh_pattern_stats_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "180"})
+@job(name="refresh_pattern_stats_job", executor_def=in_process_executor, tags={"dagster/max_runtime": "600"})
 def refresh_pattern_stats_job() -> None:
     refresh_pattern_stats_op()
 

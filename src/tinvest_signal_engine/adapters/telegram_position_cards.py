@@ -1,6 +1,7 @@
 """Send one generated asset image, accessible caption, and optional LLM macro analysis reply."""
 
 import logging
+import re
 import time
 
 from tinvest_signal_engine.adapters.asset_position_cards import (
@@ -37,6 +38,25 @@ def send_position_card(
         data=data,
         files={"photo": (payload["commodity"] + ".png", photo, "image/png")},
     )
+    if response.status_code == 400:
+        desc = ""
+        try:
+            err_body = response.json()
+            if isinstance(err_body, dict):
+                desc = str(err_body.get("description") or "")[:160]
+        except Exception:
+            desc = ""
+        logger.warning(
+            "Telegram sendPhoto position card returned HTTP 400 (%s); retrying with plain caption",
+            desc,
+        )
+        plain_data = {k: v for k, v in data.items() if k != "parse_mode"}
+        plain_data["caption"] = re.sub(r"<[^>]+>", "", caption)[:900]
+        response = client.post(
+            f"https://api.telegram.org/bot{bot_token}/sendPhoto",
+            data=plain_data,
+            files={"photo": (payload["commodity"] + ".png", photo, "image/png")},
+        )
     response.raise_for_status()
     body = response.json()
     if not body.get("ok"):
