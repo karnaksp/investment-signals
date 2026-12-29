@@ -12,7 +12,7 @@ import calendar
 import math
 import statistics
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
@@ -35507,21 +35507,83 @@ def _clip_105(value: float, lo: float = -2.0, hi: float = 2.0) -> float:
     return lo if value < lo else (hi if value > hi else value)
 
 
+_MSK_OFFSET = timedelta(hours=3)
+
+
+def _msk_day_bounds(day_iso: str, tzinfo: object = UTC) -> tuple[datetime, datetime]:
+    d = date.fromisoformat(day_iso)
+    start_utc = datetime(d.year, d.month, d.day, tzinfo=tzinfo) - _MSK_OFFSET  # type: ignore[arg-type]
+    return start_utc, start_utc + timedelta(days=1)
+
+
+def _is_bars_chronological(bars: Sequence[TradeBar5m]) -> bool:
+    n = len(bars)
+    return n >= 2 and bars[0].ts <= bars[n // 2].ts <= bars[-1].ts
+
+
+def _last_valid_bar_if_at_least_two(
+    raw_bars: Sequence[TradeBar5m],
+) -> TradeBar5m | None:
+    """Return the last finite positive-close bar if >= 2 valid bars exist, scanning from the end."""
+    last_bar: TradeBar5m | None = None
+    for b in reversed(raw_bars):
+        if (
+            math.isfinite(b.close)
+            and b.close > 0.0
+            and math.isfinite(b.sum_qty)
+            and b.sum_qty >= 0.0
+        ):
+            if last_bar is None:
+                last_bar = b
+            else:
+                return last_bar
+    return None
+
+
 def _prev_weekday_in_bars(
     bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
     target_day: str,
 ) -> str | None:
     """Strictly causal previous weekday ISO date present in bars_by_inst."""
-    best: str | None = None
+    target_date = date.fromisoformat(target_day)
+    best_date: date | None = None
+    best_cutoff_utc: datetime | None = None
+    target_utc_aware = datetime(target_date.year, target_date.month, target_date.day, tzinfo=UTC) - _MSK_OFFSET
+    target_utc_naive = datetime(target_date.year, target_date.month, target_date.day) - _MSK_OFFSET
     for bars in bars_by_inst.values():
-        for b in bars:
-            bmsk = b.ts + timedelta(hours=3)
-            if bmsk.weekday() >= 5:
-                continue
-            d_iso = bmsk.strftime("%Y-%m-%d")
-            if d_iso < target_day and (best is None or d_iso > best):
-                best = d_iso
-    return best
+        if not bars:
+            continue
+        is_aware = bars[0].ts.tzinfo is not None
+        target_start = target_utc_aware if is_aware else target_utc_naive
+        if _is_bars_chronological(bars):
+            for b in reversed(bars):
+                ts = b.ts
+                if ts >= target_start:
+                    continue
+                if best_cutoff_utc is not None and ts < best_cutoff_utc:
+                    break
+                d = (ts + _MSK_OFFSET).date()
+                if d.weekday() < 5:
+                    if best_date is None or d > best_date:
+                        best_date = d
+                        best_cutoff_utc = (
+                            datetime(d.year, d.month, d.day, tzinfo=bars[0].ts.tzinfo) - _MSK_OFFSET
+                        )
+                    break
+        else:
+            for b in bars:
+                ts = b.ts
+                if ts >= target_start:
+                    continue
+                if best_cutoff_utc is not None and ts < best_cutoff_utc:
+                    continue
+                d = (ts + _MSK_OFFSET).date()
+                if d.weekday() < 5 and (best_date is None or d > best_date):
+                    best_date = d
+                    best_cutoff_utc = (
+                        datetime(d.year, d.month, d.day, tzinfo=bars[0].ts.tzinfo) - _MSK_OFFSET
+                    )
+    return best_date.isoformat() if best_date is not None else None
 
 
 def _extract_day_ret_series_and_p10(
@@ -35532,14 +35594,21 @@ def _extract_day_ret_series_and_p10(
     hourly_only: bool = False,
 ) -> tuple[float | None, dict[int, float]]:
     """Return (p10, {em: bps_vs_p10}) on day_iso up to max_end_m MSK."""
+    if not bars:
+        return None, {}
+    d = date.fromisoformat(day_iso)
+    if d.weekday() >= 5:
+        return None, {}
+    day_start, day_end = _msk_day_bounds(day_iso, tzinfo=bars[0].ts.tzinfo)
     p10: float | None = None
     closes: dict[int, float] = {}
     for b in bars:
+        ts = b.ts
+        if ts < day_start or ts >= day_end:
+            continue
         if not (math.isfinite(b.close) and b.close > 0.0 and math.isfinite(b.sum_qty) and b.sum_qty >= 0.0):
             continue
-        bmsk = b.ts + timedelta(hours=3)
-        if bmsk.weekday() >= 5 or bmsk.strftime("%Y-%m-%d") != day_iso:
-            continue
+        bmsk = ts + _MSK_OFFSET
         em = bmsk.hour * 60 + bmsk.minute + 5
         if 595 <= em <= 610 and p10 is None:
             p10 = float(b.close)
@@ -35571,12 +35640,13 @@ def _front_day_ret_and_p10_by_root(
         for inst in sorted(bars_by_inst):
             if not _is_cbr_forts_root(inst.strip().upper(), root_u):
                 continue
-            cnt_day = sum(
-                1 for b in bars_by_inst[inst]
-                if (b.ts + timedelta(hours=3)).strftime("%Y-%m-%d") == day_iso
-            )
+            inst_bars = bars_by_inst[inst]
+            if not inst_bars:
+                continue
+            day_start, day_end = _msk_day_bounds(day_iso, tzinfo=inst_bars[0].ts.tzinfo)
+            cnt_day = sum(1 for b in inst_bars if day_start <= b.ts < day_end)
             if cnt_day > best_cnt:
-                p10, ser = _extract_day_ret_series_and_p10(bars_by_inst[inst], day_iso, max_end_m)
+                p10, ser = _extract_day_ret_series_and_p10(inst_bars, day_iso, max_end_m)
                 if p10 is not None and len(ser) >= min_bars:
                     best_cnt = cnt_day
                     best_item = (p10, ser)
@@ -64497,38 +64567,49 @@ def _eval_core25_resup_150(
         inst_u = inst.strip().upper()
         if inst_u not in ALPHA_LAB_CORE_25_TQBR:
             continue
-        bars = [
-            b
-            for b in bars_by_inst[inst]
-            if math.isfinite(b.close)
-            and b.close > 0.0
-            and math.isfinite(b.sum_qty)
-            and b.sum_qty >= 0.0
-        ]
-        if len(bars) < 2:
+        raw_bars = bars_by_inst[inst]
+        cur = _last_valid_bar_if_at_least_two(raw_bars)
+        if cur is None:
             continue
-        cur = bars[-1]
-        msk = cur.ts + timedelta(hours=3)
+        msk = cur.ts + _MSK_OFFSET
         if msk.weekday() >= 5:
             continue
         cur_end_m = msk.hour * 60 + msk.minute + 5
         if not (cur_min_lo <= cur_end_m <= cur_min_hi):
             continue
-        d_iso = msk.strftime("%Y-%m-%d")
+        d_iso = msk.date().isoformat()
         if d_iso in cbr_key_rate_dates:
             return []
         if cur.spread_bps is not None and (
             not math.isfinite(cur.spread_bps) or cur.spread_bps > max_entry_spread_bps
         ):
             continue
+        day_start, day_end = _msk_day_bounds(d_iso, tzinfo=cur.ts.tzinfo)
         anchor_px: float | None = None
-        for b in bars[:-1]:
-            bm = b.ts + timedelta(hours=3)
-            if bm.strftime("%Y-%m-%d") != d_iso:
+        seen_cur = False
+        is_sorted = _is_bars_chronological(raw_bars)
+        for b in reversed(raw_bars):
+            if not seen_cur:
+                if b is cur:
+                    seen_cur = True
                 continue
+            ts = b.ts
+            if is_sorted and ts < day_start:
+                break
+            if ts < day_start or ts >= day_end:
+                continue
+            if not (
+                math.isfinite(b.close)
+                and b.close > 0.0
+                and math.isfinite(b.sum_qty)
+                and b.sum_qty >= 0.0
+            ):
+                continue
+            bm = ts + _MSK_OFFSET
             em = bm.hour * 60 + bm.minute + 5
             if anchor_min_lo <= em <= anchor_min_hi:
                 anchor_px = b.close
+                break
         if anchor_px is None or anchor_px <= 0.0:
             continue
         raw_pre_bps = (cur.close / anchor_px - 1.0) * 10_000.0
@@ -65052,22 +65133,15 @@ def _eval_forts_air_151(
         inst_u = inst.strip().upper()
         if not any(_is_cbr_forts_root(inst_u, r) for r in _ALL6_ROOTS):
             continue
-        bars = [
-            b
-            for b in bars_by_inst[inst]
-            if math.isfinite(b.close)
-            and b.close > 0.0
-            and math.isfinite(b.sum_qty)
-            and b.sum_qty >= 0.0
-        ]
-        if len(bars) < 2:
+        cur = _last_valid_bar_if_at_least_two(bars_by_inst[inst])
+        if cur is None:
             continue
-        msk = bars[-1].ts + timedelta(hours=3)
+        msk = cur.ts + _MSK_OFFSET
         if msk.weekday() >= 5:
             continue
         cur_end_m = msk.hour * 60 + msk.minute + 5
         if (cur_min_end - 5) <= cur_end_m <= cur_min_end:
-            d_iso = msk.strftime("%Y-%m-%d")
+            d_iso = msk.date().isoformat()
             if d_iso not in cbr_key_rate_dates:
                 target_day = d_iso
                 break

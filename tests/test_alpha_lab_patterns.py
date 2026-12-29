@@ -22149,3 +22149,47 @@ def test_iter191_wmef8_and_sizing_smoke() -> None:
         assert val is not None and math.isfinite(val)
     assert _wmef8_from_rets({600 + 10 * i: 0.0 for i in range(18)}) is None
     assert _wmef8_from_rets({600 + 10 * i: float(i) for i in range(5)}) is None
+
+
+def test_fast_bar_helpers_match_exact_msk_bounds_and_edge_cases() -> None:
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        _extract_day_ret_series_and_p10,
+        _last_valid_bar_if_at_least_two,
+        _prev_weekday_in_bars,
+    )
+
+    def _tb(y: int, m: int, d: int, hh: int, mm: int, close: float, qty: float = 10.0) -> TradeBar5m:
+        return TradeBar5m(ts=datetime(y, m, d, hh, mm, tzinfo=UTC), close=close, sum_qty=qty, sum_pv=qty * close, n_trades=5)
+
+    # _last_valid_bar_if_at_least_two skips trailing invalid bars and requires >= 2 valid bars.
+    assert _last_valid_bar_if_at_least_two([]) is None
+    assert _last_valid_bar_if_at_least_two([_tb(2026, 12, 28, 7, 0, 100.0)]) is None
+    b1 = _tb(2026, 12, 28, 7, 0, 100.0)
+    b2 = _tb(2026, 12, 28, 7, 5, 101.0)
+    b_nan = _tb(2026, 12, 28, 7, 10, float("nan"))
+    b_zero = _tb(2026, 12, 28, 7, 15, 0.0)
+    assert _last_valid_bar_if_at_least_two([b1, b2, b_nan, b_zero]) is b2
+
+    # _prev_weekday_in_bars skips Sat/Sun and handles both sorted and unsorted series.
+    fri = _tb(2026, 12, 25, 10, 0, 100.0)
+    sat = _tb(2026, 12, 26, 10, 0, 100.0)
+    sun = _tb(2026, 12, 27, 10, 0, 100.0)
+    mon = _tb(2026, 12, 28, 10, 0, 100.0)
+    assert _prev_weekday_in_bars({"SBER_TQBR": [fri, sat, sun, mon]}, "2026-12-28") == "2026-12-25"
+    assert _prev_weekday_in_bars({"SBER_TQBR": [mon, fri, sun, sat]}, "2026-12-28") == "2026-12-25"
+    assert _prev_weekday_in_bars({"SBER_TQBR": [sat, sun, mon]}, "2026-12-28") is None
+
+    # _extract_day_ret_series_and_p10 respects exact MSK date bounds & ignores weekends/other days.
+    bars = [
+        _tb(2026, 12, 27, 20, 55, 50.0),   # 2026-12-27 23:55 MSK (Sunday - ignored)
+        _tb(2026, 12, 28, 6, 55, 100.0),   # 2026-12-28 09:55 MSK (end_m=600 -> p10 & 600)
+        _tb(2026, 12, 28, 7, 5, 101.0),    # 2026-12-28 10:05 MSK (end_m=610 -> +100 bps)
+        _tb(2026, 12, 28, 7, 10, float("nan")),
+        _tb(2026, 12, 28, 21, 0, 200.0),   # 2026-12-29 00:00 MSK (next MSK day - ignored)
+    ]
+    p10, ser = _extract_day_ret_series_and_p10(bars, "2026-12-28", 700)
+    assert p10 == 100.0
+    assert list(ser.keys()) == [600, 610]
+    assert ser[600] == pytest.approx(0.0)
+    assert ser[610] == pytest.approx(100.0)
+    assert _extract_day_ret_series_and_p10(bars, "2026-12-27", 700) == (None, {})

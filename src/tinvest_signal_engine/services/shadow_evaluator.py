@@ -304,6 +304,7 @@ def _evaluate_live_futures_traps(
         _, ch_db, _, _ = _clickhouse_config()
         ch_db = _safe_ch_db(ch_db)
         since = (ts - timedelta(minutes=90)).strftime("%Y-%m-%d %H:%M:%S")
+        since_date = (ts - timedelta(minutes=90)).strftime("%Y-%m-%d")
         tqbr_in = ", ".join(f"'{inst}'" for inst in TOP10_TQBR_SHADOW)
         sql = f"""
         SELECT
@@ -326,7 +327,8 @@ def _evaluate_live_futures_traps(
                    ((toFloat64(ask_price) - toFloat64(bid_price)) / ((toFloat64(bid_price) + toFloat64(ask_price)) / 2.0)) * 10000.0,
                    -1.0) AS spread_bps
             FROM {ch_db}.market_reference_ticks
-            WHERE event_at >= toDateTime('{since}')
+            WHERE toDate(event_at) >= toDate('{since_date}')
+              AND event_at >= toDateTime('{since}')
               AND (endsWith(instrument_id, '_SPBFUT') OR instrument_id IN ({tqbr_in}))
         )
         WHERE px > 0
@@ -392,6 +394,7 @@ def _evaluate_live_alpha_lab_patterns(
     rc: Any,
     *,
     ts: datetime,
+    use_live_emit_ts: bool = False,
 ) -> list[dict[str, object]]:
     """Throttled 5m ClickHouse query evaluating Alpha Pattern Lab detectors on 10m bars (SHADOW-only)."""
     if not is_main_session_msk(ts):
@@ -491,7 +494,7 @@ def _evaluate_live_alpha_lab_patterns(
             if prev is None or (last_bar.ts, last_bar.sum_pv) > prev:
                 latest_pv_by_ticker[tkr_key] = (last_bar.ts, float(last_bar.sum_pv))
         macro_cal = _load_macro_event_calendar(rc)
-        for det in evaluate_alpha_lab_iter5_5m_universe(
+        detections = evaluate_alpha_lab_iter5_5m_universe(
             flow_by_inst,
             cbr_key_rate_dates=macro_cal.cbr_key_rate_dates,
             cpi_release_dates=macro_cal.cpi_release_dates,
@@ -502,9 +505,11 @@ def _evaluate_live_alpha_lab_patterns(
             us_ppi_release_dates=macro_cal.us_ppi_release_dates,
             us_retail_release_dates=macro_cal.us_retail_release_dates,
             ecb_accounts_release_dates=macro_cal.ecb_accounts_release_dates,
-        ):
+        )
+        emit_ts = datetime.now(tz=UTC) if use_live_emit_ts else ts
+        for det in detections:
             item: dict[str, object] = {
-                "at": ts.isoformat(),
+                "at": emit_ts.isoformat(),
                 "signal_type": det.signal_type,
                 "ticker": det.ticker,
                 "entry_price": det.entry_price,
@@ -551,6 +556,7 @@ def _evaluate_live_oi_squeeze_fade(
         _, ch_db, _, _ = _clickhouse_config()
         ch_db = _safe_ch_db(ch_db)
         since = (ts - timedelta(minutes=45)).strftime("%Y-%m-%d %H:%M:%S")
+        since_date = (ts - timedelta(minutes=45)).strftime("%Y-%m-%d")
         sql = f"""
         SELECT
             instrument_id,
@@ -562,6 +568,7 @@ def _evaluate_live_oi_squeeze_fade(
             ) AS px
         FROM {ch_db}.market_raw_events
         WHERE event_type IN ('open_interest', 'trade')
+          AND toDate(source_time) >= toDate('{since_date}')
           AND endsWith(instrument_id, '_SPBFUT')
           AND source_time >= toDateTime('{since}')
         GROUP BY instrument_id, ts
@@ -1960,7 +1967,8 @@ def evaluate_fast_crypto_shadow_once(rc: Any, *, now: datetime | None = None) ->
 
 def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
     """Evaluate calibrated shadow Russian-market & cross-venue detectors (24/7 for crypto/weekend Neo)."""
-    ts = now or datetime.now(tz=UTC)
+    live_clock = now is None
+    ts = datetime.now(tz=UTC) if live_clock else now
     phase = classify_moex_session_phase(ts)
     prices = _load_json_dict(rc, KEY_MOEX_PRICES)
     if not prices:
@@ -2142,7 +2150,11 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
             "tqbr_bear_trap_long",
         )
     ):
-        triggers.extend(_evaluate_live_futures_traps(rc, ts=ts))
+        triggers.extend(
+            _evaluate_live_futures_traps(
+                rc, ts=(datetime.now(tz=UTC) if live_clock else ts)
+            )
+        )
 
     # 5. Wave 2 calibrated detectors (open reversion, 3d dump bounce, VWAP pullback, regime ORB, OI squeeze fade)
     regime_dict = _load_json_dict(rc, "market:regime:latest")
@@ -2258,16 +2270,33 @@ def evaluate_live_shadow_once(rc: Any, *, now: datetime | None = None) -> int:
         resolve_effective_shadow_mode(st, policy_state=policy_state, manual_overrides=manual_overrides) != "OFF"
         for st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
     ):
-        triggers.extend(_evaluate_live_alpha_lab_patterns(rc, ts=ts))
+        triggers.extend(
+            _evaluate_live_alpha_lab_patterns(
+                rc,
+                ts=(datetime.now(tz=UTC) if live_clock else ts),
+                use_live_emit_ts=live_clock,
+            )
+        )
 
     if in_main and resolve_effective_shadow_mode(
         "oi_short_squeeze_fade_short",
         policy_state=policy_state,
         manual_overrides=manual_overrides,
     ) != "OFF":
-        triggers.extend(_evaluate_live_oi_squeeze_fade(rc, ts=ts))
+        triggers.extend(
+            _evaluate_live_oi_squeeze_fade(
+                rc, ts=(datetime.now(tz=UTC) if live_clock else ts)
+            )
+        )
 
-    triggers.extend(_evaluate_cross_venue_triggers(rc, prices, ts=ts, weekend_only=False))
+    triggers.extend(
+        _evaluate_cross_venue_triggers(
+            rc,
+            prices,
+            ts=(datetime.now(tz=UTC) if live_clock else ts),
+            weekend_only=False,
+        )
+    )
     return _persist_shadow_triggers(
         rc,
         triggers,

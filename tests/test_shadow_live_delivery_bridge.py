@@ -472,3 +472,53 @@ def test_enqueue_live_shadow_signals_fetches_missing_5m_notional(
     assert by_tk["SBER"]["window_notional"] == pytest.approx(12_000_000.0)
     assert by_tk["SBER"]["window_notional_currency"] == "price_units"
     assert all(p.signal.signal_schema_version == "1.0.0" for p in persisted)
+
+
+def test_alpha_lab_live_emit_ts_uses_completion_time_when_enabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    class _FakeRedis:
+        def set(self, *_args: Any, **_kwargs: Any) -> bool:
+            return True
+
+        def get(self, *_args: Any, **_kwargs: Any) -> None:
+            return None
+
+    start_ts = datetime(2026, 12, 29, 8, 52, 29, tzinfo=UTC)
+    finish_ts = datetime(2026, 12, 29, 8, 55, 1, tzinfo=UTC)
+    fake_det = SimpleNamespace(
+        signal_type="ml_vwap_regime_rsj_long",
+        ticker="GZU7",
+        entry_price=10120.0,
+        reason_ru="test",
+    )
+
+    monkeypatch.setattr(
+        "tinvest_signal_engine.services.phase6_audit._clickhouse_config",
+        lambda: ("http://ch", "signal_engine", "u", "p"),
+    )
+    monkeypatch.setattr(
+        "tinvest_signal_engine.services.phase6_audit._ch_query",
+        lambda _sql: [],
+    )
+    monkeypatch.setattr(
+        se,
+        "evaluate_alpha_lab_iter5_5m_universe",
+        lambda *_args, **_kwargs: [fake_det],
+    )
+    monkeypatch.setattr(
+        se,
+        "datetime",
+        type(
+            "_FakeDT",
+            (datetime,),
+            {"now": classmethod(lambda cls, tz=None: finish_ts)},
+        ),
+    )
+
+    det_out = se._evaluate_live_alpha_lab_patterns(_FakeRedis(), ts=start_ts, use_live_emit_ts=False)
+    live_out = se._evaluate_live_alpha_lab_patterns(_FakeRedis(), ts=start_ts, use_live_emit_ts=True)
+    assert det_out[0]["at"] == start_ts.isoformat()
+    assert live_out[0]["at"] == finish_ts.isoformat()
