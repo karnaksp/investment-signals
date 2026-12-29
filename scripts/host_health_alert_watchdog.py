@@ -8,6 +8,7 @@ with zero changes to application containers or runtime secrets.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import html
@@ -18,7 +19,6 @@ import re
 import shutil
 import subprocess
 import sys
-import time
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener, urlopen
@@ -37,6 +37,18 @@ DEFAULT_OUTBOX_STUCK_MINUTES = 10
 DEFAULT_OUTBOX_ERROR_LOOKBACK_MINUTES = 30
 DEFAULT_SIGNAL_STALL_MINUTES = 45
 DEFAULT_SIGNAL_ACTIVE_DAY_MIN = 20
+DEFAULT_LOAD5_MAX_PER_CPU = 2.5
+DEFAULT_DETECTOR_LOG_WINDOW_MINUTES = 15
+DEFAULT_DETECTOR_FAST_FORWARD_THRESHOLD = 3
+DEFAULT_DETECTOR_ROLLBACK_THRESHOLD = 3
+DEFAULT_INGESTOR_RECONNECT_THRESHOLD = 3
+DEFAULT_INGESTOR_CANDLE_FLOOD_THRESHOLD = 3000
+DEFAULT_PROCESSED_EVENTS_MAX_MB = 5120.0
+DEFAULT_OBSERVATION_OUTBOX_MAX_MB = 2560.0
+DEFAULT_OBSERVATION_BACKLOG_THRESHOLD = 1000
+DEFAULT_OUTCOME_QUEUE_DUE_THRESHOLD = 50
+DEFAULT_OUTCOME_QUEUE_STALE_48H_THRESHOLD = 25
+DEFAULT_OUTCOME_EV_UNAVAIL_THRESHOLD = 50
 
 POLICY_DROP_ERROR_CODES: frozenset[str] = frozenset(
     {
@@ -55,6 +67,16 @@ _TOKEN_RE = re.compile(r"bot\d+:[A-Za-z0-9_-]+")
 _DAGSTER_FAIL_RE = re.compile(
     r"dagster\s*-\s*ERROR\s*-\s*([A-Za-z0-9_.-]+)\s*-\s*([0-9a-f-]{8,36})\s*-.*RUN_FAILURE"
 )
+_DETECTOR_FF_RE = re.compile(
+    r"Fast-forwarded stale partition\s+\S+:(\d+)\s+\(lag\s+([0-9.]+)s"
+)
+_DETECTOR_ROLLBACK_RE = re.compile(
+    r"cold-reset after processing rollback|batch rewind failed|Could not rewind failed detector batch"
+)
+_INGESTOR_RECONNECT_RE = re.compile(
+    r"Starting raw ingestor|RST_STREAM|Market data stream crashed|forcing broker stream reconnect"
+)
+_INGESTOR_CANDLE_FLOOD_RE = re.compile(r"Recovered\s+(\d+)\s+minute candles")
 
 
 @dataclass(frozen=True)
@@ -346,6 +368,9 @@ def collect_resource_issues(
     disk_max_pct: float = DEFAULT_DISK_MAX_PCT,
     min_mem_available_mb: float = DEFAULT_MIN_MEM_AVAILABLE_MB,
     meminfo_path: str = "/proc/meminfo",
+    load5_max_per_cpu: float = 0.0,
+    loadavg_fn: Callable[[], tuple[float, float, float]] = os.getloadavg,
+    cpu_count_fn: Callable[[], int | None] = os.cpu_count,
 ) -> list[LevelIssue]:
     issues: list[LevelIssue] = []
     usage = shutil.disk_usage(disk_path)
@@ -367,7 +392,113 @@ def collect_resource_issues(
                 summary=f"Мало свободной RAM: {mem_mb:.0f} МБ (порог {min_mem_available_mb:.0f} МБ)",
             )
         )
+    if load5_max_per_cpu > 0:
+        cpus = max(1, int(cpu_count_fn() or 1))
+        load1, load5, load15 = loadavg_fn()
+        limit = cpus * load5_max_per_cpu
+        if load5 >= limit:
+            issues.append(
+                LevelIssue(
+                    key="cpu:load_avg",
+                    summary=(
+                        f"Высокая нагрузка CPU: load {load1:.1f}/{load5:.1f}/{load15:.1f} "
+                        f"на {cpus} vCPU (порог 5м: {limit:.1f})"
+                    ),
+                )
+            )
     return issues
+
+
+def parse_detector_log_issues(
+    log_text: str,
+    *,
+    window_minutes: int = DEFAULT_DETECTOR_LOG_WINDOW_MINUTES,
+    ff_threshold: int = DEFAULT_DETECTOR_FAST_FORWARD_THRESHOLD,
+    rollback_threshold: int = DEFAULT_DETECTOR_ROLLBACK_THRESHOLD,
+) -> list[LevelIssue]:
+    issues: list[LevelIssue] = []
+    ff_matches = _DETECTOR_FF_RE.findall(log_text)
+    if len(ff_matches) >= ff_threshold:
+        partitions = sorted({m[0] for m in ff_matches})
+        max_lag = max(float(m[1]) for m in ff_matches)
+        parts_str = ",".join(partitions)
+        issues.append(
+            LevelIssue(
+                key="pipeline:detector_fast_forward",
+                summary=(
+                    f"Лаг detector-1: {len(ff_matches)} fast-forward за {window_minutes} мин "
+                    f"(партиции {parts_str}, макс. лаг {max_lag:.1f} с)"
+                ),
+            )
+        )
+    rollback_count = len(_DETECTOR_ROLLBACK_RE.findall(log_text))
+    if rollback_count >= rollback_threshold:
+        issues.append(
+            LevelIssue(
+                key="pipeline:detector_rollbacks",
+                summary=(
+                    f"Откаты батчей detector-1: {rollback_count} за {window_minutes} мин "
+                    "(проверь логи detector/Postgres)"
+                ),
+            )
+        )
+    return issues
+
+
+def parse_ingestor_log_issues(
+    log_text: str,
+    *,
+    window_minutes: int = DEFAULT_DETECTOR_LOG_WINDOW_MINUTES,
+    reconnect_threshold: int = DEFAULT_INGESTOR_RECONNECT_THRESHOLD,
+    candle_flood_threshold: int = DEFAULT_INGESTOR_CANDLE_FLOOD_THRESHOLD,
+) -> list[LevelIssue]:
+    issues: list[LevelIssue] = []
+    reconnect_count = len(_INGESTOR_RECONNECT_RE.findall(log_text))
+    if reconnect_count >= reconnect_threshold:
+        issues.append(
+            LevelIssue(
+                key="pipeline:ingestor_reconnect_storm",
+                summary=(
+                    f"Шторм реконнектов ingestor-1: {reconnect_count} событий "
+                    f"за {window_minutes} мин"
+                ),
+            )
+        )
+    candle_counts = [int(m) for m in _INGESTOR_CANDLE_FLOOD_RE.findall(log_text)]
+    if candle_counts:
+        max_candles = max(candle_counts)
+        if max_candles >= candle_flood_threshold:
+            issues.append(
+                LevelIssue(
+                    key="pipeline:ingestor_candle_flood",
+                    summary=(
+                        f"Массовый backfill свечей ingestor-1: {max_candles} свечей "
+                        f"за реконнект (порог {candle_flood_threshold})"
+                    ),
+                    immediate=True,
+                )
+            )
+    return issues
+
+
+def parse_outcome_worker_log_issues(
+    log_text: str,
+    *,
+    window_minutes: int = DEFAULT_DETECTOR_LOG_WINDOW_MINUTES,
+    ev_unavail_threshold: int = DEFAULT_OUTCOME_EV_UNAVAIL_THRESHOLD,
+) -> list[LevelIssue]:
+    count = log_text.count("EVIDENCE_VERSION_UNAVAILABLE")
+    if count >= ev_unavail_threshold:
+        return [
+            LevelIssue(
+                key="pipeline:outcome_evidence_unavailable",
+                summary=(
+                    f"outcome-worker-1 зациклен: {count} ошибок "
+                    f"EVIDENCE_VERSION_UNAVAILABLE за {window_minutes} мин"
+                ),
+            )
+        ]
+    return []
 
 
 def parse_dagster_run_failures(log_text: str, container: str) -> list[EventIssue]:
@@ -410,6 +541,17 @@ def collect_isp_pipeline_issues(
     err_min = int(cfg.get("outbox_error_lookback_minutes") or DEFAULT_OUTBOX_ERROR_LOOKBACK_MINUTES)
     stall_min = int(cfg.get("signal_stall_minutes") or DEFAULT_SIGNAL_STALL_MINUTES)
     active_day_min = int(cfg.get("signal_active_day_min") or DEFAULT_SIGNAL_ACTIVE_DAY_MIN)
+    pe_max_mb = float(cfg.get("processed_events_max_mb") or DEFAULT_PROCESSED_EVENTS_MAX_MB)
+    obs_max_mb = float(cfg.get("observation_outbox_max_mb") or DEFAULT_OBSERVATION_OUTBOX_MAX_MB)
+    obs_backlog_thr = int(
+        cfg.get("observation_backlog_threshold") or DEFAULT_OBSERVATION_BACKLOG_THRESHOLD
+    )
+    outq_due_thr = int(
+        cfg.get("outcome_queue_due_threshold") or DEFAULT_OUTCOME_QUEUE_DUE_THRESHOLD
+    )
+    outq_stale_thr = int(
+        cfg.get("outcome_queue_stale_48h_threshold") or DEFAULT_OUTCOME_QUEUE_STALE_48H_THRESHOLD
+    )
 
     sql = f"""
 SELECT 'STUCK', count(*)::text, COALESCE(to_char(min(created_at) AT TIME ZONE 'Europe/Moscow', 'HH24:MI'), ''), '', ''
@@ -435,6 +577,23 @@ SELECT 'SIG',
        '', ''
 FROM market_signals
 WHERE detected_at >= now() - interval '24 hours';
+
+SELECT 'PGSIZE', relname,
+       round(pg_total_relation_size(relid) / 1048576.0, 1)::text,
+       round(pg_indexes_size(relid) / 1048576.0, 1)::text, ''
+FROM pg_stat_user_tables
+WHERE relname IN ('processed_events', 'detector_observation_outbox');
+
+SELECT 'OBSBK', count(*)::text, '', '', ''
+FROM detector_observation_outbox
+WHERE status IN ('pending', 'failed')
+  AND created_at < now() - interval '30 minutes';
+
+SELECT 'OUTQ',
+       count(*) FILTER (WHERE eligible_at <= now())::text,
+       count(*) FILTER (WHERE eligible_at <= now() AND enqueued_at < now() - interval '48 hours')::text,
+       '', ''
+FROM signal_outcome_work_queue;
 """
     proc = _run_cmd(
         [
@@ -504,11 +663,134 @@ WHERE detected_at >= now() - interval '24 hours';
                             ),
                         )
                     )
+            elif tag == "PGSIZE":
+                relname = parts[1]
+                try:
+                    total_mb = float(parts[2])
+                    idx_mb = float(parts[3])
+                except ValueError:
+                    continue
+                if relname == "processed_events" and total_mb >= pe_max_mb:
+                    level_issues.append(
+                        LevelIssue(
+                            key="pipeline:pg_processed_events_bloat",
+                            summary=(
+                                f"Разрослась таблица processed_events: {total_mb:.0f} МБ "
+                                f"(индексы {idx_mb:.0f} МБ, порог {pe_max_mb:.0f} МБ)"
+                            ),
+                        )
+                    )
+                elif relname == "detector_observation_outbox" and total_mb >= obs_max_mb:
+                    level_issues.append(
+                        LevelIssue(
+                            key="pipeline:pg_observation_outbox_bloat",
+                            summary=(
+                                f"Разрослась таблица detector_observation_outbox: {total_mb:.0f} МБ "
+                                f"(индексы {idx_mb:.0f} МБ, порог {obs_max_mb:.0f} МБ)"
+                            ),
+                        )
+                    )
+            elif tag == "OBSBK":
+                try:
+                    obs_cnt = int(parts[1])
+                except ValueError:
+                    continue
+                if obs_cnt >= obs_backlog_thr:
+                    level_issues.append(
+                        LevelIssue(
+                            key="pipeline:observation_outbox_backlog",
+                            summary=(
+                                "Застряла выгрузка наблюдений (detector_observation_outbox): "
+                                f"{obs_cnt} записей pending/failed старше 30 мин"
+                            ),
+                        )
+                    )
+            elif tag == "OUTQ":
+                try:
+                    due_now = int(parts[1])
+                    stale_48h = int(parts[2])
+                except ValueError:
+                    continue
+                if due_now >= outq_due_thr or stale_48h >= outq_stale_thr:
+                    level_issues.append(
+                        LevelIssue(
+                            key="pipeline:outcome_queue_backlog",
+                            summary=(
+                                "Очередь signal_outcome_work_queue разрослась: "
+                                f"к обработке {due_now} (старше 48 ч: {stale_48h})"
+                            ),
+                        )
+                    )
 
     for container in cfg.get("dagster_log_containers") or []:
         log_proc = _run_cmd(["docker", "logs", "--since=15m", str(container)], timeout=20)
         combined = f"{log_proc.stdout}\n{log_proc.stderr}"
         event_issues.extend(parse_dagster_run_failures(combined, str(container)))
+
+    log_window_min = int(
+        cfg.get("detector_log_window_minutes") or DEFAULT_DETECTOR_LOG_WINDOW_MINUTES
+    )
+    detector_container = str(cfg.get("detector_log_container") or "").strip()
+    if detector_container:
+        log_proc = _run_cmd(
+            ["docker", "logs", f"--since={log_window_min}m", detector_container],
+            timeout=10,
+        )
+        combined = f"{log_proc.stdout}\n{log_proc.stderr}"
+        level_issues.extend(
+            parse_detector_log_issues(
+                combined,
+                window_minutes=log_window_min,
+                ff_threshold=int(
+                    cfg.get("detector_fast_forward_threshold")
+                    or DEFAULT_DETECTOR_FAST_FORWARD_THRESHOLD
+                ),
+                rollback_threshold=int(
+                    cfg.get("detector_rollback_threshold")
+                    or DEFAULT_DETECTOR_ROLLBACK_THRESHOLD
+                ),
+            )
+        )
+
+    ingestor_container = str(cfg.get("ingestor_log_container") or "").strip()
+    if ingestor_container:
+        log_proc = _run_cmd(
+            ["docker", "logs", f"--since={log_window_min}m", ingestor_container],
+            timeout=10,
+        )
+        combined = f"{log_proc.stdout}\n{log_proc.stderr}"
+        level_issues.extend(
+            parse_ingestor_log_issues(
+                combined,
+                window_minutes=log_window_min,
+                reconnect_threshold=int(
+                    cfg.get("ingestor_reconnect_threshold")
+                    or DEFAULT_INGESTOR_RECONNECT_THRESHOLD
+                ),
+                candle_flood_threshold=int(
+                    cfg.get("ingestor_candle_flood_threshold")
+                    or DEFAULT_INGESTOR_CANDLE_FLOOD_THRESHOLD
+                ),
+            )
+        )
+
+    outcome_container = str(cfg.get("outcome_worker_log_container") or "").strip()
+    if outcome_container:
+        log_proc = _run_cmd(
+            ["docker", "logs", f"--since={log_window_min}m", outcome_container],
+            timeout=10,
+        )
+        combined = f"{log_proc.stdout}\n{log_proc.stderr}"
+        level_issues.extend(
+            parse_outcome_worker_log_issues(
+                combined,
+                window_minutes=log_window_min,
+                ev_unavail_threshold=int(
+                    cfg.get("outcome_ev_unavail_threshold")
+                    or DEFAULT_OUTCOME_EV_UNAVAIL_THRESHOLD
+                ),
+            )
+        )
 
     return level_issues, event_issues
 
@@ -734,6 +1016,7 @@ def collect_all(
         disk_path=str(cfg.get("disk_path") or "/"),
         disk_max_pct=float(cfg.get("disk_max_pct") or DEFAULT_DISK_MAX_PCT),
         min_mem_available_mb=float(cfg.get("min_mem_available_mb") or DEFAULT_MIN_MEM_AVAILABLE_MB),
+        load5_max_per_cpu=float(cfg.get("load5_max_per_cpu") or 0.0),
     )
     pipe_level, pipe_events = collect_isp_pipeline_issues(cfg, now_utc)
     return [*docker_issues, *systemd_issues, *resource_issues, *pipe_level], pipe_events, new_restarts

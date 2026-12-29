@@ -6,8 +6,6 @@ from pathlib import Path
 from types import SimpleNamespace
 import sys
 
-import pytest
-
 _SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "host_health_alert_watchdog.py"
 _SPEC = importlib.util.spec_from_file_location("host_health_alert_watchdog", _SCRIPT_PATH)
 assert _SPEC is not None and _SPEC.loader is not None
@@ -160,3 +158,144 @@ def test_parse_dagster_run_failures_and_mid_session_msk() -> None:
     assert wd.is_mid_session_msk(datetime(2026, 12, 28, 6, 0, tzinfo=UTC)) is False
     # Sun 12:00 MSK (09:00 UTC) -> weekend
     assert wd.is_mid_session_msk(datetime(2026, 12, 27, 9, 0, tzinfo=UTC)) is False
+
+
+def test_collect_resource_issues_load5_per_cpu(tmp_path) -> None:
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemAvailable: 2048000 kB\n", encoding="utf-8")
+
+    # Disabled when load5_max_per_cpu == 0.
+    assert (
+        wd.collect_resource_issues(
+            disk_path=str(tmp_path),
+            disk_max_pct=99.9,
+            min_mem_available_mb=100.0,
+            meminfo_path=str(meminfo),
+            load5_max_per_cpu=0.0,
+            loadavg_fn=lambda: (20.0, 20.0, 20.0),
+            cpu_count_fn=lambda: 6,
+        )
+        == []
+    )
+    # Below threshold (14.9 < 15.0) -> no issue.
+    assert (
+        wd.collect_resource_issues(
+            disk_path=str(tmp_path),
+            disk_max_pct=99.9,
+            min_mem_available_mb=100.0,
+            meminfo_path=str(meminfo),
+            load5_max_per_cpu=2.5,
+            loadavg_fn=lambda: (16.0, 14.9, 12.0),
+            cpu_count_fn=lambda: 6,
+        )
+        == []
+    )
+    # At/above threshold (15.2 >= 15.0) -> cpu:load_avg.
+    issues = wd.collect_resource_issues(
+        disk_path=str(tmp_path),
+        disk_max_pct=99.9,
+        min_mem_available_mb=100.0,
+        meminfo_path=str(meminfo),
+        load5_max_per_cpu=2.5,
+        loadavg_fn=lambda: (16.3, 15.2, 14.1),
+        cpu_count_fn=lambda: 6,
+    )
+    assert len(issues) == 1
+    assert issues[0].key == "cpu:load_avg"
+    assert "16.3/15.2/14.1" in issues[0].summary
+
+
+def test_parse_detector_ingestor_and_outcome_logs() -> None:
+    det_ok = (
+        "WARNING Fast-forwarded stale partition marketdata.raw:0 (lag 95.1s > 90s)\n"
+        "WARNING Futures curve cold-reset after processing rollback\n"
+    )
+    assert wd.parse_detector_log_issues(det_ok, window_minutes=15, ff_threshold=3, rollback_threshold=3) == []
+
+    det_bad = (
+        "WARNING Fast-forwarded stale partition marketdata.raw:0 (lag 95.1s > 90s)\n"
+        "WARNING Fast-forwarded stale partition marketdata.raw:3 (lag 121.2s > 90s)\n"
+        "WARNING Fast-forwarded stale partition marketdata.raw:0 (lag 103.8s > 90s)\n"
+        "WARNING Futures curve cold-reset after processing rollback\n"
+        "ERROR Could not rewind failed detector batch\n"
+        "ERROR batch rewind failed\n"
+    )
+    det_issues = wd.parse_detector_log_issues(det_bad, window_minutes=15, ff_threshold=3, rollback_threshold=3)
+    assert {i.key for i in det_issues} == {"pipeline:detector_fast_forward", "pipeline:detector_rollbacks"}
+    ff_issue = next(i for i in det_issues if i.key == "pipeline:detector_fast_forward")
+    assert "партиции 0,3" in ff_issue.summary
+    assert "121.2 с" in ff_issue.summary
+
+    ing_bad = (
+        "INFO Starting raw ingestor for 126 instruments\n"
+        "ERROR RST_STREAM error code 8\n"
+        "ERROR Market data stream crashed\n"
+        "INFO Recovered 9009 minute candles from 2026-12-29T07:00:00+03:00\n"
+    )
+    ing_issues = wd.parse_ingestor_log_issues(
+        ing_bad, window_minutes=15, reconnect_threshold=3, candle_flood_threshold=3000
+    )
+    assert {i.key for i in ing_issues} == {
+        "pipeline:ingestor_reconnect_storm",
+        "pipeline:ingestor_candle_flood",
+    }
+    flood = next(i for i in ing_issues if i.key == "pipeline:ingestor_candle_flood")
+    assert flood.immediate is True
+    assert "9009" in flood.summary
+
+    ing_ok = (
+        "INFO Starting raw ingestor for 126 instruments\n"
+        "INFO Recovered 769 minute candles from 2026-12-29T10:11:00+03:00\n"
+    )
+    assert (
+        wd.parse_ingestor_log_issues(
+            ing_ok, window_minutes=15, reconnect_threshold=3, candle_flood_threshold=3000
+        )
+        == []
+    )
+
+    out_ok = "EVIDENCE_VERSION_UNAVAILABLE\n" * 10
+    assert wd.parse_outcome_worker_log_issues(out_ok, window_minutes=15, ev_unavail_threshold=50) == []
+    out_bad = "EVIDENCE_VERSION_UNAVAILABLE\n" * 52
+    out_issues = wd.parse_outcome_worker_log_issues(out_bad, window_minutes=15, ev_unavail_threshold=50)
+    assert len(out_issues) == 1
+    assert out_issues[0].key == "pipeline:outcome_evidence_unavailable"
+    assert "52" in out_issues[0].summary
+
+
+def test_collect_isp_pipeline_issues_parses_pgsize_obsbk_and_outq(monkeypatch) -> None:
+    stdout_bad = (
+        "STUCK\t0\t\t\t\n"
+        "PGSIZE\tprocessed_events\t5746.0\t3095.0\t\n"
+        "PGSIZE\tdetector_observation_outbox\t2610.5\t300.0\t\n"
+        "OBSBK\t1500\t\t\t\n"
+        "OUTQ\t90\t30\t\t\n"
+    )
+    stdout_ok = (
+        "STUCK\t0\t\t\t\n"
+        "PGSIZE\tprocessed_events\t4390.0\t1739.0\t\n"
+        "PGSIZE\tdetector_observation_outbox\t1822.0\t265.0\t\n"
+        "OBSBK\t10\t\t\t\n"
+        "OUTQ\t15\t2\t\t\n"
+    )
+    outputs = [stdout_bad, stdout_ok]
+
+    def fake_run(cmd, **_kwargs):
+        if cmd[:3] == ["docker", "exec", "-i"]:
+            return SimpleNamespace(returncode=0, stdout=outputs.pop(0), stderr="")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(wd, "_run_cmd", fake_run)
+    cfg = {"postgres_container": "pg-1"}
+    now = datetime(2026, 12, 29, 8, 0, tzinfo=UTC)
+
+    bad_issues, _ = wd.collect_isp_pipeline_issues(cfg, now)
+    assert {i.key for i in bad_issues} == {
+        "pipeline:pg_processed_events_bloat",
+        "pipeline:pg_observation_outbox_bloat",
+        "pipeline:observation_outbox_backlog",
+        "pipeline:outcome_queue_backlog",
+    }
+
+    ok_issues, _ = wd.collect_isp_pipeline_issues(cfg, now)
+    assert ok_issues == []
