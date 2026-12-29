@@ -501,7 +501,7 @@ def test_end_to_end_detector_cross_metal_and_pdh_persistence_and_delivery(
         _replace(
             enriched,
             detected_at=roll_ts,
-            payload={**enriched.payload, "window_notional": 100_000_000.0},
+            payload={**enriched.payload, "window_notional": 150_000_000.0},
         )
     )
     assert applied.payload["delivery_status"] == "delivered"

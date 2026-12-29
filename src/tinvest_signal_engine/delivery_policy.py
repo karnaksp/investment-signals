@@ -60,6 +60,31 @@ INFORMATIONAL_NOTIFICATION_TYPES = SESSION_SIGNAL_TYPES | _ALWAYS_TYPES | {
 MINIMUM_TRADING_NOTIONAL_RUB = 100_000_000.0
 GLOBAL_FUTURES_MIN_NOTIONAL_RUB = 40_000_000.0
 GLOBAL_FUTURES_FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB = 40_000_000.0
+# Per-root turnover floors for liquid MOEX futures (calibrated on 14d live SPBFUT percentiles)
+# so normal intraday chop stays out of Telegram while genuine volume impulses pass.
+LIQUID_FUTURES_ROOT_MIN_NOTIONAL_RUB: dict[str, float] = {
+    "MX": 500_000_000.0,
+    "SI": 500_000_000.0,
+    "CR": 450_000_000.0,
+    "GD": 350_000_000.0,
+    "NG": 250_000_000.0,
+    "SV": 150_000_000.0,
+    "EU": 150_000_000.0,
+    "RI": 150_000_000.0,
+    "BR": 150_000_000.0,
+    "NA": 100_000_000.0,
+}
+
+
+def _resolve_futures_notional_root(
+    ticker: str | None, class_code: str | None = None
+) -> str:
+    if not ticker or (class_code or "").strip().upper() == "TQBR":
+        return ""
+    clean = ticker.strip().upper().split("_", maxsplit=1)[0]
+    if len(clean) == 4 and clean[2] in "FGHJKMNQUVXZ" and clean[3].isdigit():
+        return clean[:2]
+    return ""
 BULL_TRAP_SHORT_MIN_NOTIONAL_RUB = 100_000_000.0
 FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB = BULL_TRAP_SHORT_MIN_NOTIONAL_RUB
 PROMOTED_SHADOW_MIN_NOTIONAL_RUB = 40_000_000.0
@@ -164,6 +189,9 @@ class DeliveryNotionalThresholds:
         self._notional_fields: dict[str, str] = {}
         self._global_futures_default: float = GLOBAL_FUTURES_MIN_NOTIONAL_RUB
         self._global_futures_overrides: dict[str, float] = {}
+        self._ticker_root_overrides: dict[str, float] = dict(
+            LIQUID_FUTURES_ROOT_MIN_NOTIONAL_RUB
+        )
         self._path = Path(settings.signal_delivery_notional_policy_path)
         self._reload_interval = max(0.0, float(settings.config_reload_interval_seconds))
         self._last_poll = 0.0
@@ -185,6 +213,9 @@ class DeliveryNotionalThresholds:
                 self._notional_fields = {}
                 self._global_futures_default = GLOBAL_FUTURES_MIN_NOTIONAL_RUB
                 self._global_futures_overrides = {}
+                self._ticker_root_overrides = dict(
+                    LIQUID_FUTURES_ROOT_MIN_NOTIONAL_RUB
+                )
                 self._loaded_mtime_ns = None
             return
         except OSError:
@@ -200,6 +231,7 @@ class DeliveryNotionalThresholds:
             dict[tuple[str, str], float],
             dict[str, str],
             float,
+            dict[str, float],
             dict[str, float],
         ]:
             if not isinstance(raw, dict):
@@ -281,6 +313,20 @@ class DeliveryNotionalThresholds:
                     for signal_type, value in global_overrides_raw.items()
                     if str(signal_type).strip()
                 }
+            root_overrides_raw = raw.get("ticker_root_min_notional_rub")
+            if root_overrides_raw is None:
+                ticker_root_overrides = dict(LIQUID_FUTURES_ROOT_MIN_NOTIONAL_RUB)
+            elif not isinstance(root_overrides_raw, dict):
+                raise ValueError("ticker_root_min_notional_rub must be an object")
+            else:
+                ticker_root_overrides = {
+                    str(root).strip().upper(): _nonnegative_finite_number(
+                        value,
+                        field=f"ticker_root_min_notional_rub.{root}",
+                    )
+                    for root, value in root_overrides_raw.items()
+                    if str(root).strip()
+                }
             return (
                 default,
                 overrides,
@@ -288,6 +334,7 @@ class DeliveryNotionalThresholds:
                 notional_fields,
                 global_futures_default,
                 global_futures_overrides,
+                ticker_root_overrides,
             )
 
         try:
@@ -299,6 +346,7 @@ class DeliveryNotionalThresholds:
                 notional_fields,
                 global_futures_default,
                 global_futures_overrides,
+                ticker_root_overrides,
             ) = _parse_policy_document(raw)
         except (OSError, ValueError, TypeError, json.JSONDecodeError):
             logger.exception("Ignored invalid delivery notional policy")
@@ -309,6 +357,7 @@ class DeliveryNotionalThresholds:
         self._notional_fields = notional_fields
         self._global_futures_default = global_futures_default
         self._global_futures_overrides = global_futures_overrides
+        self._ticker_root_overrides = ticker_root_overrides
         self._loaded_mtime_ns = mtime_ns
 
     def minimum_for(
@@ -321,12 +370,22 @@ class DeliveryNotionalThresholds:
         self.refresh()
         if signal_type in INFORMATIONAL_NOTIFICATION_TYPES or signal_type in _VALIDATED_LONG_HORIZON_TYPES:
             return 0.0
+        root_floor = 0.0
+        if ticker and self._ticker_root_overrides:
+            clean_ticker = ticker.strip().upper().split("_", maxsplit=1)[0]
+            if clean_ticker in self._ticker_root_overrides:
+                root_floor = self._ticker_root_overrides[clean_ticker]
+            else:
+                fut_root = _resolve_futures_notional_root(ticker, class_code)
+                if fut_root and fut_root in self._ticker_root_overrides:
+                    root_floor = self._ticker_root_overrides[fut_root]
         if signal_type in PROMOTED_SHADOW_SIGNAL_TYPES:
             floor = _CALIBRATED_SIGNAL_MIN_FLOOR_RUB.get(
                 signal_type, PROMOTED_SHADOW_MIN_NOTIONAL_RUB
             )
             override = self._overrides.get(signal_type)
-            return max(floor, override) if override is not None else floor
+            base_min = max(floor, override) if override is not None else floor
+            return max(base_min, root_floor)
         if ticker and is_global_future_ticker(ticker, class_code or ""):
             global_floor = (
                 GLOBAL_FUTURES_FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB
@@ -334,10 +393,12 @@ class DeliveryNotionalThresholds:
                 else GLOBAL_FUTURES_MIN_NOTIONAL_RUB
             )
             if signal_type in self._global_futures_overrides:
-                return max(global_floor, self._global_futures_overrides[signal_type])
-            if signal_type in FIVE_MINUTE_PATTERN_SIGNAL_TYPES:
-                return global_floor
-            return max(global_floor, self._global_futures_default)
+                base_min = max(global_floor, self._global_futures_overrides[signal_type])
+            elif signal_type in FIVE_MINUTE_PATTERN_SIGNAL_TYPES:
+                base_min = global_floor
+            else:
+                base_min = max(global_floor, self._global_futures_default)
+            return max(base_min, root_floor)
         floor = _CALIBRATED_SIGNAL_MIN_FLOOR_RUB.get(
             signal_type, MINIMUM_TRADING_NOTIONAL_RUB
         )
@@ -347,8 +408,8 @@ class DeliveryNotionalThresholds:
                 (normalized_class_code, signal_type)
             )
             if class_override is not None:
-                return max(floor, class_override)
-        return max(floor, self._overrides.get(signal_type, self._default))
+                return max(floor, class_override, root_floor)
+        return max(floor, self._overrides.get(signal_type, self._default), root_floor)
 
     def field_for(self, signal_type: str) -> str:
         self.refresh()

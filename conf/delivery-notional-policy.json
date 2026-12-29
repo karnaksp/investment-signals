@@ -102,5 +102,17 @@
     "futures_curve_kink": 40000000,
     "term_premium_shock": 40000000,
     "futures_basis_momentum": 40000000
+  },
+  "ticker_root_min_notional_rub": {
+    "MX": 500000000,
+    "SI": 500000000,
+    "CR": 450000000,
+    "GD": 350000000,
+    "NG": 250000000,
+    "SV": 150000000,
+    "EU": 150000000,
+    "RI": 150000000,
+    "BR": 150000000,
+    "NA": 100000000
   }
 }

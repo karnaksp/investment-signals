@@ -549,7 +549,7 @@ def test_spbfut_aggressive_trade_burst_below_turnover_floor_is_suppressed(
 
     assert out.payload["delivery_status"] == "suppressed"
     assert out.payload["delivery_reason"] == "notional_below_delivery_threshold"
-    assert out.payload["delivery_min_notional_rub"] == 100_000_000.0
+    assert out.payload["delivery_min_notional_rub"] == 500_000_000.0
     assert out.payload["delivery_notional_field"] == "estimated_notional"
     assert out.payload["delivery_observed_notional_rub"] == 19_999_999.0
 
@@ -570,14 +570,14 @@ def test_spbfut_aggressive_trade_burst_at_turnover_floor_is_realtime(
             ticker="SiZ6",
             class_code="SPBFUT",
             signal_type="aggressive_trade_burst",
-            payload={"quality_score": 1, "estimated_notional": 100_000_000.0},
+            payload={"quality_score": 1, "estimated_notional": 500_000_000.0},
             z_score=0.0,
         )
     )
 
     assert out.payload["delivery_status"] == "delivered"
     assert out.payload["delivery_reason"] == "owner_realtime_rollout"
-    assert out.payload["delivery_min_notional_rub"] == 100_000_000.0
+    assert out.payload["delivery_min_notional_rub"] == 500_000_000.0
     assert out.payload["delivery_notional_field"] == "estimated_notional"
 
 
@@ -732,11 +732,11 @@ def test_bull_trap_short_delivers_spbfut_at_100m_floor(monkeypatch):
         ticker="MXH7",
         class_code="SPBFUT",
         signal_type="bull_trap_short",
-        payload={"quality_score": 82, "window_notional": 100_000_000},
+        payload={"quality_score": 82, "window_notional": 500_000_000},
     )
     applied = policy.apply(signal)
     assert applied.payload["delivery_status"] == "delivered"
-    assert applied.payload["delivery_min_notional_rub"] == 100_000_000.0
+    assert applied.payload["delivery_min_notional_rub"] == 500_000_000.0
 
 
 def test_crh7_aggressive_trade_burst_67_89m_suppressed_and_all_trading_types_100m(monkeypatch):
@@ -756,7 +756,7 @@ def test_crh7_aggressive_trade_burst_67_89m_suppressed_and_all_trading_types_100
     )
     assert suppressed.payload["delivery_status"] == "suppressed"
     assert suppressed.payload["delivery_reason"] == "notional_below_delivery_threshold"
-    assert suppressed.payload["delivery_min_notional_rub"] == 100_000_000.0
+    assert suppressed.payload["delivery_min_notional_rub"] == 450_000_000.0
     assert suppressed.payload["delivery_observed_notional_rub"] == 67_890_000.0
 
     delivered = policy.apply(
@@ -765,7 +765,7 @@ def test_crh7_aggressive_trade_burst_67_89m_suppressed_and_all_trading_types_100
             ticker="CRH7",
             class_code="SPBFUT",
             signal_type="aggressive_trade_burst",
-            payload={"quality_score": 95, "estimated_notional": 100_000_000.0},
+            payload={"quality_score": 95, "estimated_notional": 450_000_000.0},
             z_score=0.0,
         )
     )
@@ -1012,10 +1012,8 @@ def test_global_futures_notional_tiers_and_domestic_100m_preserved(monkeypatch):
     )
     thresholds = policy.notional_thresholds
 
-    # 5m patterns on global futures: 40M RUB floor
+    # 5m patterns on thin global futures stay at 40M RUB floor
     for ticker, signal_type in (
-        ("SVH7", "bull_trap_short"),
-        ("NAH7", "cross_metal_lead_lag_long"),
         ("SP500F", "us_judas_long"),
         ("BMF7", "fvg_retest_long"),
         ("GLZ6", "bull_trap_short"),
@@ -1042,10 +1040,8 @@ def test_global_futures_notional_tiers_and_domestic_100m_preserved(monkeypatch):
         )
         assert low.payload["delivery_reason"] == "notional_below_delivery_threshold", (ticker, signal_type)
 
-    # Standard signals on global futures: 40M RUB floor
+    # Standard signals on thin global futures stay at 40M RUB floor
     for ticker, class_code, signal_type, field in (
-        ("GDH7", "SPBFUT", "futures_positioning", "window_notional"),
-        ("NAH7", "SPBFUT", "confirmed_impulse_long", "window_notional"),
         ("SP500F", "SPBFUT", "volume_spike", "window_notional"),
         ("PTH7", "SPBFUT", "trade_rate_spike", "window_notional"),
         ("PDH7", "SPBFUT", "aggressive_trade_burst", "estimated_notional"),
@@ -1060,10 +1056,25 @@ def test_global_futures_notional_tiers_and_domestic_100m_preserved(monkeypatch):
             signal_type, {field: 39_900_000.0}, class_code=class_code, ticker=ticker
         )
 
-    # Domestic futures and shares stay at 100M RUB
+    # Liquid futures enforce per-root calibrated floors to filter chop
+    for ticker, signal_type, expected in (
+        ("MXH7", "futures_positioning", 500_000_000.0),
+        ("SiH7", "confirmed_impulse_long", 500_000_000.0),
+        ("CRH7", "aggressive_trade_burst", 450_000_000.0),
+        ("GDH7", "futures_positioning", 350_000_000.0),
+        ("NGF7", "ib_sweep_short", 250_000_000.0),
+        ("SVH7", "bull_trap_short", 150_000_000.0),
+        ("EuH7", "volume_spike", 150_000_000.0),
+        ("RIH7", "trade_rate_spike", 150_000_000.0),
+        ("BRF7", "fvg_retest_long", 150_000_000.0),
+        ("NAH7", "cross_metal_lead_lag_long", 100_000_000.0),
+    ):
+        assert thresholds.minimum_for(signal_type, "SPBFUT", ticker=ticker) == expected
+
+    # Domestic stock futures and shares stay at 100M RUB
     for ticker, class_code, signal_type in (
-        ("CRH7", "SPBFUT", "aggressive_trade_burst"),
-        ("MXH7", "SPBFUT", "futures_positioning"),
+        ("SRH7", "SPBFUT", "aggressive_trade_burst"),
+        ("GZH7", "SPBFUT", "futures_positioning"),
         ("SBER", "TQBR", "volume_spike"),
     ):
         assert thresholds.minimum_for(signal_type, class_code, ticker=ticker) == 100_000_000.0
@@ -1089,6 +1100,10 @@ def test_zero_override_cannot_disable_global_futures_minimum(monkeypatch, tmp_pa
                 "global_futures_signal_min_notional_rub": {
                     "futures_positioning": 0,
                     "bull_trap_short": 0,
+                },
+                "ticker_root_min_notional_rub": {
+                    "GD": 0,
+                    "SV": 0,
                 },
             }
         ),
@@ -1134,7 +1149,7 @@ def test_configured_sender_respects_global_futures_and_domestic_notional_tiers(m
     monkeypatch.setattr(sender, "_attach_trader_and_sizing_context", lambda _sig: None)
     monkeypatch.setattr(sender, "_try_consolidate_into_active_cluster", lambda _sig, _tg: False)
     try:
-        # Global future NAH7 futures_positioning at 42M RUB passes sender gate
+        # Liquid global future NAH7 futures_positioning at 105M RUB passes sender gate
         nah7_ok = _signal(
             signal_id="00000000-0000-4000-8000-000000000201",
             instrument_id="NAH7_SPBFUT",
@@ -1143,7 +1158,7 @@ def test_configured_sender_respects_global_futures_and_domestic_notional_tiers(m
             signal_type="futures_positioning",
             z_score=7.0,
             payload={
-                "window_notional": 42_000_000.0,
+                "window_notional": 105_000_000.0,
                 "window_notional_currency": "RUB",
                 "price_change_bps": 15.0,
             },
@@ -1160,7 +1175,7 @@ def test_configured_sender_respects_global_futures_and_domestic_notional_tiers(m
         )
         assert sent == ["NAH7"]
 
-        # Global future NAH7 at 35M RUB rejected
+        # Liquid global future NAH7 at 95M RUB rejected (floor 100M)
         nah7_low = _signal(
             signal_id="00000000-0000-4000-8000-000000000202",
             instrument_id="NAH7_SPBFUT",
@@ -1169,7 +1184,7 @@ def test_configured_sender_respects_global_futures_and_domestic_notional_tiers(m
             signal_type="futures_positioning",
             z_score=7.0,
             payload={
-                "window_notional": 35_000_000.0,
+                "window_notional": 95_000_000.0,
                 "window_notional_currency": "RUB",
                 "price_change_bps": 15.0,
             },
@@ -1186,7 +1201,7 @@ def test_configured_sender_respects_global_futures_and_domestic_notional_tiers(m
                 )
             )
 
-        # Domestic CRH7 at 67M RUB still rejected
+        # Liquid domestic CRH7 at 400M RUB rejected (floor 450M)
         crh7_low = _signal(
             signal_id="00000000-0000-4000-8000-000000000203",
             instrument_id="CRH7_SPBFUT",
@@ -1195,7 +1210,7 @@ def test_configured_sender_respects_global_futures_and_domestic_notional_tiers(m
             signal_type="aggressive_trade_burst",
             z_score=7.0,
             payload={
-                "estimated_notional": 67_000_000.0,
+                "estimated_notional": 400_000_000.0,
                 "estimated_notional_currency": "RUB",
             },
         )
@@ -1212,4 +1227,49 @@ def test_configured_sender_respects_global_futures_and_domestic_notional_tiers(m
             )
     finally:
         sender.close()
+
+
+def test_liquid_futures_root_notional_thresholds_and_hot_reload(monkeypatch, tmp_path):
+    path = tmp_path / "policy.json"
+    path.write_text(
+        json.dumps({"default_min_notional_rub": 100_000_000}),
+        encoding="utf-8",
+    )
+    thresholds = DeliveryNotionalThresholds(
+        _settings(monkeypatch, SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE=str(path))
+    )
+    # Default built-in liquid floors apply even when runtime JSON omits ticker_root_min_notional_rub
+    assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="MXH7") == 500_000_000.0
+    assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="SiH7") == 500_000_000.0
+    assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="CRH7") == 450_000_000.0
+    assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="GDH7") == 350_000_000.0
+    assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="NGF7") == 250_000_000.0
+    assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="SVH7") == 150_000_000.0
+    assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="EuH7") == 150_000_000.0
+    assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="RIH7") == 150_000_000.0
+    assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="BRF7") == 150_000_000.0
+    assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="NAH7") == 100_000_000.0
+    # Thin global futures stay at 40M; domestic stock futures stay at 100M
+    assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="PTH7") == 40_000_000.0
+    assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="BMF7") == 40_000_000.0
+    assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="SRH7") == 100_000_000.0
+
+    # Hot-reload custom override via ticker_root_min_notional_rub
+    import os
+
+    path.write_text(
+        json.dumps(
+            {
+                "default_min_notional_rub": 100_000_000,
+                "ticker_root_min_notional_rub": {"NG": 300_000_000, "SV": 0},
+            }
+        ),
+        encoding="utf-8",
+    )
+    st = path.stat()
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
+    thresholds.refresh(force=True)
+    assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="NGF7") == 300_000_000.0
+    # Zero override cannot drop below hard 40M global floor
+    assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="SVH7") == 40_000_000.0
 
