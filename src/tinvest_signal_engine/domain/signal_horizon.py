@@ -710,6 +710,13 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_dc_csbf_10_le38_hv10_hang_man_crypto_short",
         "swing_lw_spku_10_ge304_cc90_brk5_red_crypto_short",
         "swing_oi_rl60_p075_wrat_dcor_15_le36_shoot_short",
+        "swing_bf_mood_12_ge56_bc90_hv10_doji30_r5n_long",
+        "swing_roc_tmmg_15_ge13_cc90_dry85_maru_grn_long",
+        "swing_cs_petp_15_le27_gc85_hv10_ib_grn_long",
+        "swing_roc_gdif_15_le32_rc90_dry85_twzr_bot_long",
+        "swing_lwuw_dc2_12_le41_rc90_dry95_hang_man_crypto_short",
+        "swing_bf_scr_20_ge410_dry90_shoot_crypto_short",
+        "swing_clv_spku_15_ge270_rc90_hv09_doji30_r5n_crypto_long",
     }
     | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
@@ -1300,6 +1307,13 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_dc_csbf_10_le38_hv10_hang_man_crypto_short": "Дист. корр. CS×тело ≤ 0.38 (10д) + повешенный на объёме (крипто, шорт)",
     "swing_lw_spku_10_ge304_cc90_brk5_red_crypto_short": "Спектр. эксцесс нижней тени ≥ 3.04 (10д) + CLV-сжатие + пробой 5д (крипто, шорт)",
     "swing_oi_rl60_p075_wrat_dcor_15_le36_shoot_short": "Толпа в лонге FUTOI (Z₆₀ rl ≥ +0.75) + дист. автокорр. теней ≤ 0.36 + падающая звезда (шорт)",
+    "swing_bf_mood_12_ge56_bc90_hv10_doji30_r5n_long": "Моод-дисперсия тел (12д, ≥+0.56) × BC90 + HV10 + доджи 5д падения (лонг)",
+    "swing_roc_tmmg_15_ge13_cc90_dry85_maru_grn_long": "Усечённый разрыв ROC (15д, ≥+0.13) × CC90 + тихий марубозу (лонг)",
+    "swing_cs_petp_15_le27_gc85_hv10_ib_grn_long": "Позиция Петтитта диапазона (15д, ≤0.27) × GC85 + HV10 + зелёный IB (лонг)",
+    "swing_roc_gdif_15_le32_rc90_dry85_twzr_bot_long": "Джини шагов свечи ROC (15д, ≤0.32) × RC90 + тихое пинцет-дно (лонг)",
+    "swing_lwuw_dc2_12_le41_rc90_dry95_hang_man_crypto_short": "dCor лаг-2 теней (12д, ≤0.41) × RC90 + тихий повешенный, крипто (шорт)",
+    "swing_bf_scr_20_ge410_dry90_shoot_crypto_short": "Спектр. гребень тел (20д, ≥4.10) + тихая падающая звезда, крипто (шорт)",
+    "swing_clv_spku_15_ge270_rc90_hv09_doji30_r5n_crypto_long": "Спектр. эксцесс CLV (15д, ≥2.70) × RC90 + HV09 + доджи 5д падения, крипто (лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
