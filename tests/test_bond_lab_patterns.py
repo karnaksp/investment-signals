@@ -4170,3 +4170,175 @@ def test_bond_ofz_curve_skew_s1100_long_detection_and_guards() -> None:
     b_nc, r_nc, c_nc = _make_ofz_curve_skew_fixture(coupon_pct=None)
     assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_nc, rgbi_bars=r_nc, coupon_pct=None, ofz_curve_by_date=c_nc) is None
 
+
+def _make_hv_dur_lag10_fixture(
+    *,
+    n_bars: int = 80,
+    high_vol_rgbi: bool = True,
+    bond_rally_in_lag: bool = False,
+    last_absorb: bool = True,
+    last_dur: float = 600.0,
+    last_yld: float = 15.0,
+    last_val: float = 60_000_000.0,
+    coupon_pct: float | None = 14.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+):
+    from datetime import timezone
+
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    base_dt = datetime(2026, 6, 1, 16, 0, tzinfo=timezone.utc)
+    rg = 108.0
+    px = 96.0
+    for i in range(n_bars):
+        ts = base_dt + timedelta(days=i)
+        is_last = i == n_bars - 1
+        # Moderate alternating baseline; then either high-vol choppy rally or low-vol steady drift
+        if i < n_bars - 12:
+            rg *= 1.0 + (0.003 if i % 2 == 0 else -0.003)
+        elif not is_last:
+            if high_vol_rgbi:
+                rg *= 1.0 + (0.012 if i % 2 == 0 else -0.004)
+            else:
+                rg *= 1.0 + 0.0025
+        else:
+            rg *= 1.0 + rgbi_last_drop_pct / 100.0
+
+        # Bond flat (lags RGBI!) unless bond_rally_in_lag is True
+        if bond_rally_in_lag and n_bars - 12 <= i < n_bars - 1:
+            px *= 1.005
+
+        if is_last:
+            if last_absorb:
+                o, hi, lo, cl = px - 0.1, px + 0.25, px - 0.35, px + 0.2
+            else:
+                o, hi, lo, cl = px + 0.2, px + 0.25, px - 0.35, px - 0.3
+        else:
+            o, hi, lo, cl = px - 0.05, px + 0.15, px - 0.15, px
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=round(o, 4),
+                high=round(hi, 4),
+                low=round(lo, 4),
+                close=round(cl, 4),
+                volume=100_000.0,
+                value_rub=last_val if is_last else 55_000_000.0,
+                yield_close=last_yld,
+                duration_days=last_dur,
+                coupon_pct=coupon_pct,
+                days_to_maturity=900,
+                num_trades=600,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(
+            DailyBar(
+                ts=rg_ts,
+                open=round(rg, 4),
+                high=round(rg + 0.1, 4),
+                low=round(rg - 0.1, 4),
+                close=round(rg, 4),
+                volume=0.0,
+            )
+        )
+    return tuple(bars), tuple(rgbi)
+
+
+def test_bond_corp_hv_dur_lag10_absorb_long_detection_and_guards() -> None:
+    sig = "bond_corp_hv_dur_lag10_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_hv_dur_lag10_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi = _make_hv_dur_lag10_fixture()
+    cands = detect_bond_lab_candidates(
+        "RU000A10HV10",
+        "RU000A10HV10_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="СберБ BO",
+        coupon_pct=14.0,
+        duration_days=600.0,
+        days_to_maturity=900,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Negative guards
+    b_lv, r_lv = _make_hv_dur_lag10_fixture(high_vol_rgbi=False)
+    assert fn("RU000A10HV10", "RU000A10HV10_TQCB", b_lv, rgbi_bars=r_lv, coupon_pct=14.0) is None
+    b_nr, r_nr = _make_hv_dur_lag10_fixture(bond_rally_in_lag=True)
+    assert fn("RU000A10HV10", "RU000A10HV10_TQCB", b_nr, rgbi_bars=r_nr, coupon_pct=14.0) is None
+    b_na, r_na = _make_hv_dur_lag10_fixture(last_absorb=False)
+    assert fn("RU000A10HV10", "RU000A10HV10_TQCB", b_na, rgbi_bars=r_na, coupon_pct=14.0) is None
+    assert fn("RU000A10HV10", "RU000A10HV10_TQCB", bars[-55:], rgbi_bars=rgbi, coupon_pct=14.0) is None
+    assert fn("RU000A10HV10", "RU000A10HV10_TQCB", bars, rgbi_bars=rgbi[-30:], coupon_pct=14.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQCB", bars, rgbi_bars=rgbi, coupon_pct=14.0) is None
+    assert fn("RU000A10HV10", "RU000A10HV10_TQOB", bars, rgbi_bars=rgbi, coupon_pct=14.0) is None
+    assert fn("RU000A10HV10", "RU000A10HV10_TQCB", bars, rgbi_bars=rgbi, alias="Газпром CNY", coupon_pct=14.0) is None
+    b_hy, r_hy = _make_hv_dur_lag10_fixture(last_yld=22.0)
+    assert fn("RU000A10HV10", "RU000A10HV10_TQCB", b_hy, rgbi_bars=r_hy, coupon_pct=14.0) is None
+    b_lv2, r_lv2 = _make_hv_dur_lag10_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10HV10", "RU000A10HV10_TQCB", b_lv2, rgbi_bars=r_lv2, coupon_pct=14.0) is None
+    b_rg, r_rg = _make_hv_dur_lag10_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("RU000A10HV10", "RU000A10HV10_TQCB", b_rg, rgbi_bars=r_rg, coupon_pct=14.0) is None
+    b_ms, r_ms = _make_hv_dur_lag10_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10HV10", "RU000A10HV10_TQCB", b_ms, rgbi_bars=r_ms, coupon_pct=14.0) is None
+    b_nc, r_nc = _make_hv_dur_lag10_fixture(coupon_pct=None)
+    assert fn("RU000A10HV10", "RU000A10HV10_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None) is None
+
+
+def test_bond_ofz_hv_dur_lag10_s1100_long_detection_and_guards() -> None:
+    sig = "bond_ofz_hv_dur_lag10_s1100_long"
+    fn = bond_lab_patterns.detect_bond_ofz_hv_dur_lag10_s1100_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    # Works even without candle absorption (NOABS)
+    bars, rgbi = _make_hv_dur_lag10_fixture(last_absorb=False, last_dur=650.0, last_yld=15.5, coupon_pct=9.0)
+    cands = detect_bond_lab_candidates(
+        "SU26242RMFS6",
+        "SU26242RMFS6_TQOB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ОФЗ 26242",
+        coupon_pct=9.0,
+        duration_days=650.0,
+        days_to_maturity=900,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Negative guards
+    b_lv, r_lv = _make_hv_dur_lag10_fixture(high_vol_rgbi=False, last_dur=650.0, coupon_pct=9.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_lv, rgbi_bars=r_lv, coupon_pct=9.0) is None
+    b_nr, r_nr = _make_hv_dur_lag10_fixture(bond_rally_in_lag=True, last_dur=650.0, coupon_pct=9.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_nr, rgbi_bars=r_nr, coupon_pct=9.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars[-35:], rgbi_bars=rgbi, coupon_pct=9.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi[-30:], coupon_pct=9.0) is None
+    b_ld, r_ld = _make_hv_dur_lag10_fixture(last_dur=1300.0, coupon_pct=9.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_ld, rgbi_bars=r_ld, coupon_pct=9.0) is None
+    assert fn("SU29014RMFS6", "SU29014RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=9.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQCB", bars, rgbi_bars=rgbi, coupon_pct=9.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ CNY", coupon_pct=9.0) is None
+    b_lv2, r_lv2 = _make_hv_dur_lag10_fixture(last_val=30_000_000.0, last_dur=650.0, coupon_pct=9.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_lv2, rgbi_bars=r_lv2, coupon_pct=9.0) is None
+    b_rg, r_rg = _make_hv_dur_lag10_fixture(rgbi_last_drop_pct=-5.0, last_dur=650.0, coupon_pct=9.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_rg, rgbi_bars=r_rg, coupon_pct=9.0) is None
+    b_ms, r_ms = _make_hv_dur_lag10_fixture(shift_last_rgbi_days=1, last_dur=650.0, coupon_pct=9.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_ms, rgbi_bars=r_ms, coupon_pct=9.0) is None
+    b_nc, r_nc = _make_hv_dur_lag10_fixture(coupon_pct=None, last_dur=650.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_nc, rgbi_bars=r_nc, coupon_pct=None) is None
+
