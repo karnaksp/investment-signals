@@ -81135,6 +81135,13 @@ def evaluate_r2efoil_fri_wmalag9308_nofx4_1030_airup45_cont_long_universe(
         allowed_roots=("GD", "MX", "RI", "SV"),
         reason_prefix="10:30 МСК NOFX4 2д WMALAG93 Laguerre-L9(3) E_OIL−F_RI",
         horizon_note="продолжение (лонг, 120м до 12:30; DIR_EMPTY 0r, 5/5 thr, 4/4 CTRL, ttl=3:+63.8, CH A=95.8% c=+0.9481)",
+        sz_fn=lambda d: _compute_prev_e_sec_minus_froot_from_fn_142(
+            bars_by_inst, d, _ALPHA_LAB_E_DOM_TQBR, _ewpv2_from_rets,
+            target_root="CR", min_members=2,
+        ),
+        sz_op_ge=True,
+        sz_thr=0.18622,
+        sz_label="pd_EF_dom_minus_f_cr_ewpv2",
     )
 
 
@@ -81176,6 +81183,13 @@ def evaluate_pdfhv25_fsv_mcjac83506_nofx4_1030_airdn45_cont_short_universe(
         allowed_roots=("GD", "MX", "RI", "SV"),
         reason_prefix="10:30 МСК NOFX4 prev MCJAC835 Jacobi-P8 HV25−F_SV",
         horizon_note="продолжение (шорт, 120м до 12:30; DIR_EMPTY 0r, 3/3 BR+, 4/4 CTRL, ttl=3:+44.1, CH A=90.5%)",
+        sz_fn=lambda d: _compute_prev_e_sec_minus_froot_from_fn_142(
+            bars_by_inst, d, _ALPHA_LAB_E_BANK_TQBR, _wmef8_from_rets,
+            target_root="SI", min_members=2,
+        ),
+        sz_op_ge=True,
+        sz_thr=0.11696,
+        sz_label="pd_EF_bank_minus_f_si_wmef8",
     )
 
 
@@ -81217,6 +81231,12 @@ def evaluate_r2flv25_fmx_ewbnkt217_all6_1410_airup45_cont_long_universe(
         allowed_roots=("CR", "GD", "MX", "RI", "SI", "SV"),
         reason_prefix="14:10 МСК ALL6 2д EWBNKT2 Benktander-II LV25−F_MX",
         horizon_note="продолжение (лонг, 120м до 16:10; y3=True, 6/6 BR+, 4/4 CTRL, ttl=17:+44.5, CH A=94.4%)",
+        sz_fn=lambda d: _compute_prev_core25_hv60_minus_lv60_from_fn_152(
+            bars_by_inst, d, _ewli2_from_rets,
+        ),
+        sz_op_ge=True,
+        sz_thr=0.08849,
+        sz_label="pd_E_hv60_minus_lv60_ewli2",
     )
 
 
@@ -81258,4 +81278,38 @@ def evaluate_pdfhv25_fsv_hlwebd415_nofx4_1740_airup45_cont_long_universe(
         allowed_roots=("GD", "MX", "RI", "SV"),
         reason_prefix="17:40 МСК NOFX4 prev HLWEBD4 Weber-D4 HV25−F_SV",
         horizon_note="продолжение (лонг, 60м до 18:40; y3=True, 4/4 BR+, 4/4 CTRL, CH A=85.7%)",
+        sz_fn=lambda d: _compute_prev_e_sec_minus_froot_from_fn_142(
+            bars_by_inst, d, _ALPHA_LAB_E_MET_TQBR, _mcloms10_from_rets,
+            target_root="GD", min_members=3,
+        ),
+        sz_op_ge=True,
+        sz_thr=0.11715,
+        sz_label="pd_EF_met_minus_f_gd_mcloms10",
     )
+
+
+# ---------------------------------------------------------------------------
+# Iteration 191 — 4/4 na=0 P=1.0000 ttl_d>0 5/5-plateau CH-5m-verified solo
+# sizing updates for Iter-190 detectors #523..#526 (ALPHA_COUNT stays 526):
+#   - #523 wmalag93: pd_EF_dom_minus_f_cr_ewpv2 >= +0.18622 (REUSE, 5/5, na=0, d=+20.56, P=1.0000, ttl_d=+9.71(3), CH A=86.2% c=+0.8380)
+#   - #524 mcjac835: pd_EF_bank_minus_f_si_wmef8 >= +0.11696 (NEW, 5/5, na=0, d=+17.92, P=1.0000, yrs=3, ttl_d=+21.41(3), CH A=85.7% c=+0.9315)
+#   - #525 ewbnkt2:  pd_E_hv60_minus_lv60_ewli2 >= +0.08849 (REUSE, 5/5, na=0, d=+14.04, P=1.0000, yrs=3, ttl_d=+8.14(17), CH A=87.5% c=+0.9059)
+#   - #526 hlwebd4:  pd_EF_met_minus_f_gd_mcloms10 >= +0.11715 (REUSE, 5/5, na=0, hilo=39/32, d=+9.81, P=1.0000, yrs=3, ttl_d=+1.74(7), CH A=96.3% c=+0.9485)
+# ---------------------------------------------------------------------------
+
+
+def _wmef8_from_rets(rets_by_em: Mapping[int, float], min_bars: int = 8) -> float | None:
+    """Sinusoidal tanh-phase ECF (ef8, Probe-160B) on causal WMA deviation (#524 sizing)."""
+    vals = _prep_pure_rets_139(rets_by_em, min_bars)
+    if vals is None or len(vals) < 9:
+        return None
+    z = _znorm_156(_wma_dev_158(vals))
+    if z is None or len(z) < 8:
+        return None
+    n = len(z)
+    m = n - 1
+    out = sum(
+        math.sin(1.5 * math.tanh(x) + 4.0 * math.pi * (i / m))
+        for i, x in enumerate(z)
+    ) / n
+    return float(out) if math.isfinite(out) else None

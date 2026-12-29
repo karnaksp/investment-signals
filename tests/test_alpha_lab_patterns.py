@@ -22131,3 +22131,21 @@ def test_iter190_wmalag93_mcjac835_ewbnkt2_hlwebd4_and_sizings() -> None:
     assert evaluate_pdfhv25_fsv_mcjac83506_nofx4_1030_airdn45_cont_short_universe(uni, cbr_key_rate_dates=cbr) == []
     assert evaluate_r2flv25_fmx_ewbnkt217_all6_1410_airup45_cont_long_universe(uni, cbr_key_rate_dates=cbr) == []
     assert evaluate_pdfhv25_fsv_hlwebd415_nofx4_1740_airup45_cont_long_universe(uni, cbr_key_rate_dates=cbr) == []
+
+
+def test_iter191_wmef8_and_sizing_smoke() -> None:
+    import math
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        _ewli2_from_rets,
+        _ewpv2_from_rets,
+        _mcloms10_from_rets,
+        _wmef8_from_rets,
+    )
+
+    series = {600 + 10 * i: 20.0 * math.sin(i * 0.65) + 1.8 * i for i in range(18)}
+    for fn in (_wmef8_from_rets, _ewpv2_from_rets, _ewli2_from_rets, _mcloms10_from_rets):
+        val = fn(series)
+        assert val is not None and math.isfinite(val)
+    assert _wmef8_from_rets({600 + 10 * i: 0.0 for i in range(18)}) is None
+    assert _wmef8_from_rets({600 + 10 * i: float(i) for i in range(5)}) is None
