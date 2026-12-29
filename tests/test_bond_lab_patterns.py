@@ -1733,3 +1733,107 @@ def test_ofz_intraday_minus_gap_s1100_long_fires_and_guards() -> None:
     assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=8.5) is None
     bars_mis, rgbi_mis = _make_ofz_intraday_minus_gap_bars(shift_last_rgbi_days=1)
     assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=8.5) is None
+
+
+def _make_ofz_tkt_med_asym_bars(
+    *,
+    up_num_trades: int = 40,
+    dn_num_trades: int = 100,
+    compress_last5: bool = False,
+    last_val: float = 80_000_000.0,
+    last_dur: float = 700.0,
+    coupon_pct: float | None = 8.5,
+    rgbi_last: float = 109.0,
+    shift_last_rgbi_days: int = 0,
+):
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+
+    base = datetime(2026, 10, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    count = 28
+    px = 95.0
+    for i in range(count):
+        ts = base + timedelta(days=i)
+        is_last = i == count - 1
+        is_up = (i % 2) == 0
+        c = px + (0.10 if is_up else -0.05)
+        # bars[-21:-1] corresponds to indices 7..26; indices 22..26 are last 5 of that window
+        pad = 0.02 if (compress_last5 and 22 <= i <= 26) else 0.20
+        val = last_val if is_last else 60_000_000.0
+        nt = up_num_trades if is_up else dn_num_trades
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=px,
+                high=max(px, c) + pad,
+                low=min(px, c) - pad,
+                close=c,
+                volume=1000.0,
+                value_rub=val,
+                yield_close=15.0,
+                duration_days=last_dur if is_last else last_dur + 1.0,
+                coupon_pct=coupon_pct,
+                num_trades=nt,
+            )
+        )
+        px = c
+        rg_c = rgbi_last if is_last else 109.0
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg_c, high=rg_c + 0.1, low=rg_c - 0.1, close=rg_c, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_ofz_tkt_med_asym_s1100_long_fires_and_guards() -> None:
+    sig = "bond_ofz_tkt_med_asym_s1100_long"
+    fn = bond_lab_patterns.detect_bond_ofz_tkt_med_asym_s1100_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    # Up-day ticket 60M/40=1.5M vs down-day 60M/100=0.6M (2.5x >= 1.15x), no compression -> score=4
+    bars, rgbi = _make_ofz_tkt_med_asym_bars(up_num_trades=40, dn_num_trades=100, compress_last5=False)
+    cands = detect_bond_lab_candidates(
+        "SU26242RMFS6",
+        "SU26242RMFS6_TQOB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ОФЗ 26242",
+        coupon_pct=8.5,
+        duration_days=700.0,
+        days_to_maturity=900,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Compressed trailing range (comp <= 0.75) upgrades confluence_score to 5
+    bars_c, rgbi_c = _make_ofz_tkt_med_asym_bars(up_num_trades=40, dn_num_trades=100, compress_last5=True)
+    hit_c = fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_c, rgbi_bars=rgbi_c, coupon_pct=8.5)
+    assert hit_c is not None
+    assert hit_c.confluence_score == 5
+
+    # Inverse / flat ticket ratio rejected
+    bars_inv, rgbi_inv = _make_ofz_tkt_med_asym_bars(up_num_trades=100, dn_num_trades=40)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_inv, rgbi_bars=rgbi_inv, coupon_pct=8.5) is None
+    bars_eq, rgbi_eq = _make_ofz_tkt_med_asym_bars(up_num_trades=100, dn_num_trades=100)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_eq, rgbi_bars=rgbi_eq, coupon_pct=8.5) is None
+    # Missing NUMTRADES rejected
+    bars_nont, rgbi_nont = _make_ofz_tkt_med_asym_bars(up_num_trades=0, dn_num_trades=100)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_nont, rgbi_bars=rgbi_nont, coupon_pct=8.5) is None
+    # Duration > 1100d, non-SU26, TQCB, FX alias, <40M, RGBI selloff, date shift rejected
+    bars_ld, rgbi_ld = _make_ofz_tkt_med_asym_bars(last_dur=1250.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_ld, rgbi_bars=rgbi_ld, coupon_pct=8.5) is None
+    assert fn("SU29030RMFS2", "SU29030RMFS2_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, coupon_pct=16.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ CNY", coupon_pct=8.5) is None
+    bars_lv, rgbi_lv = _make_ofz_tkt_med_asym_bars(last_val=35_000_000.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_lv, rgbi_bars=rgbi_lv, coupon_pct=8.5) is None
+    bars_rg, rgbi_rg = _make_ofz_tkt_med_asym_bars(rgbi_last=107.5)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=8.5) is None
+    bars_mis, rgbi_mis = _make_ofz_tkt_med_asym_bars(shift_last_rgbi_days=1)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=8.5) is None
