@@ -167,6 +167,7 @@ _BOND_CORP_HV_DUR_LAG10_ABSORB_SIGNAL = "bond_corp_hv_dur_lag10_absorb_long"
 _BOND_OFZ_HV_DUR_LAG10_S1100_SIGNAL = "bond_ofz_hv_dur_lag10_s1100_long"
 _BOND_OFZ_EX_UI15_ABSORB_S1100_SIGNAL = "bond_ofz_ex_ui15_absorb_s1100_long"
 _BOND_CORP_EW5_ORTH_SIGNAL = "bond_corp_ew5_orth_long"
+_BOND_CORP_G4_VR5_ABSORB_SIGNAL = "bond_corp_g4_vr5_absorb_long"
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
 _FORBIDDEN_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
@@ -6381,6 +6382,159 @@ def detect_bond_corp_ew5_orth_long(
     )
 
 
+def _lo_mackinlay_variance_ratio(rs: Sequence[float], *, k: int = 5) -> float | None:
+    """Pure-stdlib Lo-MacKinlay (1988) overlapping variance ratio VR(k)."""
+    n = len(rs)
+    if k < 2 or n < max(16, k * 4):
+        return None
+    mu = sum(rs) / n
+    centered = [r - mu for r in rs]
+    s1_sq = sum(c * c for c in centered) / (n - 1)
+    if s1_sq <= 1e-10:
+        return None
+    run = sum(centered[:k])
+    sum_k_sq = run * run
+    for j in range(k, n):
+        run += centered[j] - centered[j - k]
+        sum_k_sq += run * run
+    denom = k * (n - k + 1) * (1.0 - k / n)
+    if denom <= 1e-6:
+        return None
+    return (sum_k_sq / denom) / s1_sq
+
+
+def detect_bond_corp_g4_vr5_absorb_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect corporate TQCB in a mean-reverting G-spread regime via Lo-MacKinlay VR(5) <= 0.65.
+
+    Validated in Bond Pattern Lab Iteration 33 (Track II/VI econometrics — Lo & MacKinlay 1988
+    overlapping variance ratio on lagged 4p NS+Coupon Δg4 credit spread changes, zero scanner
+    edits — reuses ``peer_g4_by_date``; 60/40 walk-forward on ALL66 clean fixed-coupon RUB TQCB,
+    fee_bps=25.0 + coupon NKD, next-open entry, exact date-aligned RGBI):
+    w65 prod-parity TR n=72 (+0.427%), OOS n=200 (+0.613%, PF=4.98); full-series research
+    TR n=71 (+0.454%, WR=69.0%, PF=2.53), OOS n=202 (WR=75.7%, +0.608%, PF=4.82, m=10, mT=0.12,
+    H1/H2=+0.608/+0.608%), OPP>=1.00=-0.037% (p_iid=0.0005, p_blk=0.0005), CTR=+0.239%
+    (p_iid=0.0005, p_blk=0.0030), 43/45 plateau across w in (30,40,50) x k in (2..6) x thr
+    in (0.55,0.65,0.75), 2x2 independent of AC1(Δg4)>-0.15 (+0.642% vs +0.182%, p_blk=0.0090),
+    10/11 ex-active p_blk<=0.0140, improves PORT42->43 on all 7 metrics (Sh 5.20->5.23,
+    DD -0.74%, Ca 10.25->10.37, tot +8.25%->+8.40%, PF 3.79->3.88, NL4 +0.03, CB +0.11, F40 +0.04).
+    """
+    _ = (ofz_curve_by_date, ofz_coupons, peer_cmom60_by_date)
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQCB"):
+        return None
+    if len(bars) < 63 or not rgbi_bars or not peer_g4_by_date:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon < 5.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (150.0 <= dur <= 950.0):
+        return None
+    if last.yield_close is None or not (10.0 <= last.yield_close <= 20.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    bar_rng = last.high - last.low
+    if bar_rng <= 1e-6:
+        return None
+    close_pos = (last.close - last.low) / bar_rng
+    lower_wick = (min(last.open, last.close) - last.low) / bar_rng
+    is_green = last.close > last.open
+    if close_pos < 0.50 or not (lower_wick >= 0.35 or is_green):
+        return None
+
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.60:
+        return None
+
+    # Strictly lagged 4p NS+Coupon G-spread first differences (excludes current bar bars[-1]).
+    w_start = max(0, len(bars) - 65)
+    dgs: list[float] = []
+    prev_g: float | None = None
+    for bk in bars[w_start:-1]:
+        entry_g = peer_g4_by_date.get(bk.ts.date(), {}).get(tk)
+        if entry_g is not None and 0.5 <= float(entry_g[1]) <= 5.5:
+            gk = float(entry_g[1])
+            if prev_g is not None and abs(gk - prev_g) <= 1.5:
+                dgs.append(gk - prev_g)
+            prev_g = gk
+        else:
+            prev_g = None
+    vr5 = _lo_mackinlay_variance_ratio(dgs[-40:], k=5)
+    if vr5 is None or vr5 > 0.65:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"Возвратный режим G-спреда Lo-MacKinlay: VR(5)={vr5:.2f} ≤ 0.65 ({len(dgs[-40:])} Δg4)",
+        f"Выкуп внутри дня (закр. {close_pos * 100:.0f}%, ниж. тень {lower_wick * 100:.0f}%)",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., RGBI 5д {rgbi_ret_5d:+.2f}%",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_CORP_G4_VR5_ABSORB_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=4,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
     detect_bond_corp_volshock_spread_absorb_long,
@@ -6424,6 +6578,7 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_ofz_hv_dur_lag10_s1100_long,
     detect_bond_ofz_ex_ui15_absorb_s1100_long,
     detect_bond_corp_ew5_orth_long,
+    detect_bond_corp_g4_vr5_absorb_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -6469,6 +6624,7 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_OFZ_HV_DUR_LAG10_S1100_SIGNAL,
         _BOND_OFZ_EX_UI15_ABSORB_S1100_SIGNAL,
         _BOND_CORP_EW5_ORTH_SIGNAL,
+        _BOND_CORP_G4_VR5_ABSORB_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -6514,6 +6670,7 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_OFZ_HV_DUR_LAG10_S1100_SIGNAL: "Лаг догона ОФЗ SU26* к RGBI 10д при высокой волат. RGBI (≥ +0.25%, 120–1100 дн.)",
     _BOND_OFZ_EX_UI15_ABSORB_S1100_SIGNAL: "Накопленная просадка ОФЗ SU26* к RGBI с выкупом (лаг UI 15д ≥ 0.40%, 120–1100 дн.)",
     _BOND_CORP_EW5_ORTH_SIGNAL: "Замороженный 1/N ортогональный скор корп. облигации (без noise_rel, ≥ +0.40, yld ≤ 20%)",
+    _BOND_CORP_G4_VR5_ABSORB_SIGNAL: "Возвратный режим G-спреда корп. облигации Lo-MacKinlay (VR(5) ≤ 0.65, выкуп, yld ≤ 20%)",
 }
 
 
