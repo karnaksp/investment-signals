@@ -3283,3 +3283,100 @@ def test_bond_corp_abdi_ranaldo_comp_absorb_long_detection_and_guards() -> None:
     b_nc, r_nc = _make_corp_ar_comp_fixture(coupon_pct=None)
     assert fn("RU000A1082Y8", "RU000A1082Y8_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None) is None
 
+
+def _make_corp_cmf_fixture(
+    *,
+    n_bars: int = 50,
+    close_near_low: bool = True,
+    flat_hist: bool = False,
+    last_yld: float = 16.0,
+    last_dur: float = 500.0,
+    last_val: float = 60_000_000.0,
+    coupon_pct: float | None = 15.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+) -> tuple[tuple[BondDailyBar, ...], tuple[DailyBar, ...]]:
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    from datetime import timezone
+
+    base_dt = datetime(2026, 6, 1, 16, 0, tzinfo=timezone.utc)
+    rg = 110.0
+    for i in range(n_bars):
+        ts = base_dt + timedelta(days=i)
+        is_last = i == n_bars - 1
+        if flat_hist and not is_last:
+            op, hi, lo, cl = 99.0, 99.0, 99.0, 99.0
+        elif close_near_low:
+            op, hi, lo, cl = 99.2, 99.5, 98.5, 98.65
+        else:
+            op, hi, lo, cl = 98.8, 99.5, 98.5, 99.35
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=op,
+                high=hi,
+                low=lo,
+                close=cl,
+                volume=50_000.0,
+                value_rub=last_val if is_last else 55_000_000.0,
+                yield_close=last_yld,
+                duration_days=last_dur,
+                coupon_pct=coupon_pct,
+                days_to_maturity=700,
+                num_trades=400,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rg_val = rg * (1.0 + rgbi_last_drop_pct / 100.0) if is_last and rgbi_last_drop_pct != 0.0 else rg
+        rgbi.append(DailyBar(ts=rg_ts, open=rg_val, high=rg_val + 0.1, low=rg_val - 0.1, close=rg_val, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_bond_corp_cmf20_exhaust_long_detection_and_guards() -> None:
+    sig = "bond_corp_cmf20_exhaust_long"
+    fn = bond_lab_patterns.detect_bond_corp_cmf20_exhaust_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+    assert len(bond_lab_patterns.BOND_LAB_DETECTORS) == len(bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES)
+    assert len(bond_lab_patterns.BOND_LAB_DETECTORS) == len(bond_lab_patterns.BOND_SIGNAL_LABELS_RU)
+
+    bars, rgbi = _make_corp_cmf_fixture()
+    cands = detect_bond_lab_candidates(
+        "RU000A10EF52",
+        "RU000A10EF52_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="СберБО",
+        coupon_pct=15.0,
+        duration_days=500.0,
+        days_to_maturity=700,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Negative guards: positive CMF, flat history, short history, TQOB, SU*, CNY, yld>20, <40M, RGBI drop, date shift, missing coupon
+    b_hi, r_hi = _make_corp_cmf_fixture(close_near_low=False)
+    assert fn("RU000A10EF52", "RU000A10EF52_TQCB", b_hi, rgbi_bars=r_hi, coupon_pct=15.0) is None
+    b_fl, r_fl = _make_corp_cmf_fixture(flat_hist=True)
+    assert fn("RU000A10EF52", "RU000A10EF52_TQCB", b_fl, rgbi_bars=r_fl, coupon_pct=15.0) is None
+    assert fn("RU000A10EF52", "RU000A10EF52_TQCB", bars[-40:], rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("RU000A10EF52", "RU000A10EF52_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQCB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("RU000A10EF52", "RU000A10EF52_TQCB", bars, rgbi_bars=rgbi, alias="CNY БО", coupon_pct=15.0) is None
+    b_hy, r_hy = _make_corp_cmf_fixture(last_yld=22.0)
+    assert fn("RU000A10EF52", "RU000A10EF52_TQCB", b_hy, rgbi_bars=r_hy, coupon_pct=15.0) is None
+    b_lv, r_lv = _make_corp_cmf_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10EF52", "RU000A10EF52_TQCB", b_lv, rgbi_bars=r_lv, coupon_pct=15.0) is None
+    b_rg, r_rg = _make_corp_cmf_fixture(rgbi_last_drop_pct=-1.2)
+    assert fn("RU000A10EF52", "RU000A10EF52_TQCB", b_rg, rgbi_bars=r_rg, coupon_pct=15.0) is None
+    b_ms, r_ms = _make_corp_cmf_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10EF52", "RU000A10EF52_TQCB", b_ms, rgbi_bars=r_ms, coupon_pct=15.0) is None
+    b_nc, r_nc = _make_corp_cmf_fixture(coupon_pct=None)
+    assert fn("RU000A10EF52", "RU000A10EF52_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None) is None
+
