@@ -161,6 +161,8 @@ _BOND_CORP_EX_UI15_ABSORB_SIGNAL = "bond_corp_ex_ui15_absorb_long"
 _BOND_OFZ_COSKEW40_RGBI_S1100_SIGNAL = "bond_ofz_coskew40_rgbi_s1100_long"
 _BOND_CORP_DG4_DECEL_ABSORB_SIGNAL = "bond_corp_dg4_decel_absorb_long"
 _BOND_CORP_DUR_LAG10_RGBI_ABSORB_SIGNAL = "bond_corp_dur_lag10_rgbi_absorb_long"
+_BOND_CORP_EX_SFLOW20_SIGNAL = "bond_corp_ex_sflow20_long"
+_BOND_OFZ_CURVE_SKEW_S1100_SIGNAL = "bond_ofz_curve_skew_s1100_long"
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
 _FORBIDDEN_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
@@ -5512,6 +5514,265 @@ def detect_bond_corp_dur_lag10_rgbi_absorb_long(
     )
 
 
+def detect_bond_corp_ex_sflow20_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect corporate TQCB after persistent lagged 20-bar negative signed log-value flow vs RGBI.
+
+    Pure stdlib OTC flow-exhaustion detector (zero curve / HPW / peer_g4 / NUMTRADES /
+    candle-absorption deps): over strictly lagged ``bars[-21:-1]`` (excluding current bar),
+    ``sum(sign(r_bond - r_RGBI) * ln(max(1, value_rub/1e6))) / sum(ln(max(1, value_rub/1e6))) <= -0.30``
+    on exact date-aligned pairs (``cnt >= 14``).
+
+    Validated in Bond Pattern Lab Iteration 29 (60/40 walk-forward on ALL66 TQCB,
+    fee_bps=25.0 + coupon NKD, next-open entry, m62 seasoning, exact aligned RGBI):
+    all=73, TR n=38 (+0.349%, m=4), OOS n=35, WR=82.86%, avg=+0.765%, PF=6.09 across
+    9 months (8/9 pos, maxT=0.229, H1/H2=+0.729/+0.795%; NO-m62: all=77, OOS n=38
+    WR=84.2% +0.788% PF=6.69). Beats disjCTRL (+0.325%, p_iid=0.0020, p_blk=0.0005)
+    and OPP>=+0.30 (+0.400%, dSh=-0.35); 16/16 interior plateau w=15..30 x thr=-0.20..-0.35;
+    5/5 ex-active p_blk<=0.0280 (ex cmf20 0.0105, rsj15 0.0280, ex_ui15 0.0025,
+    updn_asym 0.0010, dur_lag10 0.0020); ultra-low max corr +0.392 (gap_share);
+    s10/s20=+0.665/+0.565%, dt5=+0.588%, dt2d=+0.869%, LOO=RU000A105VQ5 (+0.627%),
+    LOMO=2026-10 (+0.666%), FILT40=+0.810%, sec8=+0.762%, exSB=+0.757%, nc=+0.880%,
+    d260=+0.769%, bt=30 (+0.794% PF=7.3), ALLCAP=+0.543%, h15=+0.580%.
+    """
+    _ = (ofz_curve_by_date, ofz_coupons, peer_g4_by_date, peer_cmom60_by_date)
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQCB") or tk.startswith("SU"):
+        return None
+    if len(bars) < 63 or not rgbi_bars:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon < 5.0:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (150.0 <= dur <= 950.0):
+        return None
+    if last.yield_close is None or not (10.0 <= last.yield_close <= 20.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    rgbi_by_date = {b.ts.date(): float(b.close) for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    sf_num = 0.0
+    sf_den = 0.0
+    sf_cnt = 0
+    for k in range(len(bars) - 21, len(bars) - 1):
+        b0 = bars[k - 1]
+        b1 = bars[k]
+        g0 = rgbi_by_date.get(b0.ts.date())
+        g1 = rgbi_by_date.get(b1.ts.date())
+        if g0 is None or g1 is None or g0 <= 0.0 or b0.close <= 0.0 or b1.value_rub <= 0.0:
+            continue
+        ex_r = (b1.close / b0.close - 1.0) - (g1 / g0 - 1.0)
+        lw = math.log(max(1.0, b1.value_rub / 1_000_000.0))
+        sf_num += (1.0 if ex_r > 0.0 else (-1.0 if ex_r < 0.0 else 0.0)) * lw
+        sf_den += lw
+        sf_cnt += 1
+    if sf_cnt < 14 or sf_den <= 0.0:
+        return None
+    sflow20 = sf_num / sf_den
+    if sflow20 > -0.30:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"Истощение знакового потока к RGBI (20д лаг, ln-оборот): {sflow20:+.2f} (≤ −0.30)",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., купон {eff_coupon:.2f}%",
+        f"Стабильный RGBI 5д ({rgbi_ret_5d:+.2f}%), оборот {last.value_rub / 1e6:.0f} млн ₽",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_CORP_EX_SFLOW20_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=4,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
+def detect_bond_ofz_curve_skew_s1100_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect SU26* OFZ (120-1100d) during left-tail NS3 curve residual skew (mean - median <= -0.05 pp).
+
+    Reuses existing ``ofz_curve_by_date`` (zero extra HTTP / scanner changes): fits causal
+    3-parameter Nelson-Siegel (``tau=1.8y``) to SU26* points on exact ``last.ts.date()`` and
+    measures ``mean(ytm - NS3) - median(ytm - NS3)``. When squeezed benchmark issues pull the
+    curve mean >=5 bps below the median, bulk short/mid SU26* issues revert higher.
+
+    Validated in Bond Pattern Lab Iteration 29 (60/40 walk-forward, fee_bps=15.0 + NKD,
+    next-open entry, exact aligned RGBI 5d >= -0.6%, h=20):
+    all=126, TR n=72 (+1.499%, m=2), OOS n=54, WR=94.44%, avg=+0.893%, PF=107.45 across
+    5/5 pos months (maxT=0.185, H1/H2=+1.097/+0.406%). Beats disjCTRL (+0.338%, pi=pb=0.0005)
+    and OPP>=+0.05 (FAIL: n=18 +0.203% m=3); 6/6 monotone plateau thr=-0.030..-0.055
+    (+0.572..+0.971%, PF=8.7..107.5, nc=+0.704..+1.086%); 6/7 ex-active p_blk<=0.0045
+    (ex HPW_s1500: n=50/54 +0.910% vs +0.309% pb=0.0005); s10/s20=+0.793/+0.693%,
+    dt5=+0.813%, dt2d=+0.842%, LOO=SU26212 (+0.854%), LOMO=2026-03 (+0.435%), d260=+0.435%,
+    bt=51 (+0.852% PF=96.9), h15=+0.828% PF=50.0, UQ=5/54 (+0.693%).
+    """
+    _ = (ofz_coupons, peer_g4_by_date, peer_cmom60_by_date)
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQOB") or not tk.startswith("SU26"):
+        return None
+    if len(bars) < 43 or not rgbi_bars or not ofz_curve_by_date:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon <= 0.0:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (120.0 <= dur <= 1100.0):
+        return None
+    if last.yield_close is None or not (5.0 <= last.yield_close <= 30.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    rgbi_by_date = {b.ts.date(): float(b.close) for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    pts = ofz_curve_by_date.get(cur_date)
+    if not pts:
+        return None
+    valid_pts = [(float(d_), float(y_)) for _t, d_, y_ in pts if float(d_) >= 120.0 and 5.0 <= float(y_) <= 30.0]
+    beta = _fit_nelson_siegel(valid_pts, tau_years=_OFZ_NS_TAU_YEARS)
+    if beta is None:
+        return None
+    resids: list[float] = []
+    for d_, y_ in valid_pts:
+        hat = _eval_nelson_siegel(beta, d_, tau_years=_OFZ_NS_TAU_YEARS)
+        if hat is not None:
+            resids.append(y_ - hat)
+    if len(resids) < 8:
+        return None
+    curve_skew = (sum(resids) / len(resids)) - statistics.median(resids)
+    if curve_skew > -0.05:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"Левосторонняя асимметрия остатков кривой ОФЗ NS3 (mean−median = {curve_skew:+.3f} п.п. ≤ −0.05)",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн. (120–1100 дн.)",
+        f"Стабильный RGBI 5д ({rgbi_ret_5d:+.2f}%), оборот {last.value_rub / 1e6:.0f} млн ₽",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_OFZ_CURVE_SKEW_S1100_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=4,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
     detect_bond_corp_volshock_spread_absorb_long,
@@ -5549,6 +5810,8 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_ofz_coskew40_rgbi_s1100_long,
     detect_bond_corp_dg4_decel_absorb_long,
     detect_bond_corp_dur_lag10_rgbi_absorb_long,
+    detect_bond_corp_ex_sflow20_long,
+    detect_bond_ofz_curve_skew_s1100_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -5588,6 +5851,8 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_OFZ_COSKEW40_RGBI_S1100_SIGNAL,
         _BOND_CORP_DG4_DECEL_ABSORB_SIGNAL,
         _BOND_CORP_DUR_LAG10_RGBI_ABSORB_SIGNAL,
+        _BOND_CORP_EX_SFLOW20_SIGNAL,
+        _BOND_OFZ_CURVE_SKEW_S1100_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -5627,6 +5892,8 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_OFZ_COSKEW40_RGBI_S1100_SIGNAL: "Защитная коасимметрия ОФЗ SU26* к RGBI (coskew 40д ≥ +0.20, 120–1100 дн.)",
     _BOND_CORP_DG4_DECEL_ABSORB_SIGNAL: "Торможение расширения G-спреда корп. облигации с выкупом (Δ²g4 ≤ −0.20 п.п., yld ≤ 20%)",
     _BOND_CORP_DUR_LAG10_RGBI_ABSORB_SIGNAL: "Лаг догона корп. облигации к дюрационно-взвешенному RGBI 10д (≥ +0.25%, yld ≤ 20%)",
+    _BOND_CORP_EX_SFLOW20_SIGNAL: "Истощение знакового потока корп. облигации к RGBI (20д лаг, ln-оборот ≤ −0.30, yld ≤ 20%)",
+    _BOND_OFZ_CURVE_SKEW_S1100_SIGNAL: "Перекос остатков кривой ОФЗ SU26* NS3 (mean−median ≤ −0.05 п.п., 120–1100 дн.)",
 }
 
 
