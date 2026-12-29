@@ -3380,3 +3380,160 @@ def test_bond_corp_cmf20_exhaust_long_detection_and_guards() -> None:
     b_nc, r_nc = _make_corp_cmf_fixture(coupon_pct=None)
     assert fn("RU000A10EF52", "RU000A10EF52_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None) is None
 
+
+def _make_rsj_ex_rgbi_fixture(
+    *,
+    n_bars: int = 70,
+    down_jumps: bool = True,
+    flat_hist: bool = False,
+    last_yld: float = 16.0,
+    last_dur: float = 500.0,
+    last_val: float = 60_000_000.0,
+    coupon_pct: float | None = 15.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+) -> tuple[tuple[BondDailyBar, ...], tuple[DailyBar, ...]]:
+    from datetime import timezone
+
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    base_dt = datetime(2026, 6, 1, 16, 0, tzinfo=timezone.utc)
+    px = 99.0
+    rg = 110.0
+    for i in range(n_bars):
+        ts = base_dt + timedelta(days=i)
+        is_last = i == n_bars - 1
+        if flat_hist:
+            ret = 0.0
+        elif down_jumps:
+            # Repeated sharp -0.45% relative drops interleaved with tiny +0.10% drifts
+            ret = -0.45 if i % 4 == 2 else 0.10
+        else:
+            # Opposite: sharp +0.45% upside jumps interleaved with tiny -0.10% dips
+            ret = 0.45 if i % 4 == 2 else -0.10
+        if i > 0:
+            px *= 1.0 + ret / 100.0
+        rg_step = rgbi_last_drop_pct if is_last and rgbi_last_drop_pct != 0.0 else 0.0
+        if i > 0 and rg_step != 0.0:
+            rg *= 1.0 + rg_step / 100.0
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=round(px * 0.999, 4),
+                high=round(px * 1.002, 4),
+                low=round(px * 0.998, 4),
+                close=round(px, 4),
+                volume=50_000.0,
+                value_rub=last_val if is_last else 55_000_000.0,
+                yield_close=last_yld,
+                duration_days=last_dur,
+                coupon_pct=coupon_pct,
+                days_to_maturity=700,
+                num_trades=400,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(
+            DailyBar(
+                ts=rg_ts,
+                open=round(rg, 4),
+                high=round(rg + 0.1, 4),
+                low=round(rg - 0.1, 4),
+                close=round(rg, 4),
+                volume=0.0,
+            )
+        )
+    return tuple(bars), tuple(rgbi)
+
+
+def test_bond_corp_rsj15_ex_rgbi_long_detection_and_guards() -> None:
+    sig = "bond_corp_rsj15_ex_rgbi_long"
+    fn = bond_lab_patterns.detect_bond_corp_rsj15_ex_rgbi_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+    assert len(bond_lab_patterns.BOND_LAB_DETECTORS) == len(bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES)
+    assert len(bond_lab_patterns.BOND_LAB_DETECTORS) == len(bond_lab_patterns.BOND_SIGNAL_LABELS_RU)
+
+    bars, rgbi = _make_rsj_ex_rgbi_fixture()
+    cands = detect_bond_lab_candidates(
+        "RU000A10DS74",
+        "RU000A10DS74_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="СберБО",
+        coupon_pct=15.0,
+        duration_days=500.0,
+        days_to_maturity=700,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Negative guards: upside jumps, flat history, unseasoned (<63), TQOB, SU*, CNY, yld>20, <40M, RGBI drop, date shift, missing coupon
+    b_up, r_up = _make_rsj_ex_rgbi_fixture(down_jumps=False)
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", b_up, rgbi_bars=r_up, coupon_pct=15.0) is None
+    b_fl, r_fl = _make_rsj_ex_rgbi_fixture(flat_hist=True)
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", b_fl, rgbi_bars=r_fl, coupon_pct=15.0) is None
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", bars[-55:], rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("RU000A10DS74", "RU000A10DS74_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQCB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", bars, rgbi_bars=rgbi, alias="CNY БО", coupon_pct=15.0) is None
+    b_hy, r_hy = _make_rsj_ex_rgbi_fixture(last_yld=22.0)
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", b_hy, rgbi_bars=r_hy, coupon_pct=15.0) is None
+    b_lv, r_lv = _make_rsj_ex_rgbi_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", b_lv, rgbi_bars=r_lv, coupon_pct=15.0) is None
+    b_rg, r_rg = _make_rsj_ex_rgbi_fixture(rgbi_last_drop_pct=-1.2)
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", b_rg, rgbi_bars=r_rg, coupon_pct=15.0) is None
+    b_ms, r_ms = _make_rsj_ex_rgbi_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", b_ms, rgbi_bars=r_ms, coupon_pct=15.0) is None
+    b_nc, r_nc = _make_rsj_ex_rgbi_fixture(coupon_pct=None)
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None) is None
+
+
+def test_bond_ofz_rsj20_ex_rgbi_s1100_long_detection_and_guards() -> None:
+    sig = "bond_ofz_rsj20_ex_rgbi_s1100_long"
+    fn = bond_lab_patterns.detect_bond_ofz_rsj20_ex_rgbi_s1100_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi = _make_rsj_ex_rgbi_fixture(n_bars=50, last_yld=14.5, last_dur=850.0, coupon_pct=9.0)
+    cands = detect_bond_lab_candidates(
+        "SU26242RMFS6",
+        "SU26242RMFS6_TQOB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ОФЗ 26242",
+        coupon_pct=9.0,
+        duration_days=850.0,
+        days_to_maturity=1200,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Negative guards: upside jumps, flat history, short (<43), dur>1100, non-SU26*, TQCB, CNY, <40M, RGBI drop, date shift
+    b_up, r_up = _make_rsj_ex_rgbi_fixture(n_bars=50, down_jumps=False, last_yld=14.5, last_dur=850.0, coupon_pct=9.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_up, rgbi_bars=r_up, coupon_pct=9.0) is None
+    b_fl, r_fl = _make_rsj_ex_rgbi_fixture(n_bars=50, flat_hist=True, last_yld=14.5, last_dur=850.0, coupon_pct=9.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_fl, rgbi_bars=r_fl, coupon_pct=9.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars[-35:], rgbi_bars=rgbi, coupon_pct=9.0) is None
+    b_ld, r_ld = _make_rsj_ex_rgbi_fixture(n_bars=50, last_yld=14.5, last_dur=1300.0, coupon_pct=9.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_ld, rgbi_bars=r_ld, coupon_pct=9.0) is None
+    assert fn("SU29014RMFS6", "SU29014RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=9.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQCB", bars, rgbi_bars=rgbi, coupon_pct=9.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ CNY", coupon_pct=9.0) is None
+    b_lv, r_lv = _make_rsj_ex_rgbi_fixture(n_bars=50, last_yld=14.5, last_dur=850.0, last_val=30_000_000.0, coupon_pct=9.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_lv, rgbi_bars=r_lv, coupon_pct=9.0) is None
+    b_rg, r_rg = _make_rsj_ex_rgbi_fixture(n_bars=50, last_yld=14.5, last_dur=850.0, coupon_pct=9.0, rgbi_last_drop_pct=-1.2)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_rg, rgbi_bars=r_rg, coupon_pct=9.0) is None
+    b_ms, r_ms = _make_rsj_ex_rgbi_fixture(n_bars=50, last_yld=14.5, last_dur=850.0, coupon_pct=9.0, shift_last_rgbi_days=1)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_ms, rgbi_bars=r_ms, coupon_pct=9.0) is None
+
