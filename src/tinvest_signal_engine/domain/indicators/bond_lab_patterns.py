@@ -155,6 +155,8 @@ _BOND_CORP_GAP_SHARE_SIGNAL = "bond_corp_gap_share_long"
 _BOND_OFZ_LSC_DYRES10_S1100_SIGNAL = "bond_ofz_lsc_dyres10_s1100_long"
 _BOND_CORP_AR_COMP_ABSORB_SIGNAL = "bond_corp_abdi_ranaldo_comp_absorb_long"
 _BOND_CORP_CMF20_EXHAUST_SIGNAL = "bond_corp_cmf20_exhaust_long"
+_BOND_CORP_RSJ15_EX_RGBI_SIGNAL = "bond_corp_rsj15_ex_rgbi_long"
+_BOND_OFZ_RSJ20_EX_RGBI_S1100_SIGNAL = "bond_ofz_rsj20_ex_rgbi_s1100_long"
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
 _FORBIDDEN_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
@@ -4667,6 +4669,275 @@ def detect_bond_corp_cmf20_exhaust_long(
     )
 
 
+def _compute_rsj_ex_rgbi(
+    bars: Sequence[BondDailyBar],
+    rgbi_by_date: Mapping[date, float],
+    *,
+    window: int,
+    min_obs: int,
+) -> float | None:
+    """Compute Bollerslev-Li-Zhao (2020 RFS) Relative Signed Jump RSJ on ex-RGBI returns.
+
+    Returns ``(RV_up - RV_dn) / (RV_up + RV_dn)`` in ``[-1, +1]`` using exact
+    date-aligned bond-minus-RGBI daily close-to-close percentage returns over the
+    last ``window`` sessions (requiring ``window + 1`` bars).
+    """
+    if len(bars) < window + 1:
+        return None
+    start = len(bars) - window
+    rv_up = 0.0
+    rv_dn = 0.0
+    used = 0
+    for k in range(start, len(bars)):
+        b0 = bars[k - 1]
+        b1 = bars[k]
+        if b0.close <= 0.0 or b1.close <= 0.0:
+            continue
+        r0 = rgbi_by_date.get(b0.ts.date())
+        r1 = rgbi_by_date.get(b1.ts.date())
+        if r0 is None or r1 is None or r0 <= 0.0 or r1 <= 0.0:
+            continue
+        ex_ret = ((b1.close / b0.close) - 1.0) * 100.0 - ((r1 / r0) - 1.0) * 100.0
+        if ex_ret > 0.0:
+            rv_up += ex_ret * ex_ret
+        elif ex_ret < 0.0:
+            rv_dn += ex_ret * ex_ret
+        used += 1
+    rv = rv_up + rv_dn
+    if used < min_obs or rv <= 1e-10:
+        return None
+    return (rv_up - rv_dn) / rv
+
+
+def detect_bond_corp_rsj15_ex_rgbi_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect corporate TQCB downside-jump mean-reversion via ex-RGBI RSJ15 (<= -0.35).
+
+    Bollerslev-Li-Zhao (2020 RFS) Relative Signed Jump ``(RV_up - RV_dn) / RV`` on
+    exact date-aligned bond-minus-RGBI daily returns over 15 sessions (pure stdlib,
+    zero dependencies on curve/HPW/NUMTRADES/cmom60/gap_share/AR5_20/CMF20). Requires
+    seasoning ``len(bars) >= 63`` to avoid the post-IPO air-pocket (bars 42..61).
+
+    Validated in Bond Pattern Lab Iteration 26 (60/40 walk-forward on ALL66 TQCB,
+    fee_bps=25.0 + coupon NKD, next-open entry, exact date-aligned RGBI):
+    all=297, TR n=100 (+0.445%, WR=64.0%, m=4), OOS n=197, WR=79.7%, avg=+0.601%,
+    PF=8.46 across 10 months (8/10 pos, maxT=0.14, maxI=0.31, t2d=0.09,
+    H1/H2=+0.68%/+0.52%, UQ=56/197 +0.399% PF=4.11, p_iid=p_blk=0.0005 vs CTRL
+    +0.276% and OPP>=+0.35 +0.201%, passes 2x2 vs CMF20>-0.20/vol20<=0.25/cm60/gsh/
+    mr20/ret20<0 at p_blk<=0.0200, ALLCAP=+0.395%, FILT40=+0.550%, sec8=+0.567%,
+    ex-SBER=+0.569%, bt60/40=+0.489% PF=4.98, d260=+0.573%, next_close=+0.655%,
+    lag=+0.552%, h15=+0.490%, stress+10/+20=+0.501%/+0.401%, dt5=+0.557%,
+    dt2d=+0.651%, LOO=RU000A10AZ60 +0.572%, LOMO=2026-10 +0.535%, max corr=+0.31).
+    Combined with bond_ofz_rsj20_ex_rgbi_s1100_long improves PORT30->32:
+    Y20 Sh 5.28->5.34, DD -0.73%, Ca 10.30->10.35, tot +8.24->+8.28%,
+    NL4 Sh 5.37->5.41, Ca 10.40->10.43, tot +8.32->+8.35%.
+    """
+    _ = (ofz_curve_by_date, ofz_coupons, peer_g4_by_date, peer_cmom60_by_date)
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQCB") or tk.startswith("SU"):
+        return None
+    if len(bars) < 63 or not rgbi_bars:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon < 5.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (150.0 <= dur <= 950.0):
+        return None
+    if last.yield_close is None or not (10.0 <= last.yield_close <= 20.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    rgbi_by_date = {b.ts.date(): float(b.close) for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    rsj15 = _compute_rsj_ex_rgbi(bars, rgbi_by_date, window=15, min_obs=12)
+    if rsj15 is None or rsj15 > -0.35:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"Перепроданность по знаковым скачкам к RGBI (RSJ 15д = {rsj15:+.2f} ≤ −0.35)",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., оборот {last.value_rub / 1e6:.0f} млн ₽",
+        f"Стабильный фон RGBI 5д ({rgbi_ret_5d:+.2f}%)",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_CORP_RSJ15_EX_RGBI_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=4,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
+def detect_bond_ofz_rsj20_ex_rgbi_s1100_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect SU26* OFZ downside-jump mean-reversion via ex-RGBI RSJ20 (<= -0.45, 120-1100d).
+
+    Bollerslev-Li-Zhao (2020 RFS) Relative Signed Jump ``(RV_up - RV_dn) / RV`` on
+    exact date-aligned SU26*-minus-RGBI daily returns over 20 sessions (pure stdlib,
+    zero dependencies on curve/HPW/NUMTRADES/absorption/vol/cmom60).
+
+    Validated in Bond Pattern Lab Iteration 26 (60/40 walk-forward on 30 SU26* TQOB,
+    fee_bps=15.0 + coupon NKD, next-open entry, exact date-aligned RGBI):
+    all=176, TR n=99 (+0.712%, WR=72.7%, m=9), OOS n=77, WR=90.9%, avg=+0.664%,
+    PF=25.23 across 7/7 positive months (maxT=0.25, t2d=0.10, H1/H2=+0.82%/+0.51%,
+    UQ=4/77 +0.414%, p_iid=p_blk=0.0010 vs CTRL +0.346%, p_iid=0.0005/p_blk=0.0015
+    vs OPP>=+0.45 +0.292%, SAL=0 outside salience_rgbi_s1100: SIG n=33 +0.845% vs
+    CTRL n=523 +0.274% p_iid=p_blk=0.0005, bt60/40=+0.621% PF=22.62, d260=+0.543%,
+    next_close=+0.730%, lag=+0.676%, h15=+0.460%, stress+10/+20=+0.564%/+0.464%,
+    dt5=+0.581%, dt2d=+0.683%, LOO=SU26207RMFS9 +0.517%, LOMO=2026-03 +0.587%,
+    max corr=+0.38). Standalone lift: PORT30->31 Y20 Sh 5.28->5.30, F40 4.21->4.27,
+    OB12->13 Sh 3.71->3.74 Ca 11.00->11.12. Combined PORT30->32: Y20 Sh 5.28->5.34,
+    Ca 10.30->10.35, tot +8.24->+8.28%, NL4 Sh 5.37->5.41.
+    """
+    _ = (ofz_curve_by_date, ofz_coupons, peer_g4_by_date, peer_cmom60_by_date)
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQOB") or not tk.startswith("SU26"):
+        return None
+    if len(bars) < 43 or not rgbi_bars:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (120.0 <= dur <= 1100.0):
+        return None
+    if last.yield_close is None or not (5.0 <= last.yield_close <= 30.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    rgbi_by_date = {b.ts.date(): float(b.close) for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    rsj20 = _compute_rsj_ex_rgbi(bars, rgbi_by_date, window=20, min_obs=14)
+    if rsj20 is None or rsj20 > -0.45:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else (coupon_pct or 0.0)
+    reasons = (
+        f"Перепроданность ОФЗ по знаковым скачкам к RGBI (RSJ 20д = {rsj20:+.2f} ≤ −0.45)",
+        f"Дюрация {dur:.0f} дн., доходность {last.yield_close:.2f}%, оборот {last.value_rub / 1e6:.0f} млн ₽",
+        f"Стабильный фон RGBI 5д ({rgbi_ret_5d:+.2f}%)",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_OFZ_RSJ20_EX_RGBI_S1100_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=4,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
     detect_bond_corp_volshock_spread_absorb_long,
@@ -4698,6 +4969,8 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_ofz_lsc_dyres10_s1100_long,
     detect_bond_corp_abdi_ranaldo_comp_absorb_long,
     detect_bond_corp_cmf20_exhaust_long,
+    detect_bond_corp_rsj15_ex_rgbi_long,
+    detect_bond_ofz_rsj20_ex_rgbi_s1100_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -4731,6 +5004,8 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_OFZ_LSC_DYRES10_S1100_SIGNAL,
         _BOND_CORP_AR_COMP_ABSORB_SIGNAL,
         _BOND_CORP_CMF20_EXHAUST_SIGNAL,
+        _BOND_CORP_RSJ15_EX_RGBI_SIGNAL,
+        _BOND_OFZ_RSJ20_EX_RGBI_S1100_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -4764,6 +5039,8 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_OFZ_LSC_DYRES10_S1100_SIGNAL: "Дешевизна ОФЗ SU26* к факторам кривой LSC за 10д (остаток ≥ +0.15 п.п., 120–1100 дн.)",
     _BOND_CORP_AR_COMP_ABSORB_SIGNAL: "Сжатие эффективного спреда Abdi-Ranaldo корп. облигации с выкупом (AR5/AR20 ≤ 0.55)",
     _BOND_CORP_CMF20_EXHAUST_SIGNAL: "Истощение продаж OTC корп. облигации (CMF 20д ≤ −0.20, yld ≤ 20%)",
+    _BOND_CORP_RSJ15_EX_RGBI_SIGNAL: "Отрицательная асимметрия скачков корп. облигации к RGBI (RSJ 15д ≤ −0.35, yld ≤ 20%)",
+    _BOND_OFZ_RSJ20_EX_RGBI_S1100_SIGNAL: "Отрицательная асимметрия скачков ОФЗ SU26* к RGBI (RSJ 20д ≤ −0.45, 120–1100 дн.)",
 }
 
 
