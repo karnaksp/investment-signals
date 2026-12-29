@@ -153,6 +153,7 @@ _BOND_CORP_HY_CMOM60_ABSORB_SIGNAL = "bond_corp_hy_cmom60_absorb_long"
 _BOND_CORP_CMOM60_GSPREAD_PULLBACK_SIGNAL = "bond_corp_cmom60_gspread_pullback_long"
 _BOND_CORP_GAP_SHARE_SIGNAL = "bond_corp_gap_share_long"
 _BOND_OFZ_LSC_DYRES10_S1100_SIGNAL = "bond_ofz_lsc_dyres10_s1100_long"
+_BOND_CORP_AR_COMP_ABSORB_SIGNAL = "bond_corp_abdi_ranaldo_comp_absorb_long"
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
 _FORBIDDEN_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
@@ -4379,6 +4380,157 @@ def detect_bond_ofz_lsc_dyres10_s1100_long(
         holding_window_ru="5–20 торг. дн.",
         detected_at=last.ts,
     )
+
+
+def _abdi_ranaldo_spread_pct(bars_win: Sequence[BondDailyBar]) -> float | None:
+    """Abdi-Ranaldo (2017 RFS) low-frequency effective bid-ask spread estimate in percent."""
+    if len(bars_win) < 6:
+        return None
+    s2_sum = 0.0
+    count = 0
+    for k in range(len(bars_win) - 1):
+        b0 = bars_win[k]
+        b1 = bars_win[k + 1]
+        if b0.high <= 0.0 or b0.low <= 0.0 or b0.close <= 0.0 or b1.high <= 0.0 or b1.low <= 0.0:
+            continue
+        c0 = math.log(b0.close)
+        eta0 = 0.5 * (math.log(b0.high) + math.log(b0.low))
+        eta1 = 0.5 * (math.log(b1.high) + math.log(b1.low))
+        s2_sum += 4.0 * (c0 - eta0) * (c0 - eta1)
+        count += 1
+    if count < 4:
+        return None
+    mean_s2 = s2_sum / count
+    return math.sqrt(max(0.0, mean_s2)) * 100.0
+
+
+def detect_bond_corp_abdi_ranaldo_comp_absorb_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect seasoned TQCB corporate bond Abdi-Ranaldo effective spread compression + absorption.
+
+    Abdi & Ranaldo (2017 RFS) microstructure liquidity-recovery setup (pure OHLC stdlib, zero
+    dependencies on curve/HPW/NUMTRADES/cmom60/gap_share): compares strictly lagged 5-bar
+    ``bars[-7:-1]`` vs 20-bar ``bars[-22:-1]`` effective bid-ask spread (excluding current bar
+    ``bars[-1]``) and triggers on ``AR5 / AR20 <= 0.55`` (with ``AR20 > 0.02%``) paired with
+    an intraday absorption candle on seasoned bonds (``len(bars) >= 63``, avoiding the 2-3 month
+    post-IPO stabilization air-pocket observed in ``i in 42..61``: ``p_blk=0.0005`` vs mature).
+
+    Validated in Bond Pattern Lab Iteration 24 (60/40 walk-forward on ALL66 TQCB,
+    fee_bps=25.0 + coupon NKD, next-open entry, exact date-aligned RGBI):
+    ALL=150, TR n=31 (+0.2162%, WR=58.1%, PF=1.49, m=6), OOS n=119, WR=84.03%, avg=+0.6284%,
+    PF=6.28 across 10 months (9/10 pos; cal H1/H2=+0.771%/+0.584%, bt H1/H2=+0.735%/+0.524%,
+    60/40bt=60 +0.524% PF=4.90, d260=112 +0.626%, stress+10/+20=+0.528%/+0.428% PF=4.91/3.79,
+    dt5=+0.562%, dt2d=+0.604%, LOO=RU000A1082Y8 +0.589%, LOMO=2026-07 +0.558%, h15=+0.466%,
+    next_close=+0.684% WR=88.1% PF=7.89, FILT40=+0.565%, ALLCAP=+0.504%, ex-SBER+SBSEC=+0.602%,
+    sec8=+0.570%, 16/16 plateau w[15..30] x thr[0.50..0.80], p_iid=0.0045/p_blk=0.0100 vs mature
+    disjCTRL (+0.364%), p_iid=0.0015/p_blk=0.0065 vs OPP>=1.30 (+0.331%), UQ=22 (+0.315% PF=2.28),
+    PORT28->29 Y20 DD -0.79->-0.75% Ca 9.17->9.72 tot +7.89->+7.93%, NL4 Sh 5.24->5.27 Ca 9.35->10.02,
+    F40 Sh 4.27->4.35).
+    """
+    _ = (ofz_curve_by_date, ofz_coupons, peer_g4_by_date, peer_cmom60_by_date)
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQCB") or tk.startswith("SU"):
+        return None
+    if len(bars) < 63 or not rgbi_bars:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon < 5.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (150.0 <= dur <= 950.0):
+        return None
+    if last.yield_close is None or not (10.0 <= last.yield_close <= 20.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    rng = last.high - last.low
+    if rng <= 1e-6:
+        return None
+    close_pos = (last.close - last.low) / rng
+    lower_wick = (min(last.open, last.close) - last.low) / rng
+    if not (close_pos >= 0.50 and (lower_wick >= 0.35 or last.close > last.open)):
+        return None
+
+    rgbi_by_date = {b.ts.date(): float(b.close) for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    ar20 = _abdi_ranaldo_spread_pct(bars[-22:-1])
+    ar5 = _abdi_ranaldo_spread_pct(bars[-7:-1])
+    if ar20 is None or ar5 is None or ar20 <= 0.02:
+        return None
+    ar_ratio = ar5 / ar20
+    if ar_ratio > 0.55:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"Сжатие спреда Abdi-Ranaldo: AR5/AR20 = {ar_ratio:.2f} ≤ 0.55 (AR5={ar5:.3f}%, AR20={ar20:.3f}%)",
+        f"Выкуп внутри дня (закр. {close_pos * 100:.0f}%, ниж. тень {lower_wick * 100:.0f}%)",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., RGBI 5д {rgbi_ret_5d:+.2f}%",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_CORP_AR_COMP_ABSORB_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=4,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
     detect_bond_corp_volshock_spread_absorb_long,
@@ -4408,6 +4560,7 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_cmom60_gspread_pullback_long,
     detect_bond_corp_gap_share_long,
     detect_bond_ofz_lsc_dyres10_s1100_long,
+    detect_bond_corp_abdi_ranaldo_comp_absorb_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -4439,6 +4592,7 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_CORP_CMOM60_GSPREAD_PULLBACK_SIGNAL,
         _BOND_CORP_GAP_SHARE_SIGNAL,
         _BOND_OFZ_LSC_DYRES10_S1100_SIGNAL,
+        _BOND_CORP_AR_COMP_ABSORB_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -4470,6 +4624,7 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_CORP_CMOM60_GSPREAD_PULLBACK_SIGNAL: "Откат G-спреда корп. облигации при кредитном моментуме 60д > 0 (Δg4_5д ≥ +0.10)",
     _BOND_CORP_GAP_SHARE_SIGNAL: "Доминирование ночных гэпов над интрадей-шумом корп. облигации (20д ≥ 0.45, yld ≤ 20%)",
     _BOND_OFZ_LSC_DYRES10_S1100_SIGNAL: "Дешевизна ОФЗ SU26* к факторам кривой LSC за 10д (остаток ≥ +0.15 п.п., 120–1100 дн.)",
+    _BOND_CORP_AR_COMP_ABSORB_SIGNAL: "Сжатие эффективного спреда Abdi-Ranaldo корп. облигации с выкупом (AR5/AR20 ≤ 0.55)",
 }
 
 
