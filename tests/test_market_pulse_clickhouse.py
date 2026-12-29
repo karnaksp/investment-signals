@@ -99,7 +99,44 @@ def test_query_json_passes_cancel_and_max_execution_time_and_override_timeout() 
     assert params["cancel_http_readonly_queries_on_client_close"] == "1"
     assert params["max_execution_time"] == "45"
     assert read_timeout == 45.0
-    assert "toDate(event_at) >=" in sql
+    assert "features_trade_bar_1m" in sql
+    assert "toDate(bucket) >=" in sql
+
+
+def test_fetch_prev_day_levels_falls_back_to_reference_ticks_when_bars_empty() -> None:
+    queries: list[str] = []
+    responses = [
+        "",
+        json.dumps(
+            {
+                "instrument_id": "SBER_TQBR",
+                "d": "2026-12-27",
+                "hi": 280.0,
+                "lo": 270.0,
+                "cl": 275.0,
+                "op": 271.0,
+                "main_cl": 274.0,
+            }
+        )
+        + "\n",
+    ]
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        queries.append(request.content.decode("utf-8"))
+        return httpx.Response(200, text=responses.pop(0))
+
+    adapter = ClickHouseMoexStatsAdapter(base_url="http://ch.local:8123", password="p")
+    adapter._client.close()
+    adapter._client = httpx.Client(transport=httpx.MockTransport(_handler))
+    try:
+        levels = adapter.fetch_prev_day_levels(at=datetime(2026, 12, 28, 12, 0, tzinfo=UTC))
+    finally:
+        adapter.close()
+
+    assert len(queries) == 2
+    assert "features_trade_bar_1m" in queries[0]
+    assert "market_reference_ticks" in queries[1]
+    assert levels["SBER_TQBR"]["pdh"] == 280.0
 
 
 def test_refresh_moex_caches_prices_first_and_backs_off_failed_levels(

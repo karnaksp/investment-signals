@@ -74,7 +74,7 @@ _DETECTOR_ROLLBACK_RE = re.compile(
     r"cold-reset after processing rollback|batch rewind failed|Could not rewind failed detector batch"
 )
 _INGESTOR_RECONNECT_RE = re.compile(
-    r"Starting raw ingestor|RST_STREAM|Market data stream crashed|forcing broker stream reconnect"
+    r"Starting raw ingestor|forcing broker stream reconnect"
 )
 _INGESTOR_CANDLE_FLOOD_RE = re.compile(r"Recovered\s+(\d+)\s+minute candles")
 
@@ -459,7 +459,7 @@ def parse_ingestor_log_issues(
             LevelIssue(
                 key="pipeline:ingestor_reconnect_storm",
                 summary=(
-                    f"Шторм реконнектов ingestor-1: {reconnect_count} событий "
+                    f"Шторм реконнектов ingestor-1: {reconnect_count} реконнектов "
                     f"за {window_minutes} мин"
                 ),
             )

@@ -225,6 +225,47 @@ def _pb_to_plain_event(
     return None
 
 
+_SUBSCRIBE_RESPONSE_FIELDS: dict[str, str] = {
+    "subscribe_candles_response": "candles_subscriptions",
+    "subscribe_order_book_response": "order_book_subscriptions",
+    "subscribe_trades_response": "trade_subscriptions",
+    "subscribe_info_response": "info_subscriptions",
+    "subscribe_last_price_response": "last_price_subscriptions",
+}
+
+
+def _log_subscribe_response_warnings(payload_name: str, pb: Any) -> None:
+    list_field = _SUBSCRIBE_RESPONSE_FIELDS.get(payload_name)
+    if not list_field or pb is None:
+        return
+    subs = getattr(pb, list_field, ()) or ()
+    failed_statuses: dict[int, int] = {}
+    sample_ids: list[str] = []
+    failed_count = 0
+    for sub in subs:
+        status = int(getattr(sub, "subscription_status", 1))
+        if status == 1:
+            continue
+        failed_count += 1
+        failed_statuses[status] = failed_statuses.get(status, 0) + 1
+        if len(sample_ids) < 5:
+            inst_id = (
+                getattr(sub, "instrument_id", "")
+                or getattr(sub, "instrument_uid", "")
+                or getattr(sub, "figi", "")
+                or "unknown"
+            )
+            sample_ids.append(str(inst_id))
+    if failed_count:
+        logger.warning(
+            "T-Invest %s rejected %d subscription(s): statuses=%s sample_ids=%s",
+            payload_name,
+            failed_count,
+            failed_statuses,
+            sample_ids,
+        )
+
+
 def _load_sdk_enums() -> dict[str, Any]:
     enums: dict[str, Any] = {}
     try:
@@ -299,6 +340,11 @@ def iter_market_data_fast(
                 continue
 
             if direct_plain and payload_name in _CONTROL_ONE_OFS:
+                if payload_name in _SUBSCRIBE_RESPONSE_FIELDS:
+                    _log_subscribe_response_warnings(
+                        payload_name,
+                        getattr(response, payload_name, None),
+                    )
                 continue
 
             if payload_name == "orderbook" and min_interval_s > 0:

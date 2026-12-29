@@ -420,7 +420,30 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         since_dt = now - timedelta(days=lookback_days)
         since = since_dt.strftime("%Y-%m-%d %H:%M:%S")
         since_date = since_dt.strftime("%Y-%m-%d")
-        sql = f"""
+        bar_sql = f"""
+        SELECT
+            instrument_id,
+            toDate(bucket, 'Europe/Moscow') AS d,
+            max(px) AS hi,
+            min(px) AS lo,
+            argMax(px, bucket) AS cl,
+            argMinIf(px, bucket, toHour(toTimezone(bucket, 'Europe/Moscow')) >= 10) AS op,
+            argMaxIf(px, bucket, toHour(toTimezone(bucket, 'Europe/Moscow')) < 19) AS main_cl
+        FROM (
+            SELECT
+                instrument_id,
+                bucket,
+                sum(sum_pv) / sum(sum_qty) AS px
+            FROM {self._database}.features_trade_bar_1m
+            WHERE toDate(bucket) >= toDate('{since_date}')
+              AND bucket >= toDateTime('{since}')
+            GROUP BY instrument_id, bucket
+            HAVING sum(sum_qty) > 0 AND px > 0
+        )
+        GROUP BY instrument_id, d
+        ORDER BY instrument_id, d
+        """
+        fallback_sql = f"""
         SELECT
             instrument_id,
             toDate(event_at, 'Europe/Moscow') AS d,
@@ -444,11 +467,17 @@ class ClickHouseMoexStatsAdapter(MoexIntradayStatsPort):
         GROUP BY instrument_id, d
         ORDER BY instrument_id, d
         """
+        rows: list[dict[str, Any]] = []
         try:
-            rows = self._query_json(sql, timeout_seconds=45.0)
+            rows = self._query_json(bar_sql, timeout_seconds=45.0)
         except Exception as exc:
-            logger.warning("ClickHouse prev-day levels unavailable: %s", exc)
-            return {}
+            logger.debug("ClickHouse features_trade_bar_1m prev-day levels unavailable: %s", exc)
+        if not rows:
+            try:
+                rows = self._query_json(fallback_sql, timeout_seconds=45.0)
+            except Exception as exc:
+                logger.warning("ClickHouse prev-day levels unavailable: %s", exc)
+                return {}
         by_inst: dict[str, list[dict[str, Any]]] = {}
         for row in rows:
             by_inst.setdefault(str(row["instrument_id"]).upper(), []).append(row)

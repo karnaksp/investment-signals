@@ -226,10 +226,25 @@ def test_parse_detector_ingestor_and_outcome_logs() -> None:
     assert "партиции 0,3" in ff_issue.summary
     assert "121.2 с" in ff_issue.summary
 
+    # Single RST_STREAM traceback + 1 Starting raw ingestor counts as 1 reconnect (< 3).
+    ing_single = (
+        "ERROR Market data stream crashed; reconnecting in 5s\n"
+        "details = \"Stream removed (RST_STREAM (Received RST_STREAM with error code 8))\"\n"
+        "debug_error_string = \"CANCELLED:Stream removed (RST_STREAM)\"\n"
+        "INFO Starting raw ingestor for 126 instruments\n"
+    )
+    assert (
+        wd.parse_ingestor_log_issues(
+            ing_single, window_minutes=15, reconnect_threshold=3, candle_flood_threshold=3000
+        )
+        == []
+    )
+
     ing_bad = (
         "INFO Starting raw ingestor for 126 instruments\n"
-        "ERROR RST_STREAM error code 8\n"
-        "ERROR Market data stream crashed\n"
+        "ERROR Market data stream crashed; reconnecting in 5s\n"
+        "INFO Starting raw ingestor for 126 instruments\n"
+        "ERROR No market payload for 180s; forcing broker stream reconnect\n"
         "INFO Recovered 9009 minute candles from 2026-12-29T07:00:00+03:00\n"
     )
     ing_issues = wd.parse_ingestor_log_issues(
@@ -239,6 +254,8 @@ def test_parse_detector_ingestor_and_outcome_logs() -> None:
         "pipeline:ingestor_reconnect_storm",
         "pipeline:ingestor_candle_flood",
     }
+    storm = next(i for i in ing_issues if i.key == "pipeline:ingestor_reconnect_storm")
+    assert "3 реконнектов" in storm.summary
     flood = next(i for i in ing_issues if i.key == "pipeline:ingestor_candle_flood")
     assert flood.immediate is True
     assert "9009" in flood.summary

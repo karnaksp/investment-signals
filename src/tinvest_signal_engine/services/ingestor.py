@@ -273,7 +273,36 @@ def build_kafka_producer(settings: RuntimeSettings) -> KafkaProducer:
     return KafkaProducer(**producer_kwargs)
 
 
-def subscribe_to_stream(stream, instruments) -> None:
+_VALID_ORDERBOOK_DEPTHS: tuple[int, ...] = (1, 10, 20, 30, 40, 50)
+
+
+def _cap_orderbook_depth(requested: int, cap: int) -> int:
+    effective = min(requested, cap)
+    if effective <= 0:
+        return 0
+    for bucket in reversed(_VALID_ORDERBOOK_DEPTHS):
+        if bucket <= effective:
+            return bucket
+    return _VALID_ORDERBOOK_DEPTHS[0]
+
+
+def subscribe_to_stream(
+    stream,
+    instruments,
+    *,
+    max_orderbook_depth: int | None = None,
+    skip_redundant_last_price: bool | None = None,
+) -> None:
+    if max_orderbook_depth is None:
+        max_orderbook_depth = max(
+            0, int(os.getenv("INGESTOR_MAX_ORDERBOOK_DEPTH", "0") or "0")
+        )
+    if skip_redundant_last_price is None:
+        skip_redundant_last_price = (
+            os.getenv("INGESTOR_SKIP_REDUNDANT_LAST_PRICE", "").strip().lower()
+            in {"1", "true", "yes"}
+        )
+
     trade_instruments = [
         TradeInstrument(instrument_id=item.instrument_id)
         for item in instruments
@@ -295,7 +324,7 @@ def subscribe_to_stream(stream, instruments) -> None:
     last_price_instruments = [
         LastPriceInstrument(instrument_id=item.instrument_id)
         for item in instruments
-        if item.last_price
+        if item.last_price and not (skip_redundant_last_price and item.trades)
     ]
     if last_price_instruments:
         stream.last_price.subscribe(last_price_instruments)
@@ -308,14 +337,19 @@ def subscribe_to_stream(stream, instruments) -> None:
     if info_instruments:
         stream.info.subscribe(info_instruments)
 
-    order_book_instruments = [
-        OrderBookInstrument(
-            instrument_id=item.instrument_id,
-            depth=int(item.order_book_depth or 0),
+    order_book_instruments = []
+    for item in instruments:
+        depth = int(item.order_book_depth or 0)
+        if depth <= 0:
+            continue
+        if max_orderbook_depth > 0:
+            depth = _cap_orderbook_depth(depth, max_orderbook_depth)
+        order_book_instruments.append(
+            OrderBookInstrument(
+                instrument_id=item.instrument_id,
+                depth=depth,
+            )
         )
-        for item in instruments
-        if item.order_book_depth
-    ]
     if order_book_instruments:
         stream.order_book.subscribe(order_book_instruments)
 
