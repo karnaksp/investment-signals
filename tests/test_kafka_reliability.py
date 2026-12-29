@@ -412,7 +412,30 @@ def test_consumer_disables_auto_commit(monkeypatch) -> None:
 
     assert captured["enable_auto_commit"] is False
     assert captured["max_poll_records"] == 500
+    assert captured["fetch_min_bytes"] == 65_536
+    assert captured["fetch_max_wait_ms"] == 250
     assert captured["auto_offset_reset"] == "latest"
+
+
+def test_consumer_respects_fetch_micro_batch_env_overrides(monkeypatch) -> None:
+    captured = {}
+
+    class StubConsumer:
+        def __init__(self, *_args, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(
+        "tinvest_signal_engine.adapters.kafka_reliability.KafkaConsumer",
+        StubConsumer,
+    )
+    monkeypatch.setenv("DETECTOR_FETCH_MIN_BYTES", "32768")
+    monkeypatch.setenv("DETECTOR_FETCH_MAX_WAIT_MS", "150")
+    settings = RuntimeSettings.from_env()
+
+    build_raw_consumer(settings)
+
+    assert captured["fetch_min_bytes"] == 32_768
+    assert captured["fetch_max_wait_ms"] == 150
 
 
 def test_first_boot_warmup_has_an_explicit_setting(monkeypatch) -> None:

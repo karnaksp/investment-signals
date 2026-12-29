@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import OrderedDict
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -19,6 +20,7 @@ from tinvest_signal_engine.adapters.http_url_safety import (
     open_http_url,
 )
 from tinvest_signal_engine.domain.reference_ticks import ReferenceTick
+from tinvest_signal_engine.serialization import json_dumps
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -120,6 +122,25 @@ FORMAT JSONEachRow
 """.strip()
 
 
+FAST_BATCH_INSERT_REFERENCE_TICKS_SQL = """
+INSERT INTO market_reference_ticks
+(
+    instrument_id, event_at, received_at, event_id, source_kind,
+    bid_price, ask_price, last_price, trade_price,
+    bid_quantity, ask_quantity,
+    has_valid_book, has_last_price, has_trade
+)
+SETTINGS
+    async_insert = 1,
+    wait_for_async_insert = 1,
+    async_insert_busy_timeout_ms = 5000,
+    async_insert_max_data_size = 10485760,
+    max_execution_time = 15,
+    timeout_before_checking_execution_speed = 0
+FORMAT JSONEachRow
+""".strip()
+
+
 SELECT_REFERENCE_TICKS_SQL = """
 SELECT DISTINCT
     instrument_id,
@@ -162,6 +183,8 @@ class ClickHouseReferenceTickStore:
         username: str,
         password: str,
         timeout_seconds: float = 15.0,
+        skip_anti_join: bool = False,
+        dedupe_cache_size: int = 200_000,
     ) -> None:
         if not base_url.startswith(("http://", "https://")):
             raise ValueError("ClickHouse URL must use HTTP or HTTPS")
@@ -170,6 +193,9 @@ class ClickHouseReferenceTickStore:
         self._username = username
         self._password = password
         self._timeout_seconds = timeout_seconds
+        self._skip_anti_join = bool(skip_anti_join)
+        self._dedupe_cache_size = max(1, int(dedupe_cache_size))
+        self._seen_event_ids: OrderedDict[UUID, None] = OrderedDict()
 
     def persist(self, tick: ReferenceTick) -> None:
         parameters = _parameters(tick)
@@ -203,11 +229,57 @@ class ClickHouseReferenceTickStore:
         if not ticks:
             return
         unique = _unique_ticks(ticks)
+        if self._skip_anti_join:
+            filtered = tuple(
+                tick for tick in unique if tick.event_id not in self._seen_event_ids
+            )
+            if not filtered:
+                return
+            self._persist_fast(filtered)
+            for tick in filtered:
+                self._seen_event_ids[tick.event_id] = None
+                self._seen_event_ids.move_to_end(tick.event_id)
+            while len(self._seen_event_ids) > self._dedupe_cache_size:
+                self._seen_event_ids.popitem(last=False)
+            return
         by_day: dict[date, list[ReferenceTick]] = {}
         for tick in unique:
             by_day.setdefault(tick.event_at.date(), []).append(tick)
         for batch_day, day_ticks in sorted(by_day.items()):
             self._persist_day(tuple(day_ticks), batch_day=batch_day)
+
+    def _persist_fast(self, ticks: tuple[ReferenceTick, ...]) -> None:
+        rows = "\n".join(json_dumps(_json_row(tick)) for tick in ticks)
+        query = {
+            "database": self._database,
+            "date_time_input_format": "best_effort",
+        }
+        request = build_http_request(
+            f"{self._base_url}/?{urlencode(query)}",
+            data=(FAST_BATCH_INSERT_REFERENCE_TICKS_SQL + "\n" + rows + "\n").encode(
+                "utf-8"
+            ),
+            headers={
+                "Content-Type": "text/plain; charset=utf-8",
+                "X-ClickHouse-User": self._username,
+                "X-ClickHouse-Key": self._password,
+            },
+            method="POST",
+        )
+        try:
+            with open_http_url(request, timeout=self._timeout_seconds, opener=urlopen) as response:
+                response.read()
+        except (HTTPError, URLError, TimeoutError, ConnectionResetError) as error:
+            transient = transient_clickhouse_error(
+                error,
+                operation="reference_tick_batch_insert",
+            )
+            if transient is not None:
+                raise transient from error
+            raise RuntimeError(
+                "ClickHouse reference tick batch insert failed "
+                f"with status {error.code}"
+            ) from error
 
     def _persist_day(
         self,

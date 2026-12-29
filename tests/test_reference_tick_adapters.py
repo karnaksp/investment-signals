@@ -550,3 +550,120 @@ def test_reference_consumer_has_independent_group_and_manual_commits(monkeypatch
     assert captured["kwargs"]["fetch_max_wait_ms"] == 2_000
     assert captured["kwargs"]["max_poll_records"] == 10_000
     assert captured["kwargs"]["max_poll_interval_ms"] == 900_000
+
+
+def test_clickhouse_store_skip_anti_join_uses_fast_insert_and_lru_dedupe(monkeypatch) -> None:
+    requests = []
+
+    def fake_urlopen(request, *, timeout):
+        del timeout
+        requests.append(request)
+        return _Response()
+
+    monkeypatch.setattr(
+        "tinvest_signal_engine.adapters.clickhouse_reference_ticks.urlopen",
+        fake_urlopen,
+    )
+    store = ClickHouseReferenceTickStore(
+        base_url="http://clickhouse:8123",
+        database="signal_engine",
+        username="writer",
+        password="secret",
+        skip_anti_join=True,
+    )
+    tick = ReferenceTick(
+        instrument_id="SBER_TQBR",
+        event_at=datetime.fromisoformat(NOW_TEXT),
+        received_at=datetime.fromisoformat(NOW_TEXT),
+        event_id=UUID(EVENT_ID),
+        source_kind="trade",
+        trade_price=Decimal("312.123456789"),
+        has_trade=True,
+    )
+
+    store.persist_many((tick,))
+    assert len(requests) == 1
+    body = requests[0].data.decode("utf-8")
+    sql, row = body.split("FORMAT JSONEachRow\n", 1)
+    assert "LEFT ANTI JOIN" not in sql
+    assert "async_insert_busy_timeout_ms = 5000" in sql
+    assert json.loads(row)["event_id"] == EVENT_ID
+
+    # Duplicate on subsequent batch is skipped locally without another HTTP call.
+    store.persist_many((tick,))
+    assert len(requests) == 1
+
+
+def test_clickhouse_store_skip_anti_join_does_not_cache_failed_insert(monkeypatch) -> None:
+    attempts = {"count": 0}
+
+    def flaky_urlopen(request, *, timeout):
+        del request, timeout
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise HTTPError(
+                "http://clickhouse:8123",
+                500,
+                "server error",
+                hdrs=None,  # type: ignore[arg-type]
+                fp=BytesIO(b"boom"),
+            )
+        return _Response()
+
+    monkeypatch.setattr(
+        "tinvest_signal_engine.adapters.clickhouse_reference_ticks.urlopen",
+        flaky_urlopen,
+    )
+    store = ClickHouseReferenceTickStore(
+        base_url="http://clickhouse:8123",
+        database="signal_engine",
+        username="writer",
+        password="secret",
+        skip_anti_join=True,
+    )
+    tick = ReferenceTick(
+        instrument_id="SBER_TQBR",
+        event_at=datetime.fromisoformat(NOW_TEXT),
+        received_at=datetime.fromisoformat(NOW_TEXT),
+        event_id=UUID(EVENT_ID),
+        source_kind="trade",
+        trade_price=Decimal("312.123456789"),
+        has_trade=True,
+    )
+
+    with pytest.raises(TransientClickHouseError):
+        store.persist_many((tick,))
+    assert attempts["count"] == 1
+
+    # Retry succeeds because failed event_id was not added to _seen_event_ids.
+    store.persist_many((tick,))
+    assert attempts["count"] == 2
+
+    # Third call is now skipped as already seen.
+    store.persist_many((tick,))
+    assert attempts["count"] == 2
+
+
+def test_reference_consumer_respects_fetch_wait_env_override(monkeypatch) -> None:
+    captured = {}
+
+    class StubConsumer:
+        def __init__(self, *args, **kwargs):
+            captured["args"] = args
+            captured["kwargs"] = kwargs
+
+    monkeypatch.setattr(
+        "tinvest_signal_engine.adapters.kafka_reference_ticks.KafkaConsumer",
+        StubConsumer,
+    )
+    monkeypatch.setenv("REFERENCE_TICK_FETCH_MAX_WAIT_MS", "4000")
+
+    build_reference_tick_consumer(
+        topic="marketdata.raw",
+        bootstrap_servers="redpanda:9092",
+        group_id="reference-tick-writer-v1",
+        auto_offset_reset="latest",
+        value_format="json",
+    )
+
+    assert captured["kwargs"]["fetch_max_wait_ms"] == 4_000

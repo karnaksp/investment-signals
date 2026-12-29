@@ -238,6 +238,17 @@ def test_curve_process_does_not_write_uncommitted_state(tmp_path):
     assert (tmp_path / "state.json").exists()
 
 
+def test_curve_checkpoint_interval_respects_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("FUTURES_CURVE_CHECKPOINT_INTERVAL_SECONDS", "75")
+    adapter, _ = _adapter(tmp_path)
+    assert adapter._checkpoint_interval_seconds == 75.0
+    adapter.checkpoint()
+    assert (tmp_path / "state.json").exists()
+    first_mtime = (tmp_path / "state.json").stat().st_mtime_ns
+    adapter.checkpoint()
+    assert (tmp_path / "state.json").stat().st_mtime_ns == first_mtime
+
+
 def test_postgres_rollback_clears_uncommitted_curve_state(tmp_path):
     paths = _files(tmp_path)
     def factory():

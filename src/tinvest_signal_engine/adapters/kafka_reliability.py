@@ -56,6 +56,8 @@ logger = logging.getLogger(__name__)
 
 _DETECTOR_MAX_POLL_RECORDS = 500
 _DETECTOR_POLL_TIMEOUT_MS = 1_000
+_DETECTOR_FETCH_MIN_BYTES = 65_536
+_DETECTOR_FETCH_MAX_WAIT_MS = 250
 _DETECTOR_MAX_POLL_INTERVAL_MS = 900_000
 _CANDLE_MAX_SOURCE_AGE_MS = 390_000
 
@@ -65,12 +67,22 @@ def build_raw_consumer(settings: RuntimeSettings) -> KafkaConsumer:
         1,
         int(os.getenv("DETECTOR_MAX_POLL_RECORDS", str(_DETECTOR_MAX_POLL_RECORDS))),
     )
+    fetch_min_bytes = max(
+        1,
+        int(os.getenv("DETECTOR_FETCH_MIN_BYTES", str(_DETECTOR_FETCH_MIN_BYTES))),
+    )
+    fetch_max_wait_ms = max(
+        0,
+        int(os.getenv("DETECTOR_FETCH_MAX_WAIT_MS", str(_DETECTOR_FETCH_MAX_WAIT_MS))),
+    )
     return KafkaConsumer(
         settings.kafka_raw_topic,
         bootstrap_servers=settings.kafka_bootstrap_servers.split(","),
         auto_offset_reset=settings.kafka_auto_offset_reset,
         enable_auto_commit=False,
         group_id=settings.kafka_consumer_group,
+        fetch_min_bytes=fetch_min_bytes,
+        fetch_max_wait_ms=fetch_max_wait_ms,
         max_poll_records=max_poll_records,
         max_poll_interval_ms=_DETECTOR_MAX_POLL_INTERVAL_MS,
         session_timeout_ms=60_000,

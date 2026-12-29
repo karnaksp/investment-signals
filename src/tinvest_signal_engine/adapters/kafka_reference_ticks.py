@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from datetime import UTC, datetime
 from random import random
 from threading import Event
@@ -52,6 +53,15 @@ def build_reference_tick_consumer(
     auto_offset_reset: str,
     value_format: str,
 ) -> KafkaConsumer:
+    fetch_max_wait_ms = max(
+        100,
+        int(
+            os.getenv(
+                "REFERENCE_TICK_FETCH_MAX_WAIT_MS",
+                str(_REFERENCE_TICK_FETCH_MAX_WAIT_MS),
+            )
+        ),
+    )
     return KafkaConsumer(
         topic,
         bootstrap_servers=bootstrap_servers.split(","),
@@ -59,7 +69,7 @@ def build_reference_tick_consumer(
         enable_auto_commit=False,
         group_id=group_id,
         fetch_min_bytes=_REFERENCE_TICK_FETCH_MIN_BYTES,
-        fetch_max_wait_ms=_REFERENCE_TICK_FETCH_MAX_WAIT_MS,
+        fetch_max_wait_ms=fetch_max_wait_ms,
         max_poll_interval_ms=_MAX_POLL_INTERVAL_MS,
         max_poll_records=_REFERENCE_TICK_MAX_POLL_RECORDS,
         value_deserializer=build_raw_value_deserializer(format_name=value_format),
@@ -87,11 +97,15 @@ class ReferenceTickKafkaRuntime:
     def run(self, *, stop_event: Event | None = None) -> None:
         stop = stop_event or Event()
         consecutive_failures = 0
+        poll_timeout_ms = max(
+            1_000,
+            int(os.getenv("REFERENCE_TICK_POLL_TIMEOUT_MS", "1000")),
+        )
         try:
             while not stop.is_set():
                 self._health.heartbeat()
                 polled = self._consumer.poll(
-                    timeout_ms=1_000,
+                    timeout_ms=poll_timeout_ms,
                     max_records=_REFERENCE_TICK_MAX_POLL_RECORDS,
                 )
                 messages = tuple(

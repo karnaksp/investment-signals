@@ -44,11 +44,18 @@ def main() -> None:
     start_reliability_metrics_server(settings.metrics_listen_port)
     metrics = PrometheusReliabilityMetrics()
 
+    skip_anti_join = os.getenv("REFERENCE_TICK_SKIP_ANTI_JOIN", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
     store = ClickHouseReferenceTickStore(
         base_url=settings.clickhouse_http_url,
         database=(os.getenv("CLICKHOUSE_DATABASE") or "signal_engine").strip(),
         username=settings.clickhouse_http_username,
         password=settings.clickhouse_http_password,
+        skip_anti_join=skip_anti_join,
     )
     consumer = build_reference_tick_consumer(
         topic=settings.kafka_raw_topic,

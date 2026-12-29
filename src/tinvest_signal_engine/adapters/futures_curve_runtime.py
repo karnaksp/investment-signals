@@ -24,7 +24,11 @@ from tinvest_signal_engine.domain.futures_curve import (
     FuturesCurveDetector,
 )
 from tinvest_signal_engine.models import NormalizedEvent, TriggerSignal
-from tinvest_signal_engine.serialization import parse_timestamp, quotation_to_float
+from tinvest_signal_engine.serialization import (
+    json_dumps_bytes,
+    parse_timestamp,
+    quotation_to_float,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -110,12 +114,21 @@ class FuturesCurveRuntimeAdapter:
         self, *, factory: Callable[[], tuple[FuturesCurveDetector, CurveRuntimeConfiguration]],
         instruments_path: Path, policy_path: Path, state_path: Path,
         clock: Callable[[], datetime] | None = None,
+        checkpoint_interval_seconds: float | None = None,
     ) -> None:
         self._factory = factory
         self._clock = clock or (lambda: datetime.now(UTC))
         self._paths = (instruments_path, policy_path)
         self._engine, self._config = factory()
         self._state_path = state_path
+        self._checkpoint_interval_seconds = max(
+            5.0,
+            float(
+                checkpoint_interval_seconds
+                if checkpoint_interval_seconds is not None
+                else os.getenv("FUTURES_CURVE_CHECKPOINT_INTERVAL_SECONDS", "60")
+            ),
+        )
         self._last_poll = 0.0
         self._last_save = 0.0
         self._mtimes = self._signature()
@@ -160,16 +173,16 @@ class FuturesCurveRuntimeAdapter:
 
     def checkpoint(self, *, force: bool = False) -> None:
         now = time.monotonic()
-        if not force and now - self._last_save < 30:
+        if not force and now - self._last_save < self._checkpoint_interval_seconds:
             return
         self._last_save = now
         try:
             self._state_path.parent.mkdir(parents=True, exist_ok=True)
-            body = json.dumps(self._engine.export_state(), allow_nan=False)
+            body = json_dumps_bytes(self._engine.export_state())
             descriptor, filename = tempfile.mkstemp(prefix=".futures-curve-", dir=self._state_path.parent)
             temporary = Path(filename)
             try:
-                with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                with os.fdopen(descriptor, "wb") as stream:
                     stream.write(body)
                     stream.flush()
                     os.fsync(stream.fileno())
