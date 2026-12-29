@@ -137,6 +137,7 @@ _BOND_OFZ_KINK_Z30_VOL_SIGNAL = "bond_ofz_kink_z30_vol_reclaim_long"
 _BOND_CORP_BLOCK_ABSORB_SIGNAL = "bond_corp_block_absorb_long"
 _BOND_OFZ_COMP_BLOCK_ABSORB_SIGNAL = "bond_ofz_comp_block_absorb_long"
 _BOND_CORP_UPDN_ASYM_ABSORB_SIGNAL = "bond_corp_updn_asym_absorb_long"
+_BOND_OFZ_INTRADAY_MINUS_GAP_S1100_SIGNAL = "bond_ofz_intraday_minus_gap_s1100_long"
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
 _FORBIDDEN_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
@@ -2328,6 +2329,135 @@ def detect_bond_corp_updn_asym_absorb_long(
     )
 
 
+def detect_bond_ofz_intraday_minus_gap_s1100_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect short/mid SU26* OFZ with 20-bar intraday-minus-overnight dominance (>= +0.50%).
+
+    Validated in Bond Pattern Lab Iteration 12 (Track 1/4 intraday-vs-overnight tug-of-war,
+    Lou-Polk-Skouras 2019, zero curve/HPW/NUMTRADES dependency, SU26*, dur 120-1100d,
+    yld 5-30%, val >= 40M, exact date-aligned RGBI 5d >= -0.6%, h=20, fee_bps=15.0 + NKD,
+    next-open entry):
+    all=276 (TR n=190 +0.379%, WR=58.4%), OOS n=86, WR=90.7%, avg=+0.773%, PF=25.01 across
+    8 months (7/8 pos incl. Jun +0.42%, Jul +0.48%, Aug +0.69%, Sep +0.27%, Oct +0.07%;
+    zero trades in Dec -1.51%; H1=+0.853%/H2=+0.526%, maxT=0.36, t2d=0.07).
+    Passes 60/40bt (n=111 +0.808% PF=32.39, 11 mo), days260 (n=33 +0.467% PF=7.45),
+    stress +10/+20bps (+0.673%/+0.573% PF=16.04/10.02), dt5=+0.697%, dt2d=+0.781% (n=80),
+    worst LOO SU26242=+0.686%, worst LOMO 2026-03=+0.588%, lagged excl. cur bar (+0.735%
+    PF=38.77), ABS variant (+0.794% PF=16.49), plateau 0.4..0.6 (+0.738%..+0.773%).
+    58/86 (67.4%) unique vs all 5 prior TQOB (+0.757% PF=18.95); MTM corr -0.00..+0.10 vs
+    TQCB and +0.24..+0.54 vs TQOB. Beats d20<0.5 (p_iid=0.0010, p_blk=0.0010) and ret20>=0.5
+    (p_iid=0.0010, p_blk=0.0150); note vs s1100 rg20>=0.5 (+0.618%): p_iid=0.0410,
+    p_blk=0.1169 (beats s1500 rg20>=0.5 at p_blk=0.0360). Improves unlevered OB PORT5->6
+    (eq Sh 2.92->3.16, tot +4.05%->+4.53%; iA Sh 3.42->3.70, DD -0.31%->-0.26%) and
+    combined Y20_iA PORT14->15 (Sh 4.49->4.51, DD -0.95%->-0.93%, Ca 5.76->5.85).
+    """
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQOB") or not tk.startswith("SU26"):
+        return None
+    if len(bars) < 26 or not rgbi_bars:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon <= 0.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (120.0 <= dur <= 1100.0):
+        return None
+    if last.yield_close is None or not (5.0 <= last.yield_close <= 30.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    cum_intra_pct = 0.0
+    cum_gap_pct = 0.0
+    valid_days = 0
+    for j in range(len(bars) - 20, len(bars)):
+        prev_c = bars[j - 1].close
+        cur_o = bars[j].open
+        cur_c = bars[j].close
+        if prev_c <= 0.0 or cur_o <= 0.0 or cur_c <= 0.0:
+            continue
+        cum_gap_pct += ((cur_o / prev_c) - 1.0) * 100.0
+        cum_intra_pct += ((cur_c / cur_o) - 1.0) * 100.0
+        valid_days += 1
+    if valid_days < 16:
+        return None
+    diff_pct = cum_intra_pct - cum_gap_pct
+    if diff_pct < 0.50:
+        return None
+
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    score = 5 if diff_pct >= 0.80 else 4
+    reasons = (
+        f"Дневной перевес ОФЗ над гэпами 20д: {diff_pct:+.2f}% (день {cum_intra_pct:+.2f}% vs гэп {cum_gap_pct:+.2f}%)",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн. (120–1100 дн.)",
+        f"Стабильный RGBI 5д ({rgbi_ret_5d:+.2f}%), оборот {last.value_rub / 1e6:.0f} млн ₽",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_OFZ_INTRADAY_MINUS_GAP_S1100_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=score,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 # Bond Pattern Lab registry (populated by autonomous nightly R&D iterations once OOS-gated).
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
@@ -2344,6 +2474,7 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_block_absorb_long,
     detect_bond_ofz_comp_block_absorb_long,
     detect_bond_corp_updn_asym_absorb_long,
+    detect_bond_ofz_intraday_minus_gap_s1100_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -2361,6 +2492,7 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_CORP_BLOCK_ABSORB_SIGNAL,
         _BOND_OFZ_COMP_BLOCK_ABSORB_SIGNAL,
         _BOND_CORP_UPDN_ASYM_ABSORB_SIGNAL,
+        _BOND_OFZ_INTRADAY_MINUS_GAP_S1100_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -2378,6 +2510,7 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_CORP_BLOCK_ABSORB_SIGNAL: "Институциональный блок-поток и выкуп корп. облигации (оборт и чек ≥2×, yld ≤ 20%)",
     _BOND_OFZ_COMP_BLOCK_ABSORB_SIGNAL: "Сжатие диапазона и институциональный блок-поток ОФЗ SU26* (≤0.75×, чек ≥1.5×)",
     _BOND_CORP_UPDN_ASYM_ABSORB_SIGNAL: "Асимметрия дневных доходностей корп. облигации с выкупом (≥1.3×, yld ≤ 20%)",
+    _BOND_OFZ_INTRADAY_MINUS_GAP_S1100_SIGNAL: "Дневной перевес ОФЗ SU26* над ночными гэпами за 20д (≥ +0.50%, 120–1100 дн.)",
 }
 
 
