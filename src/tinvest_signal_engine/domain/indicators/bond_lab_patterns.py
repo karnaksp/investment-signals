@@ -166,6 +166,7 @@ _BOND_OFZ_CURVE_SKEW_S1100_SIGNAL = "bond_ofz_curve_skew_s1100_long"
 _BOND_CORP_HV_DUR_LAG10_ABSORB_SIGNAL = "bond_corp_hv_dur_lag10_absorb_long"
 _BOND_OFZ_HV_DUR_LAG10_S1100_SIGNAL = "bond_ofz_hv_dur_lag10_s1100_long"
 _BOND_OFZ_EX_UI15_ABSORB_S1100_SIGNAL = "bond_ofz_ex_ui15_absorb_s1100_long"
+_BOND_CORP_EW5_ORTH_SIGNAL = "bond_corp_ew5_orth_long"
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
 _FORBIDDEN_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
@@ -6213,6 +6214,173 @@ def detect_bond_ofz_ex_ui15_absorb_s1100_long(
     )
 
 
+def detect_bond_corp_ew5_orth_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect corporate TQCB setup via frozen 1/N 5-factor orthogonal score (NO noise_rel/curve).
+
+    Track VII (DeMiguel-Garlappi-Uppal 2009): equal-weighted, fixed-scale (zero fitted
+    weights) composite over five strictly lagged (``bars[:-1]``, excluding current bar
+    ``bars[-1]``) pure-OHLCV+RGBI factors, with zero dependencies on ``ofz_curve_by_date``,
+    HPW ``noise_rel``, ``peer_g4``, ``peer_cmom60``, ``NUMTRADES``, or absorption candle:
+      1. ``ex_ui15`` (ex-RGBI Ulcer Index 15d stress): ``clamp3((ui15 - 0.40) / 0.30)``
+      2. ``rsj15_ex_rgbi`` (negative signed jump 15d): ``clamp3((-rsj15 - 0.15) / 0.30)``
+      3. ``cmf20`` (negative Chaikin Money Flow 20d): ``clamp3((-cmf20 - 0.10) / 0.25)``
+      4. ``dur_lag10`` (duration-matched 10d RGBI lag): ``clamp3((dlag10 - 0.10) / 0.35)``
+      5. ``lambda_asym`` (log Kyle/Amihud λ_up/λ_dn 20d): ``clamp3(log(clamp(λ,0.2,5))/0.50)``
+    Triggers when the mean of all five scores is ``>= +0.40`` (``len(bars) >= 63``).
+
+    Validated in Bond Pattern Lab Iteration 32 (60/40 walk-forward on ALL66 TQCB,
+    fee_bps=25.0 + coupon NKD, next-open entry, exact date-aligned RGBI, yld 10-20%, h=20):
+    exact prod parity: ALL=274, TR=95 (+0.483%, WR=68.42%, PF=2.65, m=6), OOS=179
+    (WR=73.18%, +0.469%, PF=4.48, m=10, pos=7/10, mT=0.145, mI=0.285, t2d=0.084,
+    H1/H2=+0.618%/+0.364%, s10/s20=+0.369%/+0.269%, vs CTRL +0.288% pi=0.0080/pb=0.0395,
+    vs <0.0 +0.240% pi=0.0020/pb=0.0070, vs OPP<=-0.40 +0.241% pi=0.0030/pb=0.0190,
+    EX-ALL24_TQCB: UQ=8 +0.484% vs 185 -0.069% pi=0.0550/pb=0.0610, LOFO 5/5 PASS
+    +0.359%..+0.530% PF=2.75..6.15, drop ui15=+0.477% PF=4.61; PORT41->42 neutral
+    Sh=5.20 DD=-0.74% Ca=10.25 tot=+8.25% PF=3.79 NL4=5.21 F40=4.19).
+    """
+    _ = (ofz_curve_by_date, ofz_coupons, peer_g4_by_date, peer_cmom60_by_date)
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQCB") or tk.startswith("SU"):
+        return None
+    if len(bars) < 63 or not rgbi_bars:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon < 5.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (150.0 <= dur <= 950.0):
+        return None
+    if last.yield_close is None or not (10.0 <= last.yield_close <= 20.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    rgbi_by_date = {b.ts.date(): float(b.close) for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    lag_bars = bars[:-1]
+    ui15 = _compute_ex_rgbi_ulcer_index(lag_bars, rgbi_by_date, window=15, min_obs=10)
+    rsj15 = _compute_rsj_ex_rgbi(lag_bars, rgbi_by_date, window=15, min_obs=12)
+    cmf20 = _compute_cmf_lagged(lag_bars[-20:], min_bars=14)
+    if ui15 is None or rsj15 is None or cmf20 is None:
+        return None
+
+    b0 = bars[-12]
+    b1 = bars[-2]
+    if b0.close <= 0.0 or b1.close <= 0.0:
+        return None
+    r0 = rgbi_by_date.get(b0.ts.date())
+    r1 = rgbi_by_date.get(b1.ts.date())
+    if r0 is None or r1 is None or r0 <= 0.0 or r1 <= 0.0:
+        return None
+    rgbi_10d = ((r1 / r0) - 1.0) * 100.0
+    bond_10d = ((b1.close / b0.close) - 1.0) * 100.0
+    dur_lag10 = (dur / (4.2 * 365.0)) * rgbi_10d - bond_10d
+
+    pi_up: list[float] = []
+    pi_dn: list[float] = []
+    for j in range(len(bars) - 21, len(bars) - 1):
+        prev_c = bars[j - 1].close
+        cur_b = bars[j]
+        val_mln = cur_b.value_rub / 1_000_000.0
+        if prev_c <= 0.0 or cur_b.close <= 0.0 or val_mln <= 0.1:
+            continue
+        dret = ((cur_b.close / prev_c) - 1.0) * 100.0
+        if abs(dret) <= 1e-4 or abs(dret) > 8.0:
+            continue
+        lam = abs(dret) / val_mln
+        if dret > 0.0:
+            pi_up.append(lam)
+        else:
+            pi_dn.append(lam)
+    if len(pi_up) < 5 or len(pi_dn) < 5:
+        return None
+    med_dn = statistics.median(pi_dn)
+    med_up = statistics.median(pi_up)
+    if med_dn <= 1e-8:
+        return None
+    lam_asym = med_up / med_dn
+
+    f_ui = _clamp3((ui15 - 0.40) / 0.30)
+    f_rsj = _clamp3((-rsj15 - 0.15) / 0.30)
+    f_cmf = _clamp3((-cmf20 - 0.10) / 0.25)
+    f_dl = _clamp3((dur_lag10 - 0.10) / 0.35)
+    f_lam = _clamp3(math.log(max(0.2, min(5.0, lam_asym))) / 0.50)
+    ew5_score = (f_ui + f_rsj + f_cmf + f_dl + f_lam) / 5.0
+    if ew5_score < 0.40:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"Замороженный 1/N ортогональный скор ({ew5_score:+.2f} ≥ +0.40; без noise_rel и кривой ОФЗ)",
+        f"UI15={ui15:.2f}%, RSJ15={rsj15:+.2f}, CMF20={cmf20:+.2f}, lag10={dur_lag10:+.2f}%, λ={lam_asym:.2f}×",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., оборот {last.value_rub / 1e6:.0f} млн ₽, RGBI 5д ({rgbi_ret_5d:+.2f}%)",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_CORP_EW5_ORTH_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=4,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
     detect_bond_corp_volshock_spread_absorb_long,
@@ -6255,6 +6423,7 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_hv_dur_lag10_absorb_long,
     detect_bond_ofz_hv_dur_lag10_s1100_long,
     detect_bond_ofz_ex_ui15_absorb_s1100_long,
+    detect_bond_corp_ew5_orth_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -6299,6 +6468,7 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_CORP_HV_DUR_LAG10_ABSORB_SIGNAL,
         _BOND_OFZ_HV_DUR_LAG10_S1100_SIGNAL,
         _BOND_OFZ_EX_UI15_ABSORB_S1100_SIGNAL,
+        _BOND_CORP_EW5_ORTH_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -6343,6 +6513,7 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_CORP_HV_DUR_LAG10_ABSORB_SIGNAL: "Лаг догона корп. облигации к RGBI 10д при высокой волат. RGBI (≥ +0.25%, выкуп)",
     _BOND_OFZ_HV_DUR_LAG10_S1100_SIGNAL: "Лаг догона ОФЗ SU26* к RGBI 10д при высокой волат. RGBI (≥ +0.25%, 120–1100 дн.)",
     _BOND_OFZ_EX_UI15_ABSORB_S1100_SIGNAL: "Накопленная просадка ОФЗ SU26* к RGBI с выкупом (лаг UI 15д ≥ 0.40%, 120–1100 дн.)",
+    _BOND_CORP_EW5_ORTH_SIGNAL: "Замороженный 1/N ортогональный скор корп. облигации (без noise_rel, ≥ +0.40, yld ≤ 20%)",
 }
 
 
