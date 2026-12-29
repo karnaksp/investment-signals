@@ -3537,3 +3537,229 @@ def test_bond_ofz_rsj20_ex_rgbi_s1100_long_detection_and_guards() -> None:
     b_ms, r_ms = _make_rsj_ex_rgbi_fixture(n_bars=50, last_yld=14.5, last_dur=850.0, coupon_pct=9.0, shift_last_rgbi_days=1)
     assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_ms, rgbi_bars=r_ms, coupon_pct=9.0) is None
 
+
+def _make_ex_ui15_fixture(
+    *,
+    n_bars: int = 70,
+    deep_dd: bool = True,
+    absorb: bool = True,
+    last_yld: float = 16.0,
+    last_dur: float = 500.0,
+    last_val: float = 60_000_000.0,
+    coupon_pct: float | None = 15.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+) -> tuple[tuple[BondDailyBar, ...], tuple[DailyBar, ...]]:
+    from datetime import timezone
+
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    base_dt = datetime(2026, 6, 1, 16, 0, tzinfo=timezone.utc)
+    px = 100.0
+    rg = 110.0
+    for i in range(n_bars):
+        ts = base_dt + timedelta(days=i)
+        is_last = i == n_bars - 1
+        in_tail = i >= n_bars - 15
+        if i > 0 and in_tail and deep_dd and not is_last:
+            px *= 0.9975
+        elif i > 0 and in_tail and not deep_dd and not is_last:
+            px *= 1.0002
+        if i > 0 and is_last and rgbi_last_drop_pct != 0.0:
+            rg *= 1.0 + rgbi_last_drop_pct / 100.0
+        if is_last and absorb:
+            o, h, lo, c = px * 0.999, px * 1.002, px * 0.996, px * 1.001
+        elif is_last and not absorb:
+            o, h, lo, c = px * 1.002, px * 1.003, px * 0.996, px * 0.9965
+        else:
+            o, h, lo, c = px, px * 1.001, px * 0.999, px
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=round(o, 4),
+                high=round(h, 4),
+                low=round(lo, 4),
+                close=round(c, 4),
+                volume=50_000.0,
+                value_rub=last_val if is_last else 55_000_000.0,
+                yield_close=last_yld,
+                duration_days=last_dur,
+                coupon_pct=coupon_pct,
+                days_to_maturity=700,
+                num_trades=400,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(
+            DailyBar(
+                ts=rg_ts,
+                open=round(rg, 4),
+                high=round(rg + 0.1, 4),
+                low=round(rg - 0.1, 4),
+                close=round(rg, 4),
+                volume=0.0,
+            )
+        )
+    return tuple(bars), tuple(rgbi)
+
+
+def test_bond_corp_ex_ui15_absorb_long_detection_and_guards() -> None:
+    sig = "bond_corp_ex_ui15_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_ex_ui15_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+    assert len(bond_lab_patterns.BOND_LAB_DETECTORS) == len(bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES)
+    assert len(bond_lab_patterns.BOND_LAB_DETECTORS) == len(bond_lab_patterns.BOND_SIGNAL_LABELS_RU)
+
+    bars, rgbi = _make_ex_ui15_fixture()
+    cands = detect_bond_lab_candidates(
+        "RU000A10DS74",
+        "RU000A10DS74_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="СберБО",
+        coupon_pct=15.0,
+        duration_days=500.0,
+        days_to_maturity=700,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Negative guards: shallow drawdown, no absorption candle, unseasoned (<63), TQOB, SU*, CNY, yld>20, <40M, RGBI drop, date shift, missing coupon
+    b_sh, r_sh = _make_ex_ui15_fixture(deep_dd=False)
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", b_sh, rgbi_bars=r_sh, coupon_pct=15.0) is None
+    b_na, r_na = _make_ex_ui15_fixture(absorb=False)
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", b_na, rgbi_bars=r_na, coupon_pct=15.0) is None
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", bars[-55:], rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("RU000A10DS74", "RU000A10DS74_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQCB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", bars, rgbi_bars=rgbi, alias="CNY БО", coupon_pct=15.0) is None
+    b_hy, r_hy = _make_ex_ui15_fixture(last_yld=22.0)
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", b_hy, rgbi_bars=r_hy, coupon_pct=15.0) is None
+    b_lv, r_lv = _make_ex_ui15_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", b_lv, rgbi_bars=r_lv, coupon_pct=15.0) is None
+    b_rg, r_rg = _make_ex_ui15_fixture(rgbi_last_drop_pct=-1.2)
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", b_rg, rgbi_bars=r_rg, coupon_pct=15.0) is None
+    b_ms, r_ms = _make_ex_ui15_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", b_ms, rgbi_bars=r_ms, coupon_pct=15.0) is None
+    b_nc, r_nc = _make_ex_ui15_fixture(coupon_pct=None)
+    assert fn("RU000A10DS74", "RU000A10DS74_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None) is None
+
+
+def _make_coskew40_fixture(
+    *,
+    n_bars: int = 50,
+    pos_coskew: bool = True,
+    flat_rgbi: bool = False,
+    last_yld: float = 14.5,
+    last_dur: float = 850.0,
+    last_val: float = 60_000_000.0,
+    coupon_pct: float | None = 9.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+) -> tuple[tuple[BondDailyBar, ...], tuple[DailyBar, ...]]:
+    from datetime import timezone
+
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    base_dt = datetime(2026, 6, 1, 16, 0, tzinfo=timezone.utc)
+    px = 99.0
+    rg = 110.0
+    for i in range(n_bars):
+        ts = base_dt + timedelta(days=i)
+        is_last = i == n_bars - 1
+        if flat_rgbi:
+            r_m = 0.0
+            r_b = 0.1 if i % 2 == 0 else -0.1
+        elif is_last and rgbi_last_drop_pct != 0.0:
+            r_m = rgbi_last_drop_pct
+            r_b = 0.0
+        else:
+            # Periodic large RGBI moves paired with positive (or negative) bond reaction
+            if i < n_bars - 6 and i % 5 == 2:
+                r_m = 0.80 if (i // 5) % 2 == 0 else -0.80
+                r_b = 0.45 if pos_coskew else -0.45
+            else:
+                r_m = 0.05 if i % 2 == 0 else -0.05
+                r_b = -0.05 if pos_coskew else 0.05
+        if i > 0:
+            px *= 1.0 + r_b / 100.0
+            rg *= 1.0 + r_m / 100.0
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=round(px * 0.999, 4),
+                high=round(px * 1.002, 4),
+                low=round(px * 0.998, 4),
+                close=round(px, 4),
+                volume=50_000.0,
+                value_rub=last_val if is_last else 55_000_000.0,
+                yield_close=last_yld,
+                duration_days=last_dur,
+                coupon_pct=coupon_pct,
+                days_to_maturity=1200,
+                num_trades=400,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(
+            DailyBar(
+                ts=rg_ts,
+                open=round(rg, 4),
+                high=round(rg + 0.1, 4),
+                low=round(rg - 0.1, 4),
+                close=round(rg, 4),
+                volume=0.0,
+            )
+        )
+    return tuple(bars), tuple(rgbi)
+
+
+def test_bond_ofz_coskew40_rgbi_s1100_long_detection_and_guards() -> None:
+    sig = "bond_ofz_coskew40_rgbi_s1100_long"
+    fn = bond_lab_patterns.detect_bond_ofz_coskew40_rgbi_s1100_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi = _make_coskew40_fixture()
+    cands = detect_bond_lab_candidates(
+        "SU26242RMFS6",
+        "SU26242RMFS6_TQOB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ОФЗ 26242",
+        coupon_pct=9.0,
+        duration_days=850.0,
+        days_to_maturity=1200,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Negative guards: negative coskewness, flat RGBI, short (<43), dur>1100, non-SU26*, TQCB, CNY, <40M, RGBI drop, date shift
+    b_neg, r_neg = _make_coskew40_fixture(pos_coskew=False)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_neg, rgbi_bars=r_neg, coupon_pct=9.0) is None
+    b_fl, r_fl = _make_coskew40_fixture(flat_rgbi=True)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_fl, rgbi_bars=r_fl, coupon_pct=9.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars[-35:], rgbi_bars=rgbi, coupon_pct=9.0) is None
+    b_ld, r_ld = _make_coskew40_fixture(last_dur=1300.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_ld, rgbi_bars=r_ld, coupon_pct=9.0) is None
+    assert fn("SU29014RMFS6", "SU29014RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=9.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQCB", bars, rgbi_bars=rgbi, coupon_pct=9.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ CNY", coupon_pct=9.0) is None
+    b_lv, r_lv = _make_coskew40_fixture(last_val=30_000_000.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_lv, rgbi_bars=r_lv, coupon_pct=9.0) is None
+    b_rg, r_rg = _make_coskew40_fixture(rgbi_last_drop_pct=-1.2)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_rg, rgbi_bars=r_rg, coupon_pct=9.0) is None
+    b_ms, r_ms = _make_coskew40_fixture(shift_last_rgbi_days=1)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_ms, rgbi_bars=r_ms, coupon_pct=9.0) is None
+
