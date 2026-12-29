@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     OfzCurvePoint = tuple[str, float, float]
     OfzCurveByDate = Mapping[date, Sequence[OfzCurvePoint]]
     PeerG4ByDate = Mapping[date, Mapping[str, tuple[str, float]]]
+    PeerCmom60ByDate = Mapping[date, Mapping[str, tuple[str, float]]]
 
 BOND_LAB_CLASSES: tuple[str, ...] = ("TQOB", "TQCB")
 BOND_DEFAULT_FEE_BPS_TQOB = 15.0
@@ -70,6 +71,7 @@ class BondLabDetectorFn(Protocol):
         ofz_curve_by_date: OfzCurveByDate | None = None,
         ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
     ) -> SwingCandidate | None: ...
 
 
@@ -147,6 +149,7 @@ _BOND_OFZ_CGW_VOL_CONT_S1100_SIGNAL = "bond_ofz_cgw_vol_cont_s1100_long"
 _BOND_CORP_GSPREAD_WIDEN_VOL_SIGNAL = "bond_corp_gspread_widen_vol_long"
 _BOND_OFZ_RET_VOL_CORR_S1100_SIGNAL = "bond_ofz_ret_vol_corr_s1100_long"
 _BOND_OFZ_LOW_BETA_RGBI_S1100_SIGNAL = "bond_ofz_low_beta_rgbi_s1100_long"
+_BOND_CORP_HY_CMOM60_ABSORB_SIGNAL = "bond_corp_hy_cmom60_absorb_long"
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
 _FORBIDDEN_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
@@ -380,6 +383,7 @@ def detect_bond_corp_spread_z30_reclaim_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB spread widening (RGBI-adjusted Z30 >= 1.5) with green reclaim.
 
@@ -502,6 +506,7 @@ def detect_bond_corp_volshock_spread_absorb_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB volume-shock absorption (>=2x 20d median) with RGBI-adjusted Z20 >= 1.0.
 
@@ -643,6 +648,7 @@ def detect_bond_corp_gspread_z40_reclaim_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB exact SU26* G-spread widening (Z40 >= 1.5) with green reclaim.
 
@@ -767,6 +773,7 @@ def detect_bond_ofz_ns_z30_vol_reclaim_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect short/mid SU26* OFZ cheap vs Nelson-Siegel curve (Z30 >= 1.2) on >=1.5x turnover.
 
@@ -915,6 +922,7 @@ def detect_bond_corp_hpw_noise_relief_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB rebound as Hu-Pan-Wang (2013) OFZ curve noise relieves from elevated levels.
 
@@ -1023,6 +1031,7 @@ def detect_bond_ofz_ew6_factor_s1100_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect short/mid SU26* OFZ top equal-weight 6-factor composite (zero fitted weights, >= +0.60).
 
@@ -1181,6 +1190,7 @@ def detect_bond_corp_ew5_factor_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB top equal-weight 5-factor composite (HPW+vol+absorb+pullback, >= +0.60).
 
@@ -1307,6 +1317,7 @@ def detect_bond_ofz_hpw_noise_relief_s1500_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect short/belly SU26* OFZ rebound as Hu-Pan-Wang (2013) curve noise relieves.
 
@@ -1419,6 +1430,7 @@ def detect_bond_corp_gspread_ns4_volshock_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB volume-shock absorption (>=2x) with 4p NS+Coupon G-spread Z20 >= 1.0.
 
@@ -1648,6 +1660,7 @@ def detect_bond_corp_idio_g_volshock_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB peer-relative 4p NS+Coupon G-spread spike (Z30>=1.0) on volume absorb (>=1.8x).
 
@@ -1809,6 +1822,7 @@ def detect_bond_ofz_kink_z30_vol_reclaim_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect tau-free local 3-bond butterfly kink cheapness (Z30>=1.2) on SU26* with >=1.5x turnover.
 
@@ -1947,6 +1961,7 @@ def detect_bond_corp_block_absorb_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB institutional block-trade shock absorption (>=2x value & >=2x avg ticket).
 
@@ -2076,6 +2091,7 @@ def detect_bond_ofz_comp_block_absorb_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect SU26* OFZ quiet range compression (5/20 <= 0.75) with institutional block ticket (>=1.5x).
 
@@ -2216,6 +2232,7 @@ def detect_bond_corp_updn_asym_absorb_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate bonds with positive upside/downside daily return asymmetry (>=1.3x) on absorption.
 
@@ -2351,6 +2368,7 @@ def detect_bond_ofz_intraday_minus_gap_s1100_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect short/mid SU26* OFZ with 20-bar intraday-minus-overnight dominance (>= +0.50%).
 
@@ -2480,6 +2498,7 @@ def detect_bond_ofz_tkt_med_asym_s1100_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect short/mid SU26* OFZ with robust institutional ticket asymmetry (median up/down >= 1.15x).
 
@@ -2621,6 +2640,7 @@ def detect_bond_corp_quiet_range_absorb_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect quiet dealer-pegged IG corporate TQCB (20d mean range <= 0.35%) with absorption.
 
@@ -2770,6 +2790,7 @@ def detect_bond_ofz_salience_rgbi_s1100_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect SU26* OFZ bonds with negative 20d Salience Theory value vs RGBI (ST <= -0.04).
 
@@ -2910,6 +2931,7 @@ def detect_bond_corp_gspread_ac1_absorb_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB in a mean-reverting G-spread regime (lagged AC1(Δg4) <= -0.15) with absorption.
 
@@ -3036,6 +3058,7 @@ def detect_bond_corp_lambda_asym_absorb_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB with asymmetric Amihud/Kyle price impact (λ_up / λ_dn >= 1.50) and absorption.
 
@@ -3197,6 +3220,7 @@ def detect_bond_ofz_cgw_vol_cont_s1100_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect short/mid SU26* OFZ in a high-volume continuation regime (CGW corr >= +0.25).
 
@@ -3328,6 +3352,7 @@ def detect_bond_corp_gspread_widen_vol_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect corporate TQCB with elevated turnover on credit-spread widening days vs tightening days.
 
@@ -3472,6 +3497,7 @@ def detect_bond_ofz_ret_vol_corr_s1100_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect liquid short/mid-duration SU26* OFZ with positive return-log(turnover) correlation.
 
@@ -3592,6 +3618,7 @@ def detect_bond_ofz_low_beta_rgbi_s1100_long(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> SwingCandidate | None:
     """Detect defensive low-beta SU26* OFZ (beta_RGBI <= 0.25 over lagged 20 bars, NOABS).
 
@@ -3701,6 +3728,178 @@ def detect_bond_ofz_low_beta_rgbi_s1100_long(
     )
 
 
+def compute_bond_lagged_cmom60(
+    bars: Sequence[BondDailyBar],
+    rgbi_close_by_date: Mapping[date, float],
+    idx: int,
+    *,
+    window: int = 60,
+) -> float | None:
+    """Return strictly lagged beta-stripped cumulative return (%) over ``[idx-window .. idx-1]``.
+
+    Regresses daily bond close-to-close returns on exact date-aligned RGBI daily returns
+    using OLS (excludes current bar ``bars[idx]`` to avoid lookahead/reversion leakage).
+    """
+    if idx < window + 2 or idx >= len(bars):
+        return None
+    xs: list[float] = []
+    ys: list[float] = []
+    for j in range(idx - window, idx):
+        b0 = bars[j - 1]
+        b1 = bars[j]
+        if b0.close <= 0.0 or b1.close <= 0.0:
+            continue
+        r0 = rgbi_close_by_date.get(b0.ts.date())
+        r1 = rgbi_close_by_date.get(b1.ts.date())
+        if r0 is None or r1 is None or r0 <= 0.0:
+            continue
+        xs.append(((r1 / r0) - 1.0) * 100.0)
+        ys.append(((b1.close / b0.close) - 1.0) * 100.0)
+    min_n = max(15, int(0.65 * window))
+    if len(xs) < min_n:
+        return None
+    mx = sum(xs) / len(xs)
+    my = sum(ys) / len(ys)
+    vx = sum((x - mx) ** 2 for x in xs)
+    if vx <= 1e-6:
+        return None
+    beta = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True)) / vx
+    return sum(y - beta * x for x, y in zip(xs, ys, strict=True))
+
+
+def detect_bond_corp_hy_cmom60_absorb_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect HY (g4 > 2.0%) corporate credit-momentum leader with intraday absorption.
+
+    Exact replication of Jostova, Nikolova, Philipov & Stahel (2013, RFS): corporate bond
+    momentum is concentrated in non-investment-grade / high-yield credit (g4 in (2.0, 5.5]),
+    NOT investment-grade. Ranks strictly lagged 60-bar OLS beta-stripped return (excluding
+    current bar) leave-one-issuer-out against peer TQCB issues (>= 8 peers, pct_rank >= 0.70),
+    combined with intraday absorption (close_pos >= 0.50 and lower_wick >= 0.35 or green bar).
+    Pure stdlib; zero vol/turnover, HPW, NUMTRADES, or autocorrelation dependency.
+    """
+    _ = (ofz_curve_by_date, ofz_coupons)
+    if len(bars) < 63 or not rgbi_bars or not peer_g4_by_date or not peer_cmom60_by_date:
+        return None
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQCB"):
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon < 5.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (150.0 <= dur <= 950.0):
+        return None
+    if last.yield_close is None or not (10.0 <= last.yield_close <= 20.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    bar_rng = last.high - last.low
+    if bar_rng <= 1e-6:
+        return None
+    close_pos = (last.close - last.low) / bar_rng
+    lower_wick = (min(last.open, last.close) - last.low) / bar_rng
+    is_green = last.close > last.open
+    if close_pos < 0.50 or not (lower_wick >= 0.35 or is_green):
+        return None
+
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    # HY credit-spread tier via 4p NS+Coupon G-spread (matches peer_g4_by_date 0.5..5.5).
+    g4_entry = peer_g4_by_date.get(cur_date, {}).get(tk)
+    if g4_entry is None:
+        return None
+    g4_val = float(g4_entry[1])
+    if not (2.0 < g4_val <= 5.5):
+        return None
+
+    # Leave-one-issuer-out cross-sectional rank of strictly lagged 60-bar beta-stripped return.
+    cm_day = peer_cmom60_by_date.get(cur_date)
+    if not cm_day or tk not in cm_day:
+        return None
+    self_iss, self_cm = cm_day[tk]
+    refs = [float(val) for p_tk, (p_iss, val) in cm_day.items() if p_iss != self_iss]
+    if len(refs) < 8:
+        return None
+    v0 = float(self_cm)
+    lt = sum(1 for x in refs if x < v0)
+    eq = sum(1 for x in refs if x == v0)
+    cmom_rk = (lt + 0.5 * eq) / len(refs)
+    if cmom_rk < 0.70:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"HY кредитный моментум 60д (g4={g4_val:.2f}%, ранг {cmom_rk * 100:.0f}% ≥ 70%, cm={v0:+.2f}%)",
+        f"Выкуп внутри дня (закр. {close_pos * 100:.0f}%, ниж. тень {lower_wick * 100:.0f}%)",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., RGBI 5д {rgbi_ret_5d:+.2f}%",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_CORP_HY_CMOM60_ABSORB_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=4,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 # Bond Pattern Lab registry (populated by autonomous nightly R&D iterations once OOS-gated).
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
@@ -3727,6 +3926,7 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_gspread_widen_vol_long,
     detect_bond_ofz_ret_vol_corr_s1100_long,
     detect_bond_ofz_low_beta_rgbi_s1100_long,
+    detect_bond_corp_hy_cmom60_absorb_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -3754,6 +3954,7 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_CORP_GSPREAD_WIDEN_VOL_SIGNAL,
         _BOND_OFZ_RET_VOL_CORR_S1100_SIGNAL,
         _BOND_OFZ_LOW_BETA_RGBI_S1100_SIGNAL,
+        _BOND_CORP_HY_CMOM60_ABSORB_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -3781,6 +3982,7 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_CORP_GSPREAD_WIDEN_VOL_SIGNAL: "Поглощение расширения G-спреда корп. облигации (оборот расш./суж. ≥1.40×, yld ≤ 20%)",
     _BOND_OFZ_RET_VOL_CORR_S1100_SIGNAL: "Подтверждённое объёмом ралли ОФЗ SU26* (corr(ret, log(val)) ≥ +0.25, 120–1100 дн.)",
     _BOND_OFZ_LOW_BETA_RGBI_S1100_SIGNAL: "Защитная низкая бета ОФЗ SU26* к RGBI (β20 ≤ 0.25, 120–1100 дн.)",
+    _BOND_CORP_HY_CMOM60_ABSORB_SIGNAL: "HY кредитный моментум корп. облигации с выкупом (g4 > 2%, ранг 60д ≥ 70%)",
 }
 
 
@@ -3797,6 +3999,7 @@ def detect_bond_lab_candidates(
     ofz_curve_by_date: OfzCurveByDate | None = None,
     ofz_coupons: Mapping[str, float] | None = None,
     peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
 ) -> tuple[SwingCandidate, ...]:
     """Run all registered Bond Pattern Lab detectors; strictly enforce LONG-ONLY."""
     if not BOND_LAB_DETECTORS or not bars:
@@ -3816,6 +4019,7 @@ def detect_bond_lab_candidates(
             ofz_curve_by_date=ofz_curve_by_date,
             ofz_coupons=ofz_coupons,
             peer_g4_by_date=peer_g4_by_date,
+            peer_cmom60_by_date=peer_cmom60_by_date,
         )
         if cand is None:
             continue

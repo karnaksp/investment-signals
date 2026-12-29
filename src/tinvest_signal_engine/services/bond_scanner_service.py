@@ -24,6 +24,7 @@ from tinvest_signal_engine.domain.indicators.bond_lab_patterns import (
     _bond_issuer_key,
     _eval_ns_coupon,
     _fit_ns_coupon,
+    compute_bond_lagged_cmom60,
     detect_bond_lab_candidates,
 )
 from tinvest_signal_engine.domain.signal_horizon import (
@@ -375,6 +376,26 @@ def run_bond_swing_scan_once(
             if 0.5 <= g4 <= 5.5:
                 peer_g4_by_date[bar.ts.date()][item.ticker] = (iss_key, g4)
 
+    # Build peer lagged 60-bar beta-stripped credit-momentum map across clean TQCB (zero extra HTTP).
+    rgbi_close_by_date = {rb.ts.date(): float(rb.close) for rb in rgbi_bars if rb.close > 0.0}
+    peer_cmom60_by_date: dict[date, dict[str, tuple[str, float]]] = defaultdict(dict)
+    for item, bars in results:
+        if item.class_code != "TQCB" or item.coupon_pct is None or item.coupon_pct < 5.0:
+            continue
+        iss_key = _bond_issuer_key(item.short_name, item.ticker)
+        for idx in range(62, len(bars)):
+            bar = bars[idx]
+            if (
+                bar.yield_close is None
+                or bar.duration_days is None
+                or not (150.0 <= bar.duration_days <= 950.0)
+                or not (10.0 <= bar.yield_close <= 20.0)
+            ):
+                continue
+            cmom60 = compute_bond_lagged_cmom60(bars, rgbi_close_by_date, idx, window=60)
+            if cmom60 is not None:
+                peer_cmom60_by_date[bar.ts.date()][item.ticker] = (iss_key, cmom60)
+
     candidates = []
     prices_map: dict[str, dict[str, float]] = {}
     for item, bars in results:
@@ -398,6 +419,7 @@ def run_bond_swing_scan_once(
             ofz_curve_by_date=ofz_curve_by_date,
             ofz_coupons=ofz_coupons,
             peer_g4_by_date=peer_g4_by_date,
+            peer_cmom60_by_date=peer_cmom60_by_date,
         )
         candidates.extend(cands)
 

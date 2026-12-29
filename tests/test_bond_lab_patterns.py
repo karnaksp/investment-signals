@@ -2710,3 +2710,135 @@ def test_ofz_low_beta_rgbi_s1100_long_fires_and_guards() -> None:
     assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=9.0) is None
     bars_nc, rgbi_nc = _make_ofz_low_beta_fixture(coupon_pct=None)
     assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_nc, rgbi_bars=rgbi_nc, coupon_pct=None) is None
+
+
+def _make_corp_hy_cmom60_fixture(
+    *,
+    g4_val: float = 2.6,
+    self_cmom: float = 1.8,
+    peer_cmoms: tuple[float, ...] = (-0.5, -0.2, 0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2),
+    last_open: float = 99.0,
+    last_high: float = 99.3,
+    last_low: float = 98.7,
+    last_close: float = 99.2,
+    last_dur: float = 500.0,
+    prev_dur: float = 501.0,
+    last_yld: float = 17.5,
+    last_val: float = 55_000_000.0,
+    coupon_pct: float | None = 16.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    count: int = 66,
+):
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+
+    base = datetime(2026, 7, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    px = 98.0
+    rg_close = 110.0
+    for i in range(count):
+        ts = base + timedelta(days=i)
+        is_last = i == count - 1
+        if is_last:
+            b_open, b_high, b_low, b_close = last_open, last_high, last_low, last_close
+            if rgbi_last_drop_pct != 0.0:
+                rg_close *= 1.0 + rgbi_last_drop_pct / 100.0
+        else:
+            rg_ret = 0.30 if i % 2 == 0 else -0.30
+            rg_close *= 1.0 + rg_ret / 100.0
+            b_open = px
+            b_close = px * (1.0 + (0.20 * rg_ret + 0.03) / 100.0)
+            b_high = max(b_open, b_close) + 0.05
+            b_low = min(b_open, b_close) - 0.05
+            px = b_close
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=b_open,
+                high=b_high,
+                low=b_low,
+                close=b_close,
+                volume=1000.0,
+                value_rub=last_val if is_last else 50_000_000.0,
+                yield_close=last_yld,
+                duration_days=last_dur if is_last else prev_dur,
+                coupon_pct=coupon_pct,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg_close, high=rg_close + 0.1, low=rg_close - 0.1, close=rg_close, volume=0.0))
+
+    last_date = bars[-1].ts.date()
+    peer_g4 = {last_date: {"RU000A10HY01": ("ISS_A", g4_val)}}
+    cm_day = {"RU000A10HY01": ("ISS_A", self_cmom)}
+    for idx, pv in enumerate(peer_cmoms):
+        cm_day[f"RU000A10P{idx:03d}"] = (f"ISS_P{idx}", pv)
+    peer_cm = {last_date: cm_day}
+    return tuple(bars), tuple(rgbi), peer_g4, peer_cm
+
+
+def test_corp_hy_cmom60_absorb_long_fires_and_guards() -> None:
+    sig = "bond_corp_hy_cmom60_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_hy_cmom60_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, peer_g4, peer_cm = _make_corp_hy_cmom60_fixture()
+    rg_map = {b.ts.date(): b.close for b in rgbi}
+    cm_val = bond_lab_patterns.compute_bond_lagged_cmom60(bars, rg_map, len(bars) - 1, window=60)
+    assert cm_val is not None and cm_val > 1.5
+
+    cands = detect_bond_lab_candidates(
+        "RU000A10HY01",
+        "RU000A10HY01_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="КОРП ХАЙИЛД 1Р",
+        coupon_pct=16.0,
+        duration_days=500.0,
+        days_to_maturity=600,
+        peer_g4_by_date=peer_g4,
+        peer_cmom60_by_date=peer_cm,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Backward-compatible None peer_cmom60_by_date returns None
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", bars, rgbi_bars=rgbi, coupon_pct=16.0, peer_g4_by_date=peer_g4) is None
+    # IG (g4 <= 2.0) rejected
+    _, _, ig_g4, _ = _make_corp_hy_cmom60_fixture(g4_val=1.5)
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", bars, rgbi_bars=rgbi, coupon_pct=16.0, peer_g4_by_date=ig_g4, peer_cmom60_by_date=peer_cm) is None
+    # Distress (g4 > 5.5) rejected
+    _, _, ds_g4, _ = _make_corp_hy_cmom60_fixture(g4_val=6.0)
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", bars, rgbi_bars=rgbi, coupon_pct=16.0, peer_g4_by_date=ds_g4, peer_cmom60_by_date=peer_cm) is None
+    # Low rank rejected
+    _, _, _, low_cm = _make_corp_hy_cmom60_fixture(self_cmom=-0.1)
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", bars, rgbi_bars=rgbi, coupon_pct=16.0, peer_g4_by_date=peer_g4, peer_cmom60_by_date=low_cm) is None
+    # Fewer than 8 LOO peers rejected
+    _, _, _, few_cm = _make_corp_hy_cmom60_fixture(peer_cmoms=(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6))
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", bars, rgbi_bars=rgbi, coupon_pct=16.0, peer_g4_by_date=peer_g4, peer_cmom60_by_date=few_cm) is None
+    # Non-absorption red candle rejected
+    b_red, r_red, g_red, c_red = _make_corp_hy_cmom60_fixture(last_open=99.2, last_high=99.3, last_low=98.7, last_close=98.8)
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_red, rgbi_bars=r_red, coupon_pct=16.0, peer_g4_by_date=g_red, peer_cmom60_by_date=c_red) is None
+    # Guards: TQOB, CNY, yld>20, <40M, RGBI drop, date shift, missing coupon, dur out of bounds
+    assert fn("RU000A10HY01", "RU000A10HY01_TQOB", bars, rgbi_bars=rgbi, coupon_pct=16.0, peer_g4_by_date=peer_g4, peer_cmom60_by_date=peer_cm) is None
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", bars, rgbi_bars=rgbi, alias="БОНД CNY", coupon_pct=16.0, peer_g4_by_date=peer_g4, peer_cmom60_by_date=peer_cm) is None
+    b_y, r_y, g_y, c_y = _make_corp_hy_cmom60_fixture(last_yld=21.5)
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_y, rgbi_bars=r_y, coupon_pct=16.0, peer_g4_by_date=g_y, peer_cmom60_by_date=c_y) is None
+    b_lv, r_lv, g_lv, c_lv = _make_corp_hy_cmom60_fixture(last_val=35_000_000.0)
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_lv, rgbi_bars=r_lv, coupon_pct=16.0, peer_g4_by_date=g_lv, peer_cmom60_by_date=c_lv) is None
+    b_rg, r_rg, g_rg, c_rg = _make_corp_hy_cmom60_fixture(rgbi_last_drop_pct=-1.2)
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_rg, rgbi_bars=r_rg, coupon_pct=16.0, peer_g4_by_date=g_rg, peer_cmom60_by_date=c_rg) is None
+    b_ms, r_ms, g_ms, c_ms = _make_corp_hy_cmom60_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_ms, rgbi_bars=r_ms, coupon_pct=16.0, peer_g4_by_date=g_ms, peer_cmom60_by_date=c_ms) is None
+    b_nc, r_nc, g_nc, c_nc = _make_corp_hy_cmom60_fixture(coupon_pct=None)
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None, peer_g4_by_date=g_nc, peer_cmom60_by_date=c_nc) is None
+    b_du, r_du, g_du, c_du = _make_corp_hy_cmom60_fixture(last_dur=1100.0, prev_dur=1101.0)
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_du, rgbi_bars=r_du, coupon_pct=16.0, peer_g4_by_date=g_du, peer_cmom60_by_date=c_du) is None
