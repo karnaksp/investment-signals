@@ -1870,6 +1870,10 @@ def humanize_swing_setup_ru(cand: SwingCandidate) -> str:
         confirm = "Движение проходит на спокойных объёмах без заметного встречного сопротивления."
     elif any(k in raw_blob for k in ("объёме ≥", "объём ≥", "повышенн", "всплеск", "_hv")):
         confirm = "Сигнал подтверждён повышенным торговым объёмом."
+    elif "⚠️ юрлица сокращают" not in raw_blob and "юрлица сокращают шорт" in raw_blob:
+        confirm = "Крупные участники срочного рынка сокращают шорт относительно 60-дневной нормы."
+    elif "⚠️ юрлица сокращают" not in raw_blob and "юрлица сокращают лонг" in raw_blob:
+        confirm = "Крупные участники срочного рынка сокращают лонг относительно 60-дневной нормы."
     elif "по юрлицам" in raw_blob:
         confirm = "Крупные участники срочного рынка стоят в ту же сторону."
 
@@ -1901,20 +1905,47 @@ def humanize_swing_positioning_ru(raw_note: str, direction: str = "") -> str:
         jur_phrase = "позиции крупных участников (юрлиц) близки к нейтральным"
 
     low = text.lower()
-    if "против юрлиц" in low:
-        tail = "сигнал идёт против позиции юрлиц — важно строго соблюдать стоп"
+    dir_norm = (direction or "").strip().lower()
+    has_dir = dir_norm in {"long", "buy", "short", "sell"}
+    is_long = _infer_swing_is_long("", direction)
+    abs_opposed = has_dir and (
+        (is_long and jur_side.startswith("шорт"))
+        or (not is_long and jur_side.startswith("лонг"))
+    )
+    abs_aligned = has_dir and (
+        (is_long and jur_side.startswith("лонг"))
+        or (not is_long and jur_side.startswith("шорт"))
+    )
+
+    if "⚠️ юрлица сокращают" in low or "против юрлиц" in low:
+        if abs_aligned:
+            tail = (
+                "но юрлица сокращают длинные позиции относительно 60-дневной нормы — важно строго соблюдать стоп"
+                if jur_side.startswith("лонг")
+                else "но юрлица сокращают короткие позиции относительно 60-дневной нормы — важно строго соблюдать стоп"
+            )
+        else:
+            tail = "сигнал идёт против позиции юрлиц — важно строго соблюдать стоп"
+    elif "юрлица сокращают шорт" in low or (
+        "по юрлицам" in low and abs_opposed and jur_side.startswith("шорт")
+    ):
+        tail = "но их шорт заметно ниже 60-дневной нормы (юрлица сокращают короткие позиции — сдвиг в пользу лонга)"
+    elif "юрлица сокращают лонг" in low or (
+        "по юрлицам" in low and abs_opposed and jur_side.startswith("лонг")
+    ):
+        tail = "но их лонг заметно ниже 60-дневной нормы (юрлица сокращают длинные позиции — сдвиг в пользу шорта)"
     elif "по юрлицам" in low:
         tail = "сигнал направлен в сторону крупного капитала"
     elif "против перевеса толпы" in low:
         tail = "сигнал направлен против перевеса розничных трейдеров"
     else:
-        is_long = _infer_swing_is_long("", direction)
         tail = (
             "учитывайте перевес участников при входе"
-            if (is_long and jur_side.startswith("шорт")) or (not is_long and jur_side.startswith("лонг"))
+            if abs_opposed
             else "фон позиций поддерживает направление идеи"
         )
-    return f"На Мосбирже {jur_phrase}, а {retail_pct}% физлиц стоят в лонге — {tail}."
+    sep = ", " if tail.startswith("но ") else " — "
+    return f"На Мосбирже {jur_phrase}, а {retail_pct}% физлиц стоят в лонге{sep}{tail}."
 
 
 def resolve_swing_win_rate_pct(

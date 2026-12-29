@@ -365,3 +365,79 @@ def test_causal_rolling_zscores_and_validated_rules(monkeypatch: pytest.MonkeyPa
     assert "FINAL" not in seen_sql[0].upper()
     assert "argMax(juridical_net, updated_at)" in seen_sql[0]
     assert out["SBER"].juridical_net_zscore == pytest.approx(2.5, abs=1e-6)
+
+
+def test_positioning_badge_and_humanize_resolve_abs_vs_zscore_mismatch() -> None:
+    from tinvest_signal_engine.domain.signal_horizon import (
+        humanize_swing_positioning_ru,
+    )
+
+    net_short_pos = FortsAssetPosition(
+        canonical_key="SBER",
+        display_name_ru="Сбер",
+        category="equity",
+        source_assets=("SBRF",),
+        trade_date="2026-12-29",
+        fiz_long=300_000,
+        fiz_short=100_000,
+        jur_long=100_000,
+        jur_short=300_000,
+        total_oi=400_000,
+    )
+    z_bull = FortsPositioningZScores(
+        canonical_key="SBER",
+        trade_date="2026-12-29",
+        window_days=60,
+        n_history=60,
+        juridical_net_mean=-260_000.0,
+        juridical_net_std=30_000.0,
+        juridical_net_zscore=1.8,
+    )
+    badge_long = format_positioning_badge_ru(net_short_pos, signal_direction="long", z_scores=z_bull)
+    assert "юрлица сокращают шорт (Z₆₀)" in badge_long
+    assert "по юрлицам" not in badge_long
+
+    text_long = humanize_swing_positioning_ru(badge_long, direction="long")
+    assert "держат чистый шорт" in text_long
+    assert "но их шорт заметно ниже 60-дневной нормы" in text_long
+    assert "в сторону крупного капитала" not in text_long
+
+    # Legacy queued badge with opposite absolute side also resolves without contradiction
+    legacy_badge = "👥 MOEX (SBRF): физ 75% лонг · юр нетто шорт -200k, Z₆₀ +1.8 · по юрлицам (Z₆₀)"
+    text_legacy = humanize_swing_positioning_ru(legacy_badge, direction="long")
+    assert "но их шорт заметно ниже 60-дневной нормы" in text_legacy
+    assert "в сторону крупного капитала" not in text_legacy
+
+    # When SHORT matches net SHORT, keeps direct alignment wording
+    badge_short_ok = "👥 MOEX (SBRF): физ 75% лонг · юр нетто шорт -200k, Z₆₀ -2.1 · по юрлицам (Z₆₀)"
+    text_short = humanize_swing_positioning_ru(badge_short_ok, direction="short")
+    assert "в сторону крупного капитала" in text_short
+
+    # Symmetric: net LONG juridicals reducing long on SHORT signal
+    net_long_pos = FortsAssetPosition(
+        canonical_key="GOLD",
+        display_name_ru="Золото",
+        category="commodity",
+        source_assets=("GOLD",),
+        trade_date="2026-12-29",
+        fiz_long=100_000,
+        fiz_short=200_000,
+        jur_long=200_000,
+        jur_short=100_000,
+        total_oi=300_000,
+    )
+    z_bear = FortsPositioningZScores(
+        canonical_key="GOLD",
+        trade_date="2026-12-29",
+        window_days=60,
+        n_history=60,
+        juridical_net_mean=160_000.0,
+        juridical_net_std=30_000.0,
+        juridical_net_zscore=-1.8,
+    )
+    badge_short = format_positioning_badge_ru(net_long_pos, signal_direction="short", z_scores=z_bear)
+    assert "юрлица сокращают лонг (Z₆₀)" in badge_short
+    assert "по юрлицам" not in badge_short
+    text_short_div = humanize_swing_positioning_ru(badge_short, direction="short")
+    assert "но их лонг заметно ниже 60-дневной нормы" in text_short_div
+    assert "в сторону крупного капитала" not in text_short_div

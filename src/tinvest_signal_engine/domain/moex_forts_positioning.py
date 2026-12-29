@@ -532,10 +532,26 @@ def format_positioning_badge_ru(
     sgn = _direction_sign(signal_direction)
     if z_scores is not None and z_scores.juridical_net_zscore is not None and sgn != 0:
         az = z_scores.juridical_net_zscore * sgn
+        abs_matches = (pos.juridical_net * sgn) > 0
+        abs_opposed = (pos.juridical_net * sgn) < 0
         if az >= FORTS_JUR_NET_ZSCORE_THRESHOLD:
-            align = " · по юрлицам (Z₆₀)"
+            if abs_opposed:
+                align = (
+                    " · юрлица сокращают шорт (Z₆₀)"
+                    if sgn > 0
+                    else " · юрлица сокращают лонг (Z₆₀)"
+                )
+            else:
+                align = " · по юрлицам (Z₆₀)"
         elif az <= -FORTS_JUR_NET_ZSCORE_THRESHOLD:
-            align = " · ⚠️ против юрлиц (Z₆₀)"
+            if abs_matches:
+                align = (
+                    " · ⚠️ юрлица сокращают лонг (Z₆₀)"
+                    if sgn > 0
+                    else " · ⚠️ юрлица сокращают шорт (Z₆₀)"
+                )
+            else:
+                align = " · ⚠️ против юрлиц (Z₆₀)"
     else:
         d_norm = str(signal_direction or "").strip().lower()
         if d_norm in {"long", "buy"} and pos.juridical_net > 0 and pos.retail_long_pct <= 45.0:
