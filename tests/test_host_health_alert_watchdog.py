@@ -316,3 +316,38 @@ def test_collect_isp_pipeline_issues_parses_pgsize_obsbk_and_outq(monkeypatch) -
 
     ok_issues, _ = wd.collect_isp_pipeline_issues(cfg, now)
     assert ok_issues == []
+
+
+def test_evaluate_and_transition_records_bounded_recent_events_without_changing_telegram_text() -> None:
+    base_state = {
+        "initialized": True,
+        "streaks": {},
+        "active_incidents": {},
+        "seen_events": [],
+        "recent_events": [
+            {"event_id": f"old-{i}", "summary": f"old summary {i}", "detected_at": float(i)}
+            for i in range(29)
+        ],
+    }
+    events = [
+        wd.EventIssue(event_id="ev-new-1", summary="Сбой outbox #1"),
+        wd.EventIssue(event_id="ev-new-2", summary="Сбой outbox #2"),
+    ]
+    next_state, notes = wd.evaluate_and_transition(
+        base_state,
+        [],
+        events,
+        now_ts=1000.0,
+        host_label="invest_signals · isp-vm",
+    )
+    assert len(notes) == 1
+    assert notes[0].kind == "event"
+    assert notes[0].text_html == (
+        "⚠️ <b>[invest_signals · isp-vm] Сбой доставки/задачи</b>\n"
+        "• Сбой outbox #1\n• Сбой outbox #2"
+    )
+    assert "чат" not in notes[0].text_html.lower()
+    recent = next_state["recent_events"]
+    assert len(recent) == 30
+    assert recent[-2] == {"event_id": "ev-new-1", "summary": "Сбой outbox #1", "detected_at": 1000.0}
+    assert recent[-1] == {"event_id": "ev-new-2", "summary": "Сбой outbox #2", "detected_at": 1000.0}

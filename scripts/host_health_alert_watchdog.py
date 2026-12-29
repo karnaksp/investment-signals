@@ -818,6 +818,9 @@ def evaluate_and_transition(
     }
     prev_seen: list[str] = [str(x) for x in (state.get("seen_events") or [])]
     seen_set = set(prev_seen)
+    prev_recent_events: list[dict[str, Any]] = [
+        dict(x) for x in (state.get("recent_events") or []) if isinstance(x, dict)
+    ]
 
     current_by_key = {issue.key: issue for issue in level_issues}
     new_streaks: dict[str, int] = {}
@@ -902,6 +905,7 @@ def evaluate_and_transition(
         )
 
     new_seen = list(prev_seen)
+    new_recent_events = list(prev_recent_events)
     if not initialized:
         # Seed existing event IDs silently on first boot to avoid retroactive alert spam.
         for ev in event_issues:
@@ -915,6 +919,13 @@ def evaluate_and_transition(
                 fresh_events.append(ev)
                 new_seen.append(ev.event_id)
                 seen_set.add(ev.event_id)
+                new_recent_events.append(
+                    {
+                        "event_id": ev.event_id,
+                        "summary": ev.summary,
+                        "detected_at": now_ts,
+                    }
+                )
         if fresh_events:
             msg = (
                 f"⚠️ <b>[{html.escape(host_label)}] Сбой доставки/задачи</b>\n"
@@ -930,6 +941,8 @@ def evaluate_and_transition(
 
     if len(new_seen) > seen_event_limit:
         new_seen = new_seen[-seen_event_limit:]
+    if len(new_recent_events) > 30:
+        new_recent_events = new_recent_events[-30:]
 
     next_state: dict[str, Any] = {
         "initialized": True,
@@ -940,6 +953,7 @@ def evaluate_and_transition(
             restart_counts if restart_counts is not None else (state.get("restart_counts") or {})
         ),
         "seen_events": new_seen,
+        "recent_events": new_recent_events,
     }
     return next_state, notifications
 
