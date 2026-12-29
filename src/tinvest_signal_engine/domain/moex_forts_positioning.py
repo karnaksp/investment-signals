@@ -633,13 +633,15 @@ def format_oi_ticker_html(
             f"(Δ {format_compact_contracts(pos.delta_jur_net)})"
         ),
     ]
+    lines.insert(lines.index(f"<b>Юрлица</b>\n{jur_bar}"), "")
+    footer_lines: list[str] = []
     if pos.fiz_long_num or pos.fiz_short_num:
-        lines.append(
+        footer_lines.append(
             f"• <b>Участники (физ/юр):</b> физ {pos.fiz_long_num} Л / {pos.fiz_short_num} Ш · "
             f"юр {pos.jur_long_num} Л / {pos.jur_short_num} Ш"
         )
     if z_scores is not None and z_scores.juridical_net_zscore is not None:
-        lines.append(
+        footer_lines.append(
             f"• <b>Норма {z_scores.window_days}д (кэри-поправка):</b> "
             f"Z юр. нетто <b>{signed_float(z_scores.juridical_net_zscore, 2)}</b>"
             + (
@@ -654,9 +656,12 @@ def format_oi_ticker_html(
             )
         )
     if pos.retail_long_pct >= 70.0 and pos.juridical_net < 0:
-        lines.append("• <i>Сильный перекос толпы в лонг против шорта юрлиц.</i>")
+        footer_lines.append("• <i>Сильный перекос толпы в лонг против шорта юрлиц.</i>")
     elif pos.retail_long_pct <= 30.0 and pos.juridical_net > 0:
-        lines.append("• <i>Сильный перекос толпы в шорт против лонга юрлиц.</i>")
+        footer_lines.append("• <i>Сильный перекос толпы в шорт против лонга юрлиц.</i>")
+    if footer_lines:
+        lines.append("")
+        lines.extend(footer_lines)
     return "\n".join(lines)
 
 

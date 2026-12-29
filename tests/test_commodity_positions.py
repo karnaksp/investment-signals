@@ -196,14 +196,14 @@ def test_context_outage_still_delivers_valid_daily_report_with_explicit_notice()
 def test_nine_markets_fit_one_message_with_exact_dates_labels_and_directions():
     context = _context()
     message = render_daily_positions_html(comparison_payload(_comparison(), context))
-    assert len(message) <= 4096
+    assert len(message) <= 2600
     assert "📊 Сырьё · позиции игроков" in message
-    assert "Через брокеров" in message
-    assert "Напрямую на бирже" in message
+    assert "━━━━━━━━━━━━━━━" in message
+    assert "через брокеров" in message
+    assert "зеркальная сторона" in message
     assert "2026-10-30 к 2026-10-29" in message
     assert "2026-10-27 к 2026-10-20" in message
-    assert "<b>Фонды</b> · Нетто <b>+100</b> (Δ+20)" in message
-    assert "Л 150 (Δ+10) · Ш 50 (Δ−10)" in message
+    assert "Нетто <b>+100</b> (Δ+20)" in message
     assert "█" in message
     assert "░" in message
     assert "75% Л / 25% Ш" in message

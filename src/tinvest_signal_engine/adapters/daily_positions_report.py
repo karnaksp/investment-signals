@@ -84,13 +84,16 @@ def render_daily_positions_html(payload: dict) -> str:
         "<b>📊 Металлы · дневные позиции SHFE</b>",
         f"<i>{html.escape(payload['trading_day'])} к {html.escape(payload['previous_day'])}</i>",
     ]
-    for product in payload["products"]:
+    for idx, product in enumerate(payload["products"]):
+        if idx > 0:
+            lines.extend(("", "━━━━━━━━━━━━━━━"))
         lines.extend(("", f"<b>{names[product['product']]}</b>"))
         for row in product["groups"]:
             net = row["longs"] - row["shorts"]
             delta = row["long_change"] - row["short_change"]
             bar = format_position_bar_html(row["longs"], row["shorts"], width=8)
             lines.extend((
+                "",
                 f"<b>{categories[row['category']]}</b> · {bar}",
                 f"   Лонги: <code>{_number(row['longs'])}</code> ({_change(row['long_change'], row['previous_longs'])})",
                 f"   Шорты: <code>{_number(row['shorts'])}</code> ({_change(row['short_change'], row['previous_shorts'])})",
@@ -100,7 +103,7 @@ def render_daily_positions_html(payload: dict) -> str:
             ))
         oi = sum(row["longs"] for row in product["groups"])
         old_oi = sum(row["previous_longs"] for row in product["groups"])
-        lines.append(f"• Всего открытых контрактов: <code>{_number(oi)}</code> ({_change(oi - old_oi, old_oi)})")
+        lines.extend(("", f"• Всего открытых контрактов: <code>{_number(oi)}</code> ({_change(oi - old_oi, old_oi)})"))
     lines.extend((
         "",
         "<i>█/░ — доля Л/Ш; количество контрактов, все сроки вместе. Чистая позиция = лонги − шорты. "
