@@ -90,3 +90,52 @@ def test_processed_event_purge_runs_only_outside_live_collection() -> None:
         now=datetime(2026, 8, 8, 9, 0, tzinfo=UTC),
         market_schedule=schedule,
     )
+
+
+def test_purge_expired_storage_drains_until_partial_batch_or_max_batches() -> None:
+    from types import SimpleNamespace
+
+    from tinvest_signal_engine.services.observation_worker import (
+        _purge_expired_storage,
+    )
+
+    class _FakeQueue:
+        def __init__(self, obs_counts: list[int], ev_counts: list[int]) -> None:
+            self._obs = list(obs_counts)
+            self._ev = list(ev_counts)
+            self.obs_calls = 0
+            self.ev_calls = 0
+
+        def purge_published(self, *, before, limit):
+            del before, limit
+            self.obs_calls += 1
+            return self._obs.pop(0) if self._obs else 0
+
+        def purge_processed_events(self, *, before, limit):
+            del before, limit
+            self.ev_calls += 1
+            return self._ev.pop(0) if self._ev else 0
+
+    sleeps: list[float] = []
+    settings = SimpleNamespace(
+        observation_retention_hours=24,
+        observation_purge_batch_size=100,
+        processed_event_retention_days=1,
+        processed_event_purge_batch_size=100,
+    )
+    queue = _FakeQueue(obs_counts=[100, 100, 42, 100], ev_counts=[100, 100, 100, 100])
+    purged_obs, purged_ev = _purge_expired_storage(
+        queue=queue,
+        utc_now=datetime(2026, 8, 8, 9, 0, tzinfo=UTC),
+        settings=settings,
+        max_batches=3,
+        pause_seconds=0.2,
+        sleeper=sleeps.append,
+    )
+
+    assert purged_obs == 242
+    assert queue.obs_calls == 3
+    assert purged_ev == 300
+    assert queue.ev_calls == 3
+    # 2 pauses between 3 obs batches + 2 pauses between 3 ev batches.
+    assert sleeps == [0.2, 0.2, 0.2, 0.2]

@@ -49,6 +49,43 @@ def should_purge_processed_events(
     return local_now.weekday() >= 5 or not market_schedule.is_collection_active(now)
 
 
+def _purge_expired_storage(
+    *,
+    queue,
+    utc_now: datetime,
+    settings: RuntimeSettings,
+    max_batches: int = 20,
+    pause_seconds: float = 0.2,
+    sleeper=time.sleep,
+) -> tuple[int, int]:
+    """Drain expired observation outbox and processed event rows in bounded batches."""
+    obs_before = utc_now - timedelta(hours=settings.observation_retention_hours)
+    obs_limit = settings.observation_purge_batch_size
+    total_observations = 0
+    for batch_idx in range(max_batches):
+        deleted = int(queue.purge_published(before=obs_before, limit=obs_limit))
+        total_observations += deleted
+        if deleted == 0 or deleted < obs_limit:
+            break
+        if pause_seconds > 0 and batch_idx + 1 < max_batches:
+            sleeper(pause_seconds)
+
+    events_before = utc_now - timedelta(days=settings.processed_event_retention_days)
+    events_limit = settings.processed_event_purge_batch_size
+    total_events = 0
+    for batch_idx in range(max_batches):
+        deleted = int(
+            queue.purge_processed_events(before=events_before, limit=events_limit)
+        )
+        total_events += deleted
+        if deleted == 0 or deleted < events_limit:
+            break
+        if pause_seconds > 0 and batch_idx + 1 < max_batches:
+            sleeper(pause_seconds)
+
+    return total_observations, total_events
+
+
 def main() -> None:
     settings = RuntimeSettings.from_env(service_name="observation_worker")
     configure_logging(settings.log_level)
@@ -124,23 +161,10 @@ def main() -> None:
                             now=utc_now,
                             market_schedule=market_schedule,
                         ):
-                            purged_observations = queue.purge_published(
-                                before=(
-                                    utc_now
-                                    - timedelta(
-                                        hours=settings.observation_retention_hours
-                                    )
-                                ),
-                                limit=settings.observation_purge_batch_size,
-                            )
-                            purged_events = queue.purge_processed_events(
-                                before=(
-                                    utc_now
-                                    - timedelta(
-                                        days=settings.processed_event_retention_days
-                                    )
-                                ),
-                                limit=settings.processed_event_purge_batch_size,
+                            purged_observations, purged_events = _purge_expired_storage(
+                                queue=queue,
+                                utc_now=utc_now,
+                                settings=settings,
                             )
                         if purged_observations or purged_events:
                             logger.info(

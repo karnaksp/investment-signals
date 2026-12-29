@@ -33,6 +33,8 @@ from tinvest_signal_engine.domain.reliable_processing import (
 from tinvest_signal_engine.serialization import json_dumps, parse_timestamp
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from tinvest_signal_engine.config import RuntimeSettings
 
 
@@ -185,6 +187,7 @@ class PostgresReliableProcessingStore:
                     "batch inbox insert encountered conflict"
                 )
 
+            obs_pairs: list[tuple[BrokerEvent, DetectorObservation]] = []
             for event, batch in zip(events, batches, strict=True):
                 for prepared in batch.signals:
                     self._validate_signal_association(event, prepared.signal)
@@ -192,7 +195,9 @@ class PostgresReliableProcessingStore:
                     for target in prepared.delivery_targets:
                         self._insert_outbox(cursor, prepared.signal, target)
                 for observation in batch.observations:
-                    self._insert_observation(cursor, event, observation)
+                    obs_pairs.append((event, observation))
+            if obs_pairs:
+                self._insert_observations_batch(cursor, obs_pairs)
 
             for inst_id, (
                 ckpt_event,
@@ -485,6 +490,85 @@ class PostgresReliableProcessingStore:
             raise EventReplayConflict(
                 "observation id was reused with different content"
             )
+
+    @staticmethod
+    def _insert_observations_batch(
+        cursor: Any,
+        pairs: Sequence[tuple[BrokerEvent, DetectorObservation]],
+    ) -> None:
+        unique_by_id: dict[str, tuple[str, dict[str, Any], str]] = {}
+        for event, observation in pairs:
+            if (
+                observation.source_event_id != event.event_id
+                or observation.source_event_type != event.event_type
+                or observation.instrument_id != event.payload.get("instrument_id")
+            ):
+                raise ValueError(
+                    "detector observation source association must match broker event"
+                )
+            payload = detector_observation_to_dict(observation)
+            existing = unique_by_id.get(observation.observation_id)
+            if existing is not None:
+                prev_source_id, prev_payload, _ = existing
+                if (
+                    prev_source_id != observation.source_event_id
+                    or prev_payload != payload
+                ):
+                    raise EventReplayConflict(
+                        "observation id was reused with different content"
+                    )
+                continue
+            unique_by_id[observation.observation_id] = (
+                observation.source_event_id,
+                payload,
+                json_dumps(payload),
+            )
+        if not unique_by_id:
+            return
+        obs_ids = list(unique_by_id.keys())
+        source_event_ids = [item[0] for item in unique_by_id.values()]
+        payload_jsons = [item[2] for item in unique_by_id.values()]
+        cursor.execute(
+            """
+            INSERT INTO detector_observation_outbox (
+                observation_id, source_event_id, payload_json
+            )
+            SELECT *
+            FROM unnest(%s::text[], %s::text[], %s::jsonb[])
+            ON CONFLICT (observation_id) DO NOTHING
+            RETURNING observation_id
+            """,
+            (obs_ids, source_event_ids, payload_jsons),
+        )
+        inserted_ids = {str(row["observation_id"]) for row in cursor.fetchall()}
+        if len(inserted_ids) == len(obs_ids):
+            return
+        missing_ids = [obs_id for obs_id in obs_ids if obs_id not in inserted_ids]
+        cursor.execute(
+            """
+            SELECT observation_id, source_event_id, payload_json
+            FROM detector_observation_outbox
+            WHERE observation_id = ANY(%s::text[])
+            """,
+            (missing_ids,),
+        )
+        found: dict[str, tuple[str, dict[str, Any]]] = {
+            str(row["observation_id"]): (
+                str(row["source_event_id"]),
+                dict(row["payload_json"]),
+            )
+            for row in cursor.fetchall()
+        }
+        for obs_id in missing_ids:
+            expected_source_id, expected_payload, _ = unique_by_id[obs_id]
+            existing_row = found.get(obs_id)
+            if existing_row is None or (
+                existing_row[0] != expected_source_id
+                or existing_row[1] != expected_payload
+            ):
+                raise EventReplayConflict(
+                    "observation id was reused with different content"
+                )
 
     def count_delivered_since(
         self,

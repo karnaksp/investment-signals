@@ -516,6 +516,7 @@ def _recover_session_candles(
     registry: Any,
     instrument_configs: Any,
     lookback_minutes: int | None = None,
+    previous_market_event_at: datetime | None = None,
 ) -> int:
     effective_lookback = (
         settings.ingestor_recovery_lookback_minutes
@@ -535,6 +536,16 @@ def _recover_session_candles(
         collection_start,
         local_now - timedelta(minutes=effective_lookback),
     )
+    if previous_market_event_at is not None:
+        prev_local = previous_market_event_at.astimezone(schedule.timezone)
+        if prev_local.date() == local_now.date():
+            overlap_minutes = max(
+                1, int(settings.ingestor_candle_recovery_overlap_minutes)
+            )
+            recovery_start = max(
+                recovery_start,
+                prev_local - timedelta(minutes=overlap_minutes),
+            )
     candle_enabled = {
         (item.ticker, item.class_code) for item in instrument_configs if item.candles
     }
@@ -816,6 +827,7 @@ def main() -> None:
                             schedule=schedule,
                             registry=registry,
                             instrument_configs=instrument_configs,
+                            previous_market_event_at=previous_market_event_at,
                         )
                         recovered_candle_day = local_day
                         last_candle_recovery_at = time.monotonic()

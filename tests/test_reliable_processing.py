@@ -514,3 +514,168 @@ def test_process_batch_persists_new_events_in_one_call_and_restores_on_error() -
     assert store.batch_calls == 2
     assert len(publisher.published) == 2
     assert metrics.events == ["stored", "stored"]
+
+
+def test_postgres_persist_detection_batch_inserts_observations_in_one_unnest() -> None:
+    from hashlib import sha256
+
+    from tinvest_signal_engine.adapters.postgres_reliability import (
+        PostgresReliableProcessingStore,
+    )
+    from tinvest_signal_engine.application.reliable_processing import (
+        DetectionBatch,
+        DetectorStateCheckpoint,
+    )
+    from tinvest_signal_engine.domain.detector_observations import DetectorObservation
+    from tinvest_signal_engine.domain.reliable_processing import EventReplayConflict
+
+    def _obs(obs_id: str, event_id: str, metric: float = 1.0) -> DetectorObservation:
+        return DetectorObservation(
+            observation_id=obs_id,
+            source_event_id=event_id,
+            observed_at=datetime(2026, 7, 14, 10, 0, tzinfo=UTC),
+            instrument_id="SBER_TQBR",
+            source_event_type="trade",
+            signal_type="price_jump",
+            metric_value=metric,
+            baseline_value=0.5,
+            z_score=2.0,
+            threshold_value=3.0,
+            threshold_passed=False,
+            detector_passed=False,
+            signal_emitted=False,
+            window_seconds=60,
+            sampling_policy_version="history-v1",
+            detector_config_version="cfg-1",
+            expectation_catalog_version="cat-1",
+            provenance_status="complete",
+        )
+
+    class _FakeCursor:
+        def __init__(self, responses: list[list[dict[str, object]]]) -> None:
+            self.queries: list[tuple[str, object]] = []
+            self._responses = list(responses)
+            self._current: list[dict[str, object]] = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args) -> None:
+            return None
+
+        def execute(self, sql: str, params: object = None) -> None:
+            self.queries.append((sql, params))
+            if sql.lstrip().startswith(("INSERT", "SELECT")):
+                self._current = self._responses.pop(0) if self._responses else []
+            else:
+                self._current = []
+
+        def fetchall(self):
+            return list(self._current)
+
+        def fetchone(self):
+            return self._current[0] if self._current else None
+
+    class _FakeConn:
+        def __init__(self, cursor: _FakeCursor) -> None:
+            self._cursor = cursor
+
+        def transaction(self):
+            from contextlib import nullcontext
+
+            return nullcontext()
+
+        def cursor(self, **_kw):
+            return self._cursor
+
+    ev1 = replace(
+        _event(),
+        event_id="ev-1",
+        offset_id=1,
+        payload={"event_id": "ev-1", "event_type": "trade", "instrument_id": "SBER_TQBR"},
+    )
+    ev2 = replace(
+        _event(),
+        event_id="ev-2",
+        offset_id=2,
+        payload={"event_id": "ev-2", "event_type": "trade", "instrument_id": "SBER_TQBR"},
+    )
+    ckpt = DetectorStateCheckpoint(
+        instrument_id="SBER_TQBR",
+        state_schema_version="v1",
+        detector_config_version="cfg-1",
+        payload=b"{}",
+        payload_sha256=sha256(b"{}").digest(),
+    )
+    b1 = DetectionBatch(
+        observations=(_obs("00000000-0000-0000-0000-000000000001", "ev-1"),),
+        checkpoint=ckpt,
+    )
+    b2 = DetectionBatch(
+        observations=(
+            _obs("00000000-0000-0000-0000-000000000002", "ev-2"),
+            _obs("00000000-0000-0000-0000-000000000003", "ev-2", metric=2.0),
+        ),
+        checkpoint=ckpt,
+    )
+
+    # Fast path: all 3 observations inserted in a single unnest statement.
+    cur_ok = _FakeCursor([
+        [{"event_id": "ev-1"}, {"event_id": "ev-2"}],
+        [
+            {"observation_id": "00000000-0000-0000-0000-000000000001"},
+            {"observation_id": "00000000-0000-0000-0000-000000000002"},
+            {"observation_id": "00000000-0000-0000-0000-000000000003"},
+        ],
+        [{"source_event_id": "ev-2"}],
+    ])
+    store_ok = PostgresReliableProcessingStore(_FakeConn(cur_ok), signal_table="market_signals")
+    stored = store_ok.persist_detection_batch([ev1, ev2], [b1, b2])
+    assert len(stored) == 2
+    obs_inserts = [q for q in cur_ok.queries if "INSERT INTO detector_observation_outbox" in q[0]]
+    assert len(obs_inserts) == 1
+    assert "unnest(" in obs_inserts[0][0]
+    assert len(obs_inserts[0][1][0]) == 3
+
+    # Conflict path with mismatched existing payload raises EventReplayConflict.
+    cur_bad = _FakeCursor([
+        [{"event_id": "ev-1"}, {"event_id": "ev-2"}],
+        [
+            {"observation_id": "00000000-0000-0000-0000-000000000001"},
+            {"observation_id": "00000000-0000-0000-0000-000000000002"},
+        ],
+        [
+            {
+                "observation_id": "00000000-0000-0000-0000-000000000003",
+                "source_event_id": "ev-2",
+                "payload_json": {"tampered": True},
+            }
+        ],
+    ])
+    store_bad = PostgresReliableProcessingStore(_FakeConn(cur_bad), signal_table="market_signals")
+    with pytest.raises(EventReplayConflict):
+        store_bad.persist_detection_batch([ev1, ev2], [b1, b2])
+
+    # Replay path with identical existing payload succeeds.
+    from tinvest_signal_engine.adapters.postgres_reliability import (
+        detector_observation_to_dict,
+    )
+
+    obs3 = _obs("00000000-0000-0000-0000-000000000003", "ev-2", metric=2.0)
+    cur_replay = _FakeCursor([
+        [{"event_id": "ev-1"}, {"event_id": "ev-2"}],
+        [
+            {"observation_id": "00000000-0000-0000-0000-000000000001"},
+            {"observation_id": "00000000-0000-0000-0000-000000000002"},
+        ],
+        [
+            {
+                "observation_id": "00000000-0000-0000-0000-000000000003",
+                "source_event_id": "ev-2",
+                "payload_json": detector_observation_to_dict(obs3),
+            }
+        ],
+        [{"source_event_id": "ev-2"}],
+    ])
+    store_replay = PostgresReliableProcessingStore(_FakeConn(cur_replay), signal_table="market_signals")
+    assert len(store_replay.persist_detection_batch([ev1, ev2], [b1, b2])) == 2
