@@ -4450,3 +4450,122 @@ def test_bond_ofz_ex_ui15_absorb_s1100_long_detection_and_guards() -> None:
     b_nc, r_nc = _make_ofz_ex_ui15_fixture(coupon_pct=None)
     assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_nc, rgbi_bars=r_nc, coupon_pct=None) is None
 
+
+def _make_corp_ew5_orth_fixture(
+    *,
+    with_stress: bool = True,
+    last_val: float = 55_000_000.0,
+    last_yld: float = 16.5,
+    last_dur: float = 550.0,
+    coupon_pct: float | None = 14.5,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+) -> tuple[tuple[BondDailyBar, ...], tuple[DailyBar, ...]]:
+    base = datetime(2026, 6, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    px = 98.0
+    rg = 110.0
+    for i in range(66):
+        ts = base + timedelta(days=i)
+        is_last = i == 65
+        val = last_val if is_last else 50_000_000.0
+        if with_stress and 44 <= i <= 64:
+            if i % 2 == 0:
+                # Sharp down move on heavy turnover (weak λ_dn, high UI15, negative RSJ15, negative CMF20)
+                px -= 0.45
+                rg += 0.25
+                o, hi, lo, cl = px + 0.35, px + 0.40, px - 0.15, px - 0.10
+                val = 120_000_000.0
+            else:
+                # Mild up move on light turnover (high λ_up -> λ_up/λ_dn >> 1)
+                px += 0.25
+                rg += 0.20
+                o, hi, lo, cl = px - 0.05, px + 0.20, px - 0.20, px
+                val = 15_000_000.0
+        else:
+            if i % 2 == 0:
+                px += 0.05
+                o, hi, lo, cl = px - 0.05, px + 0.15, px - 0.15, px + 0.05
+            else:
+                px -= 0.04
+                o, hi, lo, cl = px + 0.05, px + 0.15, px - 0.15, px - 0.04
+            rg += 0.02
+        if is_last:
+            rg = rg * (1.0 + rgbi_last_drop_pct / 100.0)
+            o, hi, lo, cl = px + 0.05, px + 0.10, px - 0.10, px - 0.02  # red candle OK (NOABS)
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=round(o, 4),
+                high=round(hi, 4),
+                low=round(lo, 4),
+                close=round(cl, 4),
+                volume=100_000.0,
+                value_rub=val,
+                yield_close=last_yld,
+                duration_days=last_dur,
+                coupon_pct=coupon_pct,
+                days_to_maturity=700,
+                num_trades=400,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(
+            DailyBar(
+                ts=rg_ts,
+                open=round(rg, 4),
+                high=round(rg + 0.1, 4),
+                low=round(rg - 0.1, 4),
+                close=round(rg, 4),
+                volume=0.0,
+            )
+        )
+    return tuple(bars), tuple(rgbi)
+
+
+def test_bond_corp_ew5_orth_long_detection_and_guards() -> None:
+    sig = "bond_corp_ew5_orth_long"
+    fn = bond_lab_patterns.detect_bond_corp_ew5_orth_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi = _make_corp_ew5_orth_fixture()
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST",
+        "RU000A10TEST_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="СБЕР БО-01",
+        coupon_pct=14.5,
+        duration_days=550.0,
+        days_to_maturity=700,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Negative guards
+    b_ns, r_ns = _make_corp_ew5_orth_fixture(with_stress=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ns, rgbi_bars=r_ns, coupon_pct=14.5) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars[-50:], rgbi_bars=rgbi, coupon_pct=14.5) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQCB", bars, rgbi_bars=rgbi, coupon_pct=14.5) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, coupon_pct=14.5) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="БО CNY", coupon_pct=14.5) is None
+    b_hy, r_hy = _make_corp_ew5_orth_fixture(last_yld=22.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_hy, rgbi_bars=r_hy, coupon_pct=14.5) is None
+    b_lv, r_lv = _make_corp_ew5_orth_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lv, rgbi_bars=r_lv, coupon_pct=14.5) is None
+    b_ld, r_ld = _make_corp_ew5_orth_fixture(last_dur=1100.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ld, rgbi_bars=r_ld, coupon_pct=14.5) is None
+    b_rg, r_rg = _make_corp_ew5_orth_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_rg, rgbi_bars=r_rg, coupon_pct=14.5) is None
+    b_ms, r_ms = _make_corp_ew5_orth_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ms, rgbi_bars=r_ms, coupon_pct=14.5) is None
+    b_nc, r_nc = _make_corp_ew5_orth_fixture(coupon_pct=None)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None) is None
+
