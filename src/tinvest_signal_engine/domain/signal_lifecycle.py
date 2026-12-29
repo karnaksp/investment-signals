@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
@@ -82,12 +83,89 @@ class TrackedSignal:
 
 @dataclass(frozen=True, slots=True)
 class LifecycleUpdate:
-    kind: str  # BREAKEVEN | TARGET_HIT | STOPPED_OUT | EXPIRED
+    kind: str  # BREAKEVEN | TARGET_HIT | STOPPED_OUT | EXPIRED | REVERSED
     tracked: TrackedSignal
     current_price: float
     return_pct: float
     elapsed_minutes: int
     reply_html: str
+
+
+def find_opposite_active_signals(
+    active: Sequence[TrackedSignal],
+    *,
+    ticker: str,
+    new_direction: str,
+    chat_id: str,
+    message_thread_id: int | None,
+    exclude_signal_id: str = "",
+) -> list[TrackedSignal]:
+    """Return active OPEN signals on the same ticker/chat/thread with the opposite direction."""
+    new_dir = (new_direction or "").strip().lower()
+    target_ticker = (ticker or "").strip().upper()
+    target_chat = str(chat_id or "")
+    if new_dir not in {"long", "short"} or not target_ticker:
+        return []
+    out: list[TrackedSignal] = []
+    for tracked in active:
+        if tracked.status != "OPEN":
+            continue
+        if tracked.signal_id == exclude_signal_id:
+            continue
+        if tracked.ticker.strip().upper() != target_ticker:
+            continue
+        if str(tracked.chat_id or "") != target_chat:
+            continue
+        if tracked.message_thread_id != message_thread_id:
+            continue
+        old_dir = (tracked.direction or "").strip().lower()
+        if old_dir not in {"long", "short"} or old_dir == new_dir:
+            continue
+        out.append(tracked)
+    return out
+
+
+def build_opposite_reversal_update(
+    tracked: TrackedSignal,
+    *,
+    new_direction: str,
+    current_price: float,
+    now: datetime,
+) -> tuple[TrackedSignal, LifecycleUpdate]:
+    """Close an open tracked signal because an opposite-direction signal fired."""
+    opened = (
+        tracked.opened_at.replace(tzinfo=UTC)
+        if tracked.opened_at.tzinfo is None
+        else tracked.opened_at.astimezone(UTC)
+    )
+    now_utc = now.replace(tzinfo=UTC) if now.tzinfo is None else now.astimezone(UTC)
+    elapsed_sec = max(0.0, (now_utc - opened).total_seconds())
+    elapsed_min = max(1, round(elapsed_sec / 60.0))
+    is_long = (tracked.direction or "").strip().lower() == "long"
+    if current_price > 0 and tracked.entry_price > 0:
+        signed_ret_pct = (
+            ((current_price - tracked.entry_price) / tracked.entry_price)
+            * 100.0
+            * (1.0 if is_long else -1.0)
+        )
+    else:
+        signed_ret_pct = 0.0
+    old_dir_ru = "ЛОНГ" if is_long else "ШОРТ"
+    new_dir_ru = "ЛОНГ" if (new_direction or "").strip().lower() == "long" else "ШОРТ"
+    closed = replace(tracked, status="CLOSED")
+    reply_html = (
+        f"🔄 <b>{html.escape(tracked.ticker)}</b>: отмена {old_dir_ru} по обратному сигналу "
+        f"{new_dir_ru} (<code>{current_price:g}</code>, {_fmt_pct_2(signed_ret_pct)} "
+        f"за {elapsed_min} мин) — актуальна новая идея."
+    )
+    return closed, LifecycleUpdate(
+        kind="REVERSED",
+        tracked=closed,
+        current_price=current_price,
+        return_pct=round(signed_ret_pct, 2),
+        elapsed_minutes=elapsed_min,
+        reply_html=reply_html,
+    )
 
 
 def _fmt_pct_2(val: float) -> str:

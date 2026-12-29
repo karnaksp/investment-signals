@@ -441,6 +441,12 @@ def build_telegram_html(
     moex_pos_badge = str(p_meta.get("moex_positioning_badge_ru") or "").strip()
     if moex_pos_badge:
         meta_lines.append(f"<b>{html.escape(format_display_tickers_in_text(moex_pos_badge))}</b>")
+    ext_venues_badge = str(p_meta.get("external_venues_badge_ru") or "").strip()
+    if ext_venues_badge:
+        meta_lines.append(_format_bold_label_line_html(format_display_tickers_in_text(ext_venues_badge)))
+    global_pos_badge = str(p_meta.get("global_positioning_badge_ru") or "").strip()
+    if global_pos_badge:
+        meta_lines.append(_format_bold_label_line_html(format_display_tickers_in_text(global_pos_badge)))
     conf_note = str(p_meta.get("pattern_confidence_ru") or "").strip()
     quality_tier = str(quality.get("quality_tier") or "").strip().lower()
     if conf_note and quality_tier != "low":
@@ -532,6 +538,12 @@ def format_plain_alert_ru(
     moex_pos_badge = str(p_meta.get("moex_positioning_badge_ru") or "").strip()
     if moex_pos_badge:
         meta_lines.append(format_display_tickers_in_text(moex_pos_badge))
+    ext_venues_badge = str(p_meta.get("external_venues_badge_ru") or "").strip()
+    if ext_venues_badge:
+        meta_lines.append(format_display_tickers_in_text(ext_venues_badge))
+    global_pos_badge = str(p_meta.get("global_positioning_badge_ru") or "").strip()
+    if global_pos_badge:
+        meta_lines.append(format_display_tickers_in_text(global_pos_badge))
     conf_note = str(p_meta.get("pattern_confidence_ru") or "").strip()
     quality_tier = str(payload.get("quality_tier") or "").strip().lower()
     if conf_note and quality_tier != "low":

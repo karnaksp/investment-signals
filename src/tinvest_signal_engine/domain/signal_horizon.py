@@ -1996,6 +1996,7 @@ def format_swing_signal_html(
     web_terminal_url: str = _DEFAULT_WEB_TERMINAL_URL,
     llm_context_ru: str = "",
     positioning_note_ru: str = "",
+    external_context_ru: str = "",
     idea_summary_ru: str = "",
     reasons_html: str = "",
     risk_summary_ru: str = "",
@@ -2055,6 +2056,26 @@ def format_swing_signal_html(
         pos_human = humanize_swing_positioning_ru(positioning_note_ru, cand.direction)
         if pos_human:
             blocks.append(f"• <b>Крупные игроки:</b> {html.escape(pos_human)}")
+
+    if external_context_ru.strip():
+        ext_lines: list[str] = []
+        for raw_ln in external_context_ru.splitlines():
+            ln = raw_ln.strip()
+            if not ln:
+                continue
+            if ":" in ln:
+                head, rest = ln.split(":", 1)
+                idx = 0
+                while idx < len(head) and not head[idx].isalnum():
+                    idx += 1
+                prefix = head[:idx]
+                label = head[idx:]
+                if label.strip():
+                    ext_lines.append(f"{html.escape(prefix)}<b>{html.escape(label)}:</b>{html.escape(rest)}")
+                    continue
+            ext_lines.append(html.escape(ln))
+        if ext_lines:
+            blocks.append("\n".join(ext_lines))
 
     if reasons_html.strip():
         blocks.append(f"• <b>Причины:</b> {reasons_html.strip()}")

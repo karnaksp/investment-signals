@@ -102,6 +102,8 @@ class ConfiguredDeliverySender:
         self._cluster_tracker = SignalClusterTracker(window_seconds=60.0)
         self._shortability_cache: tuple[float, ShortabilitySnapshot | None] = (-120.0, None)
         self._forts_pos_cache: tuple[float, object | None] = (-120.0, None)
+        self._global_venues_cache: tuple[float, tuple[object, ...]] = (-120.0, ())
+        self._commodity_pos_cache: tuple[float, dict[str, object] | None] = (-360.0, None)
         self._webhook = WebhookAlertSink(settings.alert_webhook_url)
         self._signal_feedback_buttons_enabled = bool(
             settings.signal_feedback_buttons_enabled
@@ -627,6 +629,67 @@ class ConfiguredDeliverySender:
                                 signal.payload["moex_positioning_dampened"] = True
                 except Exception as exc:
                     logger.debug("MOEX FORTS positioning badge skipped: %s", type(exc).__name__)
+                try:
+                    from tinvest_signal_engine.adapters.redis_global_venues import (
+                        RedisGlobalVenueStore,
+                    )
+                    from tinvest_signal_engine.domain.global_venues import (
+                        format_external_venues_badge_ru,
+                    )
+
+                    now_m_gv = time.monotonic()
+                    gv_ts, gv_quotes_cached = self._global_venues_cache
+                    if (now_m_gv - gv_ts) >= 30.0:
+                        gv_quotes_cached = RedisGlobalVenueStore(rc).load_quotes()
+                        self._global_venues_cache = (now_m_gv, gv_quotes_cached)
+                    local_px_hint: float | None = None
+                    for pk in ("price", "last_price", "entry_price", "current_price"):
+                        pv = signal.payload.get(pk)
+                        if isinstance(pv, (int, float)) and pv > 0:
+                            local_px_hint = float(pv)
+                            break
+                    if gv_quotes_cached:
+                        ext_badge = format_external_venues_badge_ru(
+                            signal.ticker,
+                            gv_quotes_cached,  # type: ignore[arg-type]
+                            local_price=local_px_hint,
+                        )
+                        if ext_badge:
+                            signal.payload["external_venues_badge_ru"] = ext_badge
+                except Exception as exc:
+                    logger.debug("External venues badge skipped: %s", type(exc).__name__)
+                try:
+                    if is_directional_pattern_type(signal.signal_type):
+                        from tinvest_signal_engine.adapters.redis_commodity_positions import (
+                            RedisCommodityPositionsStore,
+                        )
+                        from tinvest_signal_engine.domain.commodity_positions import (
+                            format_global_commodity_positioning_badge_ru,
+                        )
+
+                        now_m_cp = time.monotonic()
+                        cp_ts, cp_payload = self._commodity_pos_cache
+                        if (now_m_cp - cp_ts) >= 300.0:
+                            cp_payload = RedisCommodityPositionsStore(rc).load_payload()
+                            self._commodity_pos_cache = (now_m_cp, cp_payload)
+                        if cp_payload is not None:
+                            sig_dir_cp = str(
+                                signal.payload.get("direction")
+                                or (
+                                    "long"
+                                    if signal.signal_type.endswith("_long")
+                                    else ("short" if signal.signal_type.endswith("_short") else "")
+                                )
+                            )
+                            gp_badge = format_global_commodity_positioning_badge_ru(
+                                signal.ticker,
+                                cp_payload,
+                                signal_direction=sig_dir_cp,
+                            )
+                            if gp_badge:
+                                signal.payload["global_positioning_badge_ru"] = gp_badge
+                except Exception as exc:
+                    logger.debug("Global commodity positioning badge skipped: %s", type(exc).__name__)
                 from tinvest_signal_engine.adapters.redis_trade_journal import (
                     RedisTradeJournalStore,
                 )
@@ -921,16 +984,23 @@ class ConfiguredDeliverySender:
             from tinvest_signal_engine.adapters.redis_signal_lifecycle import (
                 RedisSignalLifecycleStore,
             )
+            from tinvest_signal_engine.domain.pattern_adaptation import (
+                is_volatility_context_detector,
+            )
             from tinvest_signal_engine.domain.signal_clustering import (
                 normalize_cluster_direction,
             )
             from tinvest_signal_engine.domain.signal_lifecycle import (
                 SignalFollowupRecord,
                 TrackedSignal,
+                build_opposite_reversal_update,
+                find_opposite_active_signals,
             )
             from tinvest_signal_engine.domain.trade_sizing import extract_trade_sizing
             from tinvest_signal_engine.services.market_pulse import build_redis_client
 
+            if is_volatility_context_detector(signal.signal_type):
+                return
             msg_id = getattr(telegram, "last_message_id", None)
             if not msg_id:
                 return
@@ -983,6 +1053,45 @@ class ConfiguredDeliverySender:
                 )
 
             if entry_px > 0 and dir_norm in {"long", "short"}:
+                try:
+                    opposites = find_opposite_active_signals(
+                        store.list_active(),
+                        ticker=signal.ticker,
+                        new_direction=dir_norm,
+                        chat_id=str(telegram.chat_id),
+                        message_thread_id=telegram.message_thread_id,
+                        exclude_signal_id=str(signal.signal_id),
+                    )
+                    for old in opposites:
+                        _closed, rev_upd = build_opposite_reversal_update(
+                            old,
+                            new_direction=dir_norm,
+                            current_price=entry_px,
+                            now=now_utc,
+                        )
+                        store.remove(old.signal_id)
+                        old_rec = store.load_followup_by_message(old.chat_id, old.message_id)
+                        if old_rec is not None:
+                            from dataclasses import replace as _dc_replace
+
+                            signed_ret_bps = rev_upd.return_pct * 100.0
+                            closed_rec = _dc_replace(
+                                old_rec,
+                                post_status="INVALIDATED",
+                                last_price=entry_px,
+                                mfe_bps=max(float(getattr(old_rec, "mfe_bps", 0.0) or 0.0), signed_ret_bps),
+                                mae_bps=min(float(getattr(old_rec, "mae_bps", 0.0) or 0.0), signed_ret_bps),
+                                updated_at=now_utc,
+                            )
+                            store.save_followup(closed_rec)
+                            store.remove_followup_from_index(old.chat_id, old.message_id)
+                        with contextlib.suppress(Exception):
+                            telegram.send_reply(
+                                reply_to_message_id=old.message_id,
+                                text=rev_upd.reply_html,
+                            )
+                except Exception as exc:
+                    logger.debug("Opposite signal reversal handling skipped: %s", exc)
                 sign = 1.0 if dir_norm == "long" else -1.0
                 stop_px = plan.stop_price if plan is not None else round(entry_px * (1.0 - sign * 0.005), 6)
                 target_px = plan.target_price if plan is not None else round(entry_px * (1.0 + sign * 0.008), 6)

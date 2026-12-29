@@ -44,6 +44,19 @@ from tinvest_signal_engine.logging_utils import configure_logging
 logger = logging.getLogger(__name__)
 
 
+class _RedisCachingPublisher:
+    def __init__(self, inner, redis_store) -> None:
+        self._inner = inner
+        self._redis_store = redis_store
+
+    def publish(self, comparison, *, generated_at: datetime, context=None) -> bool:
+        try:
+            self._redis_store.save_payload(comparison_payload(comparison, context))
+        except Exception as exc:
+            logger.debug("Redis commodity positions cache update skipped: %s", exc)
+        return self._inner.publish(comparison, generated_at=generated_at, context=context)
+
+
 class _PreviewPublisher:
     def __init__(self, *, mode: str = "cards") -> None:
         self._mode = mode
@@ -99,6 +112,17 @@ def run_once(
                 else PostgresAssetPositionPublisher
             )
             publisher = publisher_cls(store=store, target=target)
+            try:
+                from tinvest_signal_engine.adapters.redis_commodity_positions import (
+                    RedisCommodityPositionsStore,
+                )
+                from tinvest_signal_engine.services.market_pulse import build_redis_client
+
+                rc = build_redis_client()
+                if rc is not None:
+                    publisher = _RedisCachingPublisher(publisher, RedisCommodityPositionsStore(rc))
+            except Exception as exc:
+                logger.debug("Redis commodity positions caching disabled: %s", exc)
         receipt = CollectDailyPositions(source=source, publisher=publisher, context_sources=context_sources).execute(
             as_of=as_of or datetime.now(UTC),
         )

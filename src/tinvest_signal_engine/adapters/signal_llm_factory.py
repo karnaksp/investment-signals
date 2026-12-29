@@ -123,7 +123,7 @@ def create_llm_enrichment_service(
                 try:
                     quotes = regime_store.load_global_quotes()
                     parts: list[str] = []
-                    for q in quotes[:8]:
+                    for q in quotes[:20]:
                         name = str(getattr(q, "label", "") or getattr(q, "symbol", "") or "").strip()
                         price = getattr(q, "price", None)
                         chg = getattr(q, "change_pct", None)
@@ -141,8 +141,12 @@ def create_llm_enrichment_service(
             import time as _time
 
             pos_cache: list[Any] = [0.0, None]
+            gv_cache: list[Any] = [0.0, ()]
+            cp_cache: list[Any] = [0.0, None]
 
             def _read_positioning(ticker: str, direction_hint: str) -> str:
+                chunks: list[str] = []
+                now_m = _time.monotonic()
                 try:
                     from tinvest_signal_engine.adapters.moex_forts_positioning import (
                         RedisFortsPositioningStore,
@@ -153,25 +157,63 @@ def create_llm_enrichment_service(
                         resolve_positioning_zscores_for_ticker,
                     )
 
-                    now_m = _time.monotonic()
                     if (now_m - float(pos_cache[0])) >= 60.0:
                         pos_cache[1] = RedisFortsPositioningStore(redis_client).load()
                         pos_cache[0] = now_m
                     p_snap = pos_cache[1]
-                    if p_snap is None:
-                        return ""
-                    f_pos = resolve_positioning_for_ticker(p_snap, ticker)
-                    if f_pos is None:
-                        return ""
-                    f_z = resolve_positioning_zscores_for_ticker(p_snap, ticker)
-                    return format_positioning_badge_ru(
-                        f_pos,
-                        signal_direction=direction_hint,
-                        requested_ticker=ticker,
-                        z_scores=f_z,
-                    )
+                    if p_snap is not None:
+                        f_pos = resolve_positioning_for_ticker(p_snap, ticker)
+                        if f_pos is not None:
+                            f_z = resolve_positioning_zscores_for_ticker(p_snap, ticker)
+                            moex_b = format_positioning_badge_ru(
+                                f_pos,
+                                signal_direction=direction_hint,
+                                requested_ticker=ticker,
+                                z_scores=f_z,
+                            )
+                            if moex_b:
+                                chunks.append(moex_b)
                 except Exception:
-                    return ""
+                    pass
+                try:
+                    from tinvest_signal_engine.adapters.redis_global_venues import (
+                        RedisGlobalVenueStore,
+                    )
+                    from tinvest_signal_engine.domain.global_venues import (
+                        format_external_venues_badge_ru,
+                    )
+
+                    if (now_m - float(gv_cache[0])) >= 60.0:
+                        gv_cache[1] = RedisGlobalVenueStore(redis_client).load_quotes()
+                        gv_cache[0] = now_m
+                    if gv_cache[1]:
+                        ext_b = format_external_venues_badge_ru(ticker, gv_cache[1])
+                        if ext_b:
+                            chunks.append(ext_b)
+                except Exception:
+                    pass
+                try:
+                    from tinvest_signal_engine.adapters.redis_commodity_positions import (
+                        RedisCommodityPositionsStore,
+                    )
+                    from tinvest_signal_engine.domain.commodity_positions import (
+                        format_global_commodity_positioning_badge_ru,
+                    )
+
+                    if (now_m - float(cp_cache[0])) >= 300.0:
+                        cp_cache[1] = RedisCommodityPositionsStore(redis_client).load_payload()
+                        cp_cache[0] = now_m
+                    if cp_cache[1] is not None:
+                        gp_b = format_global_commodity_positioning_badge_ru(
+                            ticker,
+                            cp_cache[1],
+                            signal_direction=direction_hint,
+                        )
+                        if gp_b:
+                            chunks.append(gp_b)
+                except Exception:
+                    pass
+                return "\n".join(chunks)
 
             positioning_provider = _read_positioning
     except Exception as exc:

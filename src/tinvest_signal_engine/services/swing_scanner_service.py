@@ -635,6 +635,7 @@ def _send_swing_alert(
     thread_id: int,
     attach_feedback_buttons: bool | None = None,
     positioning_note_ru: str = "",
+    external_context_ru: str = "",
     win_rate_pct: float | None = None,
     precomputed_llm: Mapping[str, Any] | None = None,
 ) -> int | None:
@@ -690,6 +691,7 @@ def _send_swing_alert(
             instrument_page_url=inv_url,
             web_terminal_url=t_invest_web_terminal_url(),
             positioning_note_ru=positioning_note_ru,
+            external_context_ru=external_context_ru,
             idea_summary_ru=swing_llm.get("idea_summary_ru", ""),
             reasons_html=swing_llm.get("reasons_html", ""),
             risk_summary_ru=swing_llm.get("risk_summary_ru", ""),
@@ -1169,6 +1171,25 @@ def run_swing_scan_once(
         from dataclasses import replace as _dc_replace
 
         swing_winrates = _load_or_refresh_swing_winrates(redis_client)
+        gv_quotes_swing: tuple[Any, ...] = ()
+        comm_pos_swing: dict[str, Any] | None = None
+        if redis_client is not None:
+            try:
+                from tinvest_signal_engine.adapters.redis_global_venues import (
+                    RedisGlobalVenueStore,
+                )
+
+                gv_quotes_swing = RedisGlobalVenueStore(redis_client).load_quotes()
+            except Exception as exc:
+                logger.debug("Swing global venues load skipped: %s", exc)
+            try:
+                from tinvest_signal_engine.adapters.redis_commodity_positions import (
+                    RedisCommodityPositionsStore,
+                )
+
+                comm_pos_swing = RedisCommodityPositionsStore(redis_client).load_payload()
+            except Exception as exc:
+                logger.debug("Swing commodity positions load skipped: %s", exc)
         for cand in eligible:
             active = store.get_active_swing(cand.ticker)
             action = decide_swing_position_action(active, cand)
@@ -1197,6 +1218,38 @@ def run_swing_scan_once(
                         requested_ticker=cand.ticker,
                         z_scores=f_z,
                     )
+            ext_ctx_lines: list[str] = []
+            if gv_quotes_swing:
+                try:
+                    from tinvest_signal_engine.domain.global_venues import (
+                        format_external_venues_badge_ru,
+                    )
+
+                    gv_b = format_external_venues_badge_ru(
+                        cand.ticker,
+                        gv_quotes_swing,
+                        local_price=cand.entry_mid,
+                    )
+                    if gv_b:
+                        ext_ctx_lines.append(gv_b)
+                except Exception as exc:
+                    logger.debug("Swing external venues badge skipped: %s", exc)
+            if comm_pos_swing is not None:
+                try:
+                    from tinvest_signal_engine.domain.commodity_positions import (
+                        format_global_commodity_positioning_badge_ru,
+                    )
+
+                    gp_b = format_global_commodity_positioning_badge_ru(
+                        cand.ticker,
+                        comm_pos_swing,
+                        signal_direction=cand.direction,
+                    )
+                    if gp_b:
+                        ext_ctx_lines.append(gp_b)
+                except Exception as exc:
+                    logger.debug("Swing global positioning badge skipped: %s", exc)
+            ext_ctx_ru = "\n".join(ext_ctx_lines)
             pre_llm: dict[str, Any] | None = None
             if gate_enabled:
                 allowed, pre_llm, gate_dec = _evaluate_swing_event_gate_and_enrich(
@@ -1222,6 +1275,7 @@ def run_swing_scan_once(
                 chat_id=chat_id,
                 thread_id=thread_id,
                 positioning_note_ru=pos_note,
+                external_context_ru=ext_ctx_ru,
                 win_rate_pct=resolve_swing_win_rate_pct(
                     swing_winrates,
                     signal_type=cand.signal_type,

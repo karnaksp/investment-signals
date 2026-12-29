@@ -1320,3 +1320,171 @@ def format_signal_global_context_ru(
         return "Мир: " + " · ".join(parts)
 
     return ""
+
+
+_EXT_VENUE_ROOT_ALIASES: dict[str, str] = {
+    "GL": "GD",
+    "GLDRUB": "GD",
+    "GLDRUB_TOM": "GD",
+    "GLDRUBTOM": "GD",
+    "GOLD": "GD",
+    "SLVRUB": "SV",
+    "SLVRUB_TOM": "SV",
+    "SLVRUBTOM": "SV",
+    "SILV": "SV",
+    "PLTRUB": "PT",
+    "PLTRUB_TOM": "PT",
+    "PLTRUBTOM": "PT",
+    "PLT": "PT",
+    "PLDRUB": "PD",
+    "PLDRUB_TOM": "PD",
+    "PLDRUBTOM": "PD",
+    "PLD": "PD",
+    "NR": "NG",
+    "NATGAS": "NG",
+    "BM": "BR",
+    "BRM": "BR",
+    "BRENT": "BR",
+}
+
+_EXT_SPOT_LABELS: dict[str, str] = {
+    "OANDA:NATGASUSD": "спот HH",
+    "OANDA:XAUUSD": "спот",
+    "OANDA:XAGUSD": "спот",
+    "OANDA:XCUUSD": "спот",
+    "TVC:PLATINUM": "спот",
+    "TVC:PALLADIUM": "спот",
+    "TVC:UKOIL": "ICE Brent",
+}
+
+_EXT_DISPLAY_VENUE: dict[str, str] = {
+    "BINANCE_TV": "Binance",
+    "OKX_TV": "OKX",
+}
+
+
+def format_external_venues_badge_ru(
+    ticker: str,
+    quotes: Sequence[ExternalVenueQuote],
+    *,
+    local_price: float | None = None,
+) -> str:
+    """Format up to 3 concise live external-venue quotes for Telegram cards & LLM context."""
+    clean, root = _normalize_signal_root(ticker)
+    if not clean or not quotes:
+        return ""
+    clean_base = clean.split("_", maxsplit=1)[0].strip()
+    mapped_root = _EXT_VENUE_ROOT_ALIASES.get(clean, _EXT_VENUE_ROOT_ALIASES.get(root, root))
+    match_keys = {clean, clean_base, root, mapped_root}
+    match_keys.discard("")
+
+    def _matches(q: ExternalVenueQuote) -> bool:
+        if q.price <= 0:
+            return False
+        return any(lt.strip().upper() in match_keys for lt in q.local_tickers)
+
+    matched = [q for q in quotes if _matches(q)]
+    if not matched:
+        return ""
+
+    seen_sym: set[tuple[str, str]] = set()
+    unique: list[ExternalVenueQuote] = []
+    for q in matched:
+        k = (q.venue.upper(), q.symbol.upper())
+        if k in seen_sym:
+            continue
+        seen_sym.add(k)
+        unique.append(q)
+
+    # Crypto: OKX (with funding + optional same-scale basis) then Binance
+    crypto_quotes = [q for q in unique if q.asset_group == "crypto"]
+    if crypto_quotes:
+        ordered = sorted(
+            crypto_quotes,
+            key=lambda q: {"OKX": 0, "BINANCE_TV": 1, "OKX_TV": 2}.get(q.venue.upper(), 9),
+        )
+        parts: list[str] = []
+        used_labels: set[str] = set()
+        for q in ordered:
+            v_lbl = _EXT_DISPLAY_VENUE.get(q.venue.upper(), q.venue)
+            if v_lbl in used_labels:
+                continue
+            used_labels.add(v_lbl)
+            extras: list[str] = []
+            if q.change_pct is not None:
+                extras.append(_fmt_pct(q.change_pct))
+            if q.venue.upper() == "OKX" and q.funding_rate_bps is not None:
+                extras.append(f"фанд. {signed_float(q.funding_rate_bps, 1)} б.п.")
+            if (
+                q.venue.upper() == "OKX"
+                and local_price is not None
+                and local_price > 0
+                and q.price > 0
+                and abs(local_price - q.price) / q.price <= 0.20
+            ):
+                basis_bps = (local_price - q.price) / q.price * 10_000.0
+                extras.append(f"базис {_fmt_bps(basis_bps)}")
+            suffix = f" ({', '.join(extras)})" if extras else ""
+            parts.append(f"{v_lbl} {_fmt_price(q.price)}{suffix}")
+            if len(parts) >= 2:
+                break
+        return f"🌍 Площадки: {' · '.join(parts)}" if parts else ""
+
+    # Commodities (energy / metals): exchange futures first, then live spot
+    comm_quotes = [q for q in unique if q.asset_group in {"metals", "energy"}]
+    if comm_quotes:
+        priority = {
+            "NYMEX": 0,
+            "COMEX": 0,
+            "ICE": 0,
+            "SHFE": 1,
+            "OANDA": 2,
+            "TVC": 2,
+            "OKX": 3,
+        }
+        ordered = sorted(comm_quotes, key=lambda q: priority.get(q.venue.upper(), 9))
+        parts = []
+        seen_cats: set[str] = set()
+        for q in ordered:
+            sym_short = q.symbol.split(":", maxsplit=1)[-1]
+            is_spot = q.venue.upper() in {"OANDA", "TVC"}
+            cat_key = f"spot:{sym_short}" if is_spot else f"fut:{q.venue.upper()}"
+            if cat_key in seen_cats:
+                continue
+            if is_spot and any(k.startswith("spot:") for k in seen_cats):
+                continue
+            seen_cats.add(cat_key)
+            if is_spot and q.symbol in _EXT_SPOT_LABELS:
+                lbl = _EXT_SPOT_LABELS[q.symbol]
+            elif q.venue.upper() == "ICE" and q.symbol == "TVC:UKOIL":
+                lbl = "ICE Brent"
+            elif q.symbol == "XAUT-USDT":
+                lbl = "OKX XAUT"
+            else:
+                lbl = f"{q.venue} {sym_short}"
+            chg_part = f" ({_fmt_pct(q.change_pct)})" if q.change_pct is not None else ""
+            parts.append(f"{lbl} {_fmt_price(q.price)}{chg_part}")
+            if len(parts) >= 3:
+                break
+        return f"🌍 Площадки: {' · '.join(parts)}" if parts else ""
+
+    # US equities / indices: NASDAQ / AMEX / CME
+    us_quotes = [q for q in unique if q.asset_group in {"us_equity", "index"}]
+    if us_quotes:
+        ordered = sorted(
+            us_quotes,
+            key=lambda q: {"NASDAQ": 0, "NYSE": 0, "AMEX": 1, "CME": 2}.get(q.venue.upper(), 9),
+        )
+        parts = []
+        for q in ordered:
+            sym_short = q.symbol.split(":", maxsplit=1)[-1]
+            px = q.premarket_price or q.postmarket_price or q.price
+            if px <= 0:
+                continue
+            chg_part = f" ({_fmt_pct(q.change_pct)})" if q.change_pct is not None else ""
+            parts.append(f"{q.venue} {sym_short} {_fmt_price(px)}{chg_part}")
+            if len(parts) >= 2:
+                break
+        return f"🌍 Площадки: {' · '.join(parts)}" if parts else ""
+
+    return ""
