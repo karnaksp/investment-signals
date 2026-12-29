@@ -11,6 +11,7 @@ from tinvest_signal_engine.domain.indicators.bond_lab_patterns import (
     detect_bond_lab_candidates,
     simulate_bond_swing_trade,
 )
+from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
 from tinvest_signal_engine.domain.signal_horizon import (
     SWING_SIGNAL_LABELS_RU,
     SWING_SIGNAL_TYPES,
@@ -376,8 +377,9 @@ def test_corp_spread_z30_reclaim_long_fires_and_is_registered() -> None:
         duration_days=540.0,
         days_to_maturity=600,
     )
-    assert len(cands) == 1
-    cand = cands[0]
+    hits = [c for c in cands if c.signal_type == "bond_corp_spread_z30_reclaim_long"]
+    assert len(hits) == 1
+    cand = hits[0]
     assert cand.signal_type == "bond_corp_spread_z30_reclaim_long"
     assert cand.direction == "long"
     assert cand.entry_mid == 98.4
@@ -2956,3 +2958,216 @@ def test_corp_cmom60_gspread_pullback_long_fires_and_guards() -> None:
     assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None, peer_g4_by_date=peer_g4) is None
     b_du, r_du, _, _ = _make_corp_hy_cmom60_fixture(last_dur=1100.0, prev_dur=1101.0)
     assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_du, rgbi_bars=r_du, coupon_pct=16.0, peer_g4_by_date=peer_g4) is None
+
+
+def _make_corp_gap_share_fixture(
+    *,
+    gap_pct: float = 0.25,
+    intra_pct: float = 0.10,
+    last_yld: float = 16.5,
+    last_dur: float = 500.0,
+    last_val: float = 55_000_000.0,
+    coupon_pct: float | None = 15.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+) -> tuple[tuple[BondDailyBar, ...], tuple[DailyBar, ...]]:
+    base = datetime(2026, 9, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    px, rg = 99.0, 110.0
+    for i in range(25):
+        ts = base + timedelta(days=i)
+        if i == 24:
+            # Current bar intentionally has tiny gap & huge intraday move to verify strict lag.
+            op = px
+            cl = px * 1.012
+            val = last_val
+            yld = last_yld
+            dur = last_dur
+        else:
+            sg = 1.0 if i % 2 == 0 else -1.0
+            op = px * (1.0 + sg * gap_pct / 100.0)
+            cl = op * (1.0 - sg * intra_pct / 100.0)
+            val = 50_000_000.0
+            yld = 16.5
+            dur = 500.0
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=op,
+                high=max(op, cl) + 0.03,
+                low=min(op, cl) - 0.03,
+                close=cl,
+                volume=1000.0,
+                value_rub=val,
+                yield_close=yld,
+                duration_days=dur,
+                coupon_pct=coupon_pct,
+            )
+        )
+        px = cl
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if i == 24 else 0)
+        if i == 24 and rgbi_last_drop_pct != 0.0:
+            rg = rg * (1.0 + rgbi_last_drop_pct / 100.0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_bond_corp_gap_share_long_detection_and_guards() -> None:
+    sig = "bond_corp_gap_share_long"
+    fn = bond_lab_patterns.detect_bond_corp_gap_share_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi = _make_corp_gap_share_fixture(gap_pct=0.25, intra_pct=0.10)
+    cands = detect_bond_lab_candidates(
+        "RU000A10GS01",
+        "RU000A10GS01_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="РОССЕТИ 1Р",
+        coupon_pct=15.0,
+        duration_days=500.0,
+        days_to_maturity=600,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Low gap_share (intraday-dominated) -> None
+    b_lo, r_lo = _make_corp_gap_share_fixture(gap_pct=0.05, intra_pct=0.35)
+    assert fn("RU000A10GS01", "RU000A10GS01_TQCB", b_lo, rgbi_bars=r_lo, coupon_pct=15.0) is None
+    # Guards: TQOB, CNY, short bars, yld>20, <40M, RGBI drop, date shift, missing coupon, dur out of bounds
+    assert fn("RU000A10GS01", "RU000A10GS01_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("RU000A10GS01", "RU000A10GS01_TQCB", bars, rgbi_bars=rgbi, alias="БОНД CNY", coupon_pct=15.0) is None
+    assert fn("RU000A10GS01", "RU000A10GS01_TQCB", bars[-15:], rgbi_bars=rgbi, coupon_pct=15.0) is None
+    b_y, r_y = _make_corp_gap_share_fixture(last_yld=21.5)
+    assert fn("RU000A10GS01", "RU000A10GS01_TQCB", b_y, rgbi_bars=r_y, coupon_pct=15.0) is None
+    b_lv, r_lv = _make_corp_gap_share_fixture(last_val=35_000_000.0)
+    assert fn("RU000A10GS01", "RU000A10GS01_TQCB", b_lv, rgbi_bars=r_lv, coupon_pct=15.0) is None
+    b_rg, r_rg = _make_corp_gap_share_fixture(rgbi_last_drop_pct=-1.2)
+    assert fn("RU000A10GS01", "RU000A10GS01_TQCB", b_rg, rgbi_bars=r_rg, coupon_pct=15.0) is None
+    b_ms, r_ms = _make_corp_gap_share_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10GS01", "RU000A10GS01_TQCB", b_ms, rgbi_bars=r_ms, coupon_pct=15.0) is None
+    b_nc, r_nc = _make_corp_gap_share_fixture(coupon_pct=None)
+    assert fn("RU000A10GS01", "RU000A10GS01_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None) is None
+    b_du, r_du = _make_corp_gap_share_fixture(last_dur=1100.0)
+    assert fn("RU000A10GS01", "RU000A10GS01_TQCB", b_du, rgbi_bars=r_du, coupon_pct=15.0) is None
+
+
+def _make_ofz_lsc_dyres10_fixture(
+    *,
+    tail_cheapen_bp: float = 2.6,
+    last_dur: float = 650.0,
+    last_yld: float = 15.0,
+    last_val: float = 120_000_000.0,
+    coupon_pct: float | None = 11.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+) -> tuple[tuple[BondDailyBar, ...], tuple[DailyBar, ...], dict]:
+    import math
+
+    base = datetime(2026, 8, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    curve: dict = {}
+    durs = [220.0, 350.0, 500.0, 700.0, 950.0, 1250.0, 1550.0, 1850.0, 2150.0, 2450.0]
+    lvl, slp, crv = 14.5, 0.35, -0.15
+    y_bond = 14.7
+    rg = 112.0
+    x0 = math.log(3.0)
+    for i in range(40):
+        ts = base + timedelta(days=i)
+        d_cur = ts.date()
+        dl = 0.08 * math.sin(i * 0.7) + 0.03 * math.cos(i * 1.1)
+        ds = 0.04 * math.cos(i * 0.5)
+        dc = 0.03 * math.sin(i * 0.9)
+        lvl += dl
+        slp += ds
+        crv += dc
+        pts = []
+        for idx_p, pd in enumerate(durs):
+            dx = math.log(pd / 365.0) - x0
+            py = lvl + slp * dx + crv * dx * dx
+            pts.append((f"SU2620{idx_p}RMFS0", pd, py))
+        curve[d_cur] = tuple(pts)
+        # Bond tracks LSC cleanly until the last 10 lagged days (i=29..38), where it cheapens.
+        if i == 39:
+            y_cur = last_yld
+        elif 29 <= i <= 38:
+            y_bond += 0.8 * dl + 0.2 * ds + (tail_cheapen_bp / 100.0)
+            y_cur = y_bond
+        else:
+            y_bond += 0.8 * dl + 0.2 * ds + 0.01 * math.sin(i * 1.9)
+            y_cur = y_bond
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=96.0,
+                high=96.3,
+                low=95.8,
+                close=96.1,
+                volume=5000.0,
+                value_rub=last_val if i == 39 else 80_000_000.0,
+                yield_close=y_cur,
+                duration_days=last_dur if i == 39 else 650.0,
+                coupon_pct=coupon_pct,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if i == 39 else 0)
+        if i == 39 and rgbi_last_drop_pct != 0.0:
+            rg = rg * (1.0 + rgbi_last_drop_pct / 100.0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+    return tuple(bars), tuple(rgbi), curve
+
+
+def test_bond_ofz_lsc_dyres10_s1100_long_detection_and_guards() -> None:
+    sig = "bond_ofz_lsc_dyres10_s1100_long"
+    fn = bond_lab_patterns.detect_bond_ofz_lsc_dyres10_s1100_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, curve = _make_ofz_lsc_dyres10_fixture(tail_cheapen_bp=2.6)
+    cands = detect_bond_lab_candidates(
+        "SU26242RMFS6",
+        "SU26242RMFS6_TQOB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ОФЗ 26242",
+        coupon_pct=11.0,
+        duration_days=650.0,
+        days_to_maturity=900,
+        ofz_curve_by_date=curve,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Backward-compatible None curve -> None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=11.0) is None
+    # Flat / negative residual -> None
+    b_fl, r_fl, c_fl = _make_ofz_lsc_dyres10_fixture(tail_cheapen_bp=-2.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_fl, rgbi_bars=r_fl, coupon_pct=11.0, ofz_curve_by_date=c_fl) is None
+    # Guards: TQCB, non-SU26, CNY, dur>1100, <40M, RGBI drop, date shift, missing coupon, short bars
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQCB", bars, rgbi_bars=rgbi, coupon_pct=11.0, ofz_curve_by_date=curve) is None
+    assert fn("SU29014RMFS6", "SU29014RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=11.0, ofz_curve_by_date=curve) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ CNY", coupon_pct=11.0, ofz_curve_by_date=curve) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars[-20:], rgbi_bars=rgbi, coupon_pct=11.0, ofz_curve_by_date=curve) is None
+    b_du, r_du, c_du = _make_ofz_lsc_dyres10_fixture(last_dur=1350.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_du, rgbi_bars=r_du, coupon_pct=11.0, ofz_curve_by_date=c_du) is None
+    b_lv, r_lv, c_lv = _make_ofz_lsc_dyres10_fixture(last_val=30_000_000.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_lv, rgbi_bars=r_lv, coupon_pct=11.0, ofz_curve_by_date=c_lv) is None
+    b_rg, r_rg, c_rg = _make_ofz_lsc_dyres10_fixture(rgbi_last_drop_pct=-1.2)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_rg, rgbi_bars=r_rg, coupon_pct=11.0, ofz_curve_by_date=c_rg) is None
+    b_ms, r_ms, c_ms = _make_ofz_lsc_dyres10_fixture(shift_last_rgbi_days=1)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_ms, rgbi_bars=r_ms, coupon_pct=11.0, ofz_curve_by_date=c_ms) is None
+    b_nc, r_nc, c_nc = _make_ofz_lsc_dyres10_fixture(coupon_pct=None)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_nc, rgbi_bars=r_nc, coupon_pct=None, ofz_curve_by_date=c_nc) is None
