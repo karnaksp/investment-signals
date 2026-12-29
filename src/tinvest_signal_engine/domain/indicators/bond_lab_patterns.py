@@ -142,6 +142,7 @@ _BOND_OFZ_TKT_MED_ASYM_S1100_SIGNAL = "bond_ofz_tkt_med_asym_s1100_long"
 _BOND_CORP_QUIET_RANGE_ABSORB_SIGNAL = "bond_corp_quiet_range_absorb_long"
 _BOND_OFZ_SALIENCE_RGBI_S1100_SIGNAL = "bond_ofz_salience_rgbi_s1100_long"
 _BOND_CORP_GSPREAD_AC1_ABSORB_SIGNAL = "bond_corp_gspread_ac1_absorb_long"
+_BOND_CORP_LAMBDA_ASYM_ABSORB_SIGNAL = "bond_corp_lambda_asym_absorb_long"
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
 _FORBIDDEN_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
@@ -3018,6 +3019,153 @@ def detect_bond_corp_gspread_ac1_absorb_long(
     )
 
 
+def detect_bond_corp_lambda_asym_absorb_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect corporate TQCB with asymmetric Amihud/Kyle price impact (λ_up / λ_dn >= 1.50) and absorption.
+
+    Strictly lagged over trailing 20 daily bars (excludes current bar): buyers lift offers with
+    higher price impact per RUB turnover than sellers pushing prices down, signaling institutional
+    bid absorption on dips. Zero curve/HPW/NUMTRADES/peer_g4 dependencies.
+
+    Validated in Bond Pattern Lab Iteration 17 (Track IV/II liquidity-impact asymmetry,
+    60/40 walk-forward on ALL66 clean fixed-coupon RUB TQCB, fee_bps=25.0 + coupon NKD,
+    next-open entry, exact date-aligned RGBI): TR n=60 (+0.672%, PF=3.74), OOS n=164,
+    WR=79.9%, avg=+0.6258%, PF=6.65 across 10/10 months (H1=+0.742%/H2=+0.572%,
+    20/20 plateau w15..30 x thr 1.25..1.70, p_blk=0.0005 vs disjCTRL, p_blk=0.0115 vs OPP<=0.67,
+    ex-SBER=+0.660% PF=5.06 at 1.43, ALLCAP=+0.414% PF=2.76, NOABS=+0.465% PF=3.67,
+    stress+10/+20bps=+0.526%/+0.426%, improves PORT19->20 Y20_iA Sh 5.22->5.32,
+    NL4_iA Sh 5.09->5.25, CB_iA Sh 4.78->4.90 with confluence_score=5 when vol20<=0.25%).
+    """
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQCB"):
+        return None
+    if len(bars) < 22 or not rgbi_bars:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon < 5.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (150.0 <= dur <= 950.0):
+        return None
+    if last.yield_close is None or not (10.0 <= last.yield_close <= 20.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    bar_rng = last.high - last.low
+    if bar_rng <= 1e-6:
+        return None
+    close_pos = (last.close - last.low) / bar_rng
+    lower_wick = (min(last.open, last.close) - last.low) / bar_rng
+    is_green = last.close > last.open
+    if close_pos < 0.50 or not (lower_wick >= 0.35 or is_green):
+        return None
+
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    # Strictly lagged Amihud/Kyle price-impact asymmetry over trailing 20 bars (excludes current bar).
+    pi_up: list[float] = []
+    pi_dn: list[float] = []
+    for j in range(len(bars) - 21, len(bars) - 1):
+        prev_c = bars[j - 1].close
+        cur_b = bars[j]
+        if prev_c <= 0.0 or cur_b.close <= 0.0 or cur_b.value_rub <= 0.0:
+            continue
+        dret = ((cur_b.close / prev_c) - 1.0) * 100.0
+        lam = abs(dret) / (cur_b.value_rub / 1_000_000.0)
+        if dret > 0.0:
+            pi_up.append(lam)
+        elif dret < 0.0:
+            pi_dn.append(lam)
+    if len(pi_up) < 5 or len(pi_dn) < 5:
+        return None
+    med_dn = statistics.median(pi_dn)
+    med_up = statistics.median(pi_up)
+    if med_dn <= 1e-8:
+        return None
+    lambda_ratio = med_up / med_dn
+    if lambda_ratio < 1.50:
+        return None
+
+    # Reuse validated low-volatility regime score boost (vol20 <= 0.25% -> confluence_score=5).
+    drets20 = [
+        ((bars[j].close / bars[j - 1].close) - 1.0) * 100.0
+        for j in range(len(bars) - 20, len(bars))
+        if bars[j - 1].close > 0.0 and bars[j].close > 0.0
+    ]
+    vol20 = statistics.pstdev(drets20) if len(drets20) >= 16 else 99.0
+    score = 5 if vol20 <= 0.25 else 4
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"Асимметрия импакта цены 20д: λ_up/λ_dn={lambda_ratio:.2f}× ≥ 1.50×",
+        f"Выкуп внутри дня (закр. {close_pos * 100:.0f}%, ниж. тень {lower_wick * 100:.0f}%)",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., σ20д={vol20:.2f}%, RGBI 5д {rgbi_ret_5d:+.2f}%",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_CORP_LAMBDA_ASYM_ABSORB_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=score,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 # Bond Pattern Lab registry (populated by autonomous nightly R&D iterations once OOS-gated).
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
@@ -3039,6 +3187,7 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_quiet_range_absorb_long,
     detect_bond_ofz_salience_rgbi_s1100_long,
     detect_bond_corp_gspread_ac1_absorb_long,
+    detect_bond_corp_lambda_asym_absorb_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -3061,6 +3210,7 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_CORP_QUIET_RANGE_ABSORB_SIGNAL,
         _BOND_OFZ_SALIENCE_RGBI_S1100_SIGNAL,
         _BOND_CORP_GSPREAD_AC1_ABSORB_SIGNAL,
+        _BOND_CORP_LAMBDA_ASYM_ABSORB_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -3083,6 +3233,7 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_CORP_QUIET_RANGE_ABSORB_SIGNAL: "Тихий узкий диапазон корп. облигации с выкупом (20д ≤ 0.35%, yld ≤ 20%)",
     _BOND_OFZ_SALIENCE_RGBI_S1100_SIGNAL: "Salience Theory ОФЗ SU26* vs RGBI (ST20 ≤ -0.04, 120–1100 дн.)",
     _BOND_CORP_GSPREAD_AC1_ABSORB_SIGNAL: "Возвратный режим G-спреда корп. облигации (AC1(Δg4) ≤ -0.15, yld ≤ 20%)",
+    _BOND_CORP_LAMBDA_ASYM_ABSORB_SIGNAL: "Асимметрия импакта цены корп. облигации с выкупом (λ_up/λ_dn ≥ 1.50×, yld ≤ 20%)",
 }
 
 

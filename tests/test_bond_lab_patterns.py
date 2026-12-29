@@ -2157,3 +2157,117 @@ def test_corp_gspread_ac1_absorb_long_fires_and_guards() -> None:
     assert fn("RU000A10GAC1", "RU000A10GAC1_TQCB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=15.0, peer_g4_by_date=peer_mis) is None
     bars_nc, rgbi_nc, peer_nc = _make_corp_gspread_ac1_fixture(coupon_pct=None)
     assert fn("RU000A10GAC1", "RU000A10GAC1_TQCB", bars_nc, rgbi_bars=rgbi_nc, coupon_pct=None, peer_g4_by_date=peer_nc) is None
+
+
+def _make_corp_lambda_asym_fixture(
+    *,
+    up_step: float = 0.16,
+    dn_step: float = 0.12,
+    up_val: float = 20_000_000.0,
+    dn_val: float = 50_000_000.0,
+    last_yld: float = 16.5,
+    last_dur: float = 540.0,
+    prev_dur: float = 541.0,
+    last_val: float = 55_000_000.0,
+    coupon_pct: float | None = 15.0,
+    green_absorb: bool = True,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+):
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+
+    base = datetime(2026, 9, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    count = 24
+    px = 98.0
+    rg_close = 109.0
+    for i in range(count):
+        ts = base + timedelta(days=i)
+        is_last = i == count - 1
+        if is_last:
+            if rgbi_last_drop_pct != 0.0:
+                rg_close *= 1.0 + rgbi_last_drop_pct / 100.0
+            b_open = px - 0.1 if green_absorb else px + 0.3
+            b_close = px + 0.2 if green_absorb else px - 0.1
+            b_high = max(b_open, b_close) + 0.05
+            b_low = min(b_open, b_close) - 0.1
+            b_val = last_val
+        else:
+            delta = up_step if i % 2 == 0 else -dn_step
+            new_px = px + delta
+            b_open, b_close = px, new_px
+            b_high = max(b_open, b_close) + 0.04
+            b_low = min(b_open, b_close) - 0.04
+            b_val = up_val if delta > 0 else dn_val
+            px = new_px
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=b_open,
+                high=b_high,
+                low=b_low,
+                close=b_close,
+                volume=1000.0,
+                value_rub=b_val,
+                yield_close=last_yld,
+                duration_days=last_dur if is_last else prev_dur,
+                coupon_pct=coupon_pct,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg_close, high=rg_close + 0.1, low=rg_close - 0.1, close=rg_close, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_corp_lambda_asym_absorb_long_fires_and_guards() -> None:
+    sig = "bond_corp_lambda_asym_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_lambda_asym_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    # Low-vol fixture: up_lam ~ 0.0082/M vs dn_lam ~ 0.0024/M -> ratio ~ 3.4x >= 1.50x, vol20 <= 0.25% -> score 5
+    bars, rgbi = _make_corp_lambda_asym_fixture(up_step=0.16, dn_step=0.12, up_val=20_000_000.0, dn_val=50_000_000.0)
+    cands = detect_bond_lab_candidates(
+        "RU000A10LAM1",
+        "RU000A10LAM1_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="РЖД 1Р-65R",
+        coupon_pct=15.0,
+        duration_days=540.0,
+        days_to_maturity=600,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 5
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Higher-vol fixture (vol20 > 0.25%) still fires with confluence_score == 4
+    bars_hv, rgbi_hv = _make_corp_lambda_asym_fixture(up_step=0.40, dn_step=0.35, up_val=20_000_000.0, dn_val=50_000_000.0)
+    hit_hv = fn("RU000A10LAM1", "RU000A10LAM1_TQCB", bars_hv, rgbi_bars=rgbi_hv, alias="РЖД 1Р-65R", coupon_pct=15.0)
+    assert hit_hv is not None
+    assert hit_hv.confluence_score == 4
+
+    # Inverted impact (sellers move price more per RUB than buyers) rejected
+    bars_inv, rgbi_inv = _make_corp_lambda_asym_fixture(up_step=0.12, dn_step=0.20, up_val=50_000_000.0, dn_val=20_000_000.0)
+    assert fn("RU000A10LAM1", "RU000A10LAM1_TQCB", bars_inv, rgbi_bars=rgbi_inv, coupon_pct=15.0) is None
+    # Guards: TQOB, FX alias, yld>20%, <40M, red bar, RGBI drop, date shift, missing coupon
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=12.0) is None
+    assert fn("RU000A10LAM1", "RU000A10LAM1_TQCB", bars, rgbi_bars=rgbi, alias="Полюс CNY", coupon_pct=15.0) is None
+    bars_hy, rgbi_hy = _make_corp_lambda_asym_fixture(last_yld=21.5)
+    assert fn("RU000A10LAM1", "RU000A10LAM1_TQCB", bars_hy, rgbi_bars=rgbi_hy, coupon_pct=15.0) is None
+    bars_lv, rgbi_lv = _make_corp_lambda_asym_fixture(last_val=35_000_000.0)
+    assert fn("RU000A10LAM1", "RU000A10LAM1_TQCB", bars_lv, rgbi_bars=rgbi_lv, coupon_pct=15.0) is None
+    bars_red, rgbi_red = _make_corp_lambda_asym_fixture(green_absorb=False)
+    assert fn("RU000A10LAM1", "RU000A10LAM1_TQCB", bars_red, rgbi_bars=rgbi_red, coupon_pct=15.0) is None
+    bars_rg, rgbi_rg = _make_corp_lambda_asym_fixture(rgbi_last_drop_pct=-1.2)
+    assert fn("RU000A10LAM1", "RU000A10LAM1_TQCB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=15.0) is None
+    bars_mis, rgbi_mis = _make_corp_lambda_asym_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10LAM1", "RU000A10LAM1_TQCB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=15.0) is None
+    bars_nc, rgbi_nc = _make_corp_lambda_asym_fixture(coupon_pct=None)
+    assert fn("RU000A10LAM1", "RU000A10LAM1_TQCB", bars_nc, rgbi_bars=rgbi_nc, coupon_pct=None) is None
