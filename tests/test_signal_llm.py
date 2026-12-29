@@ -870,7 +870,7 @@ def test_guardrail_damps_symmetric_volume_spike():
     )
 
     llm_res = enriched["llm_analysis"]
-    assert llm_res["trade_bias"] == "RANGE"
+    assert llm_res["trade_bias"] == "NEUTRAL"
     assert llm_res["suggested_action"] == "WAIT_CONFIRMATION"
     assert "Направление всплеска объема еще не подтверждено" in llm_res["risk_factor"]
 
@@ -1423,6 +1423,105 @@ def test_prompts_include_participant_psychology_and_suppress_spurious_links() ->
         ),
         SwingCandidate,
     )
+
+
+def test_parse_gemini_json_object_and_truncated_retry() -> None:
+    import json
+    from unittest.mock import MagicMock, patch
+
+    from tinvest_signal_engine.adapters.gemini_analyzer import (
+        GeminiLlmAnalyzer,
+        _parse_gemini_json_object,
+    )
+
+    assert _parse_gemini_json_object('[{"trade_bias": "NEUTRAL"}]') == {
+        "trade_bias": "NEUTRAL"
+    }
+    assert _parse_gemini_json_object('```json\n{"a": 1}\n```') == {"a": 1}
+
+    analyzer = GeminiLlmAnalyzer(
+        api_key="test-key",
+        gatekeeper_model="gemini-flash-test",
+        analyzer_model="gemini-pro-test",
+        client=MagicMock(),
+        lightweight_signal_types=frozenset({"volume_spike"}),
+    )
+    calls: list[int] = []
+
+    def _fake_post(_url: str, payload: dict[str, Any], **_kw: Any) -> MagicMock:
+        calls.append(int(payload["generationConfig"]["maxOutputTokens"]))
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.extensions = {"gemini_model": "gemini-flash-test"}
+        if len(calls) == 1:
+            txt = '{"catalyst_summary": "обрыв'
+        else:
+            txt = json.dumps(
+                {
+                    "has_catalyst": False,
+                    "catalyst_summary": "Внешних новостей нет — всплеск объёма.",
+                    "reaction_type": "MOMENTUM_FLOW",
+                    "trade_bias": "NEUTRAL",
+                    "suggested_action": "WAIT_CONFIRMATION",
+                    "risk_factor": "Риск отката.",
+                    "invalidation_level": "Возврат ниже середины бара.",
+                    "confidence_score": 0.6,
+                }
+            )
+        resp.json.return_value = {
+            "candidates": [{"content": {"parts": [{"text": txt}]}}],
+            "usageMetadata": {"totalTokenCount": 420},
+        }
+        return resp
+
+    with patch.object(analyzer, "_post_with_fallback", side_effect=_fake_post):
+        res = analyzer.analyze_signal(LlmSignalContext(ticker="SVH7", signal_type="volume_spike"))
+    assert res is not None
+    assert calls == [1024, 1424]
+
+
+def test_format_llm_analysis_html_deduplicates_source_labels() -> None:
+    res = LlmAnalysisResult(
+        has_catalyst=True,
+        catalyst_summary="Рост волатильности на рынке серебра.",
+        reaction_type="FUNDAMENTAL_PRICING",
+        trade_bias="NEUTRAL",
+        suggested_action="WAIT_CONFIRMATION",
+        risk_factor="Высокая волатильность.",
+    )
+    items = (
+        NewsArticle(title="Silver 1", source="Yahoo_Metals", url="https://example.com/1"),
+        NewsArticle(title="Silver 2", source="Yahoo_Metals", url="https://example.com/2"),
+    )
+    out = format_llm_analysis_html(res, news_items=items)
+    assert out.count("Yahoo_Metals") == 1
+
+
+def test_volatility_detector_forces_neutral_trade_bias() -> None:
+    analyzer = MockLlmAnalyzer(
+        analysis_to_return=LlmAnalysisResult(
+            has_catalyst=False,
+            catalyst_summary="Внешних новостей нет — всплеск оборота.",
+            reaction_type="MOMENTUM_FLOW",
+            trade_bias="SHORT",
+            suggested_action="SELL_MOMENTUM",
+            risk_factor="Высокая волатильность.",
+            invalidation_level="Возврат цены.",
+        )
+    )
+    uc = SignalLlmEnrichmentUseCase(
+        news_provider=MockNewsProvider(()),
+        llm_analyzer=analyzer,
+        cooldown_seconds=0,
+    )
+    out = uc.enrich_payload(
+        ticker="SVH7",
+        signal_type="volume_spike",
+        payload={"price_change_pct": -0.21, "signed_delta_qty": -5454},
+        quality_score=0.9,
+    )
+    assert out["llm_analysis"]["trade_bias"] == "NEUTRAL"
+    assert out["llm_analysis"]["suggested_action"] == "WAIT_CONFIRMATION"
 
 
 

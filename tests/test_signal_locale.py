@@ -174,7 +174,7 @@ def test_telegram_alert_has_compact_owner_facing_format() -> None:
     )
 
     assert message == (
-        '<a href="https://example.test/chart"><b>ROSN</b></a>\n'
+        '<a href="https://example.test/chart"><b>ROSN</b></a> · <b>Всплеск объёма</b>\n'
         '<b>Терминал:</b> <a href="https://www.tbank.ru/terminal/">'
         'tbank.ru/terminal</a> · <a href="https://example.test/instrument">'
         "карточка инструмента</a>\n\n"
@@ -244,7 +244,7 @@ def test_variant2_structured_intraday_card_without_world_line() -> None:
         instrument_page_url="https://example.test/gdh7-inst",
     )
     lines = card.splitlines()
-    assert lines[0] == '<a href="https://example.test/gdh7"><b>GDH7</b></a> · <b>ЛОНГ</b>'
+    assert lines[0] == '<a href="https://example.test/gdh7"><b>GDH7</b></a> · <b>Всплеск объёма</b>'
     assert lines[1].startswith("<b>Терминал:</b>")
     assert "• <b>Поток:</b> импульс +0.24%, дельта +1424" in card
     assert "• <b>Фон:</b> тренд вверх · основная сессия · рубль укрепляется" in card
@@ -279,7 +279,7 @@ def test_neutral_watch_confirmation_omits_wait_suffix() -> None:
     sig = _signal(
         ticker="CRH7",
         class_code="SPBFUT",
-        signal_type="volume_spike",
+        signal_type="confirmed_impulse_long",
         payload={
             "window_notional": 250_000_000.0,
             "llm_analysis": {
@@ -304,6 +304,35 @@ def test_neutral_watch_confirmation_omits_wait_suffix() -> None:
     )
     assert plain_card.splitlines()[0] == "CRH7 · НЕЙТРАЛЬНО"
     assert "ждём подтверждения" not in plain_card
+
+    # Volatility/activity detectors never show directional ЛОНГ/ШОРТ in header
+    vol_sig = _signal(
+        ticker="SVH7",
+        class_code="SPBFUT",
+        signal_type="volume_spike",
+        payload={
+            "window_notional": 223_080_000.0,
+            "llm_analysis": {
+                "trade_bias": "SHORT",
+                "suggested_action": "SELL_MOMENTUM",
+            },
+        },
+    )
+    vol_html = build_telegram_html(
+        vol_sig,
+        {"quality_tier": "medium"},
+        ticker_terminal_url="https://example.test/svh7",
+        instrument_page_url="https://example.test/svh7-inst",
+    )
+    assert vol_html.splitlines()[0] == '<a href="https://example.test/svh7"><b>SVH7</b></a> · <b>Всплеск объёма</b>'
+    assert "ШОРТ" not in vol_html.splitlines()[0]
+    assert "ЛОНГ" not in vol_html.splitlines()[0]
+    vol_plain = format_plain_alert_ru(
+        vol_sig,
+        ticker_terminal_url="https://example.test/svh7",
+        instrument_page_url="https://example.test/svh7-inst",
+    )
+    assert vol_plain.splitlines()[0] == "SVH7 · Всплеск объёма"
 
 
 def test_aggressive_trade_burst_compact_format_hides_noise_stats() -> None:
@@ -331,7 +360,7 @@ def test_aggressive_trade_burst_compact_format_hides_noise_stats() -> None:
     blocks = html_out.split("\n\n")
     assert len(blocks) == 3
     header_lines = blocks[0].splitlines()
-    assert header_lines[0] == '<a href="https://example.test/chart"><b>CRH7</b></a>'
+    assert header_lines[0] == '<a href="https://example.test/chart"><b>CRH7</b></a> · <b>Пачка агрессивных сделок</b>'
     assert header_lines[1].startswith("<b>Терминал:</b>")
     assert blocks[1].startswith("Пачка агрессивных")
     assert blocks[2] == "Слабый сигнал: возможен рыночный шум, не действовать только по нему."
@@ -416,7 +445,7 @@ def test_plain_telegram_fallback_is_compact_too() -> None:
         instrument_page_url="https://example.test/instrument",
     )
 
-    assert message.startswith("ROSN\nТерминал:")
+    assert message.startswith("ROSN · Всплеск объёма\nТерминал:")
     assert "Тип:" not in message
     assert "(TQBR)" not in message
     assert "volume_spike" not in message

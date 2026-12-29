@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from .domain.pattern_adaptation import is_volatility_context_detector
 from .domain.signal_llm import format_llm_verdict_ru
 from .domain.text_utils import format_display_ticker, format_display_tickers_in_text
 from .signal_interpretation import build_signal_interpretation
@@ -404,12 +405,15 @@ def build_telegram_html(
     # Вложенность <b><a>…</a></b> у Bot API часто даёт 400; допустимо <a><b>…</b></a>.
     p_meta = signal.payload or {}
     llm_meta = p_meta.get("llm_analysis")
-    verdict_ru = ""
-    if isinstance(llm_meta, dict) and llm_meta.get("trade_bias"):
-        verdict_ru = format_llm_verdict_ru(
-            str(llm_meta.get("trade_bias") or ""),
-            str(llm_meta.get("suggested_action") or ""),
-        )
+    if is_volatility_context_detector(signal.signal_type):
+        verdict_ru = type_ru
+    else:
+        verdict_ru = ""
+        if isinstance(llm_meta, dict) and llm_meta.get("trade_bias"):
+            verdict_ru = format_llm_verdict_ru(
+                str(llm_meta.get("trade_bias") or ""),
+                str(llm_meta.get("suggested_action") or ""),
+            )
     header_line = (
         f'<a href="{term_href}"><b>{t_esc}</b></a> · <b>{html.escape(verdict_ru)}</b>'
         if verdict_ru
@@ -500,12 +504,15 @@ def format_plain_alert_ru(
     hint = str(payload.get("quality_hint_ru") or "").strip()
     p_meta = signal.payload or {}
     llm_meta = p_meta.get("llm_analysis")
-    verdict_ru = ""
-    if isinstance(llm_meta, dict) and llm_meta.get("trade_bias"):
-        verdict_ru = format_llm_verdict_ru(
-            str(llm_meta.get("trade_bias") or ""),
-            str(llm_meta.get("suggested_action") or ""),
-        )
+    if is_volatility_context_detector(signal.signal_type):
+        verdict_ru = signal_type_ru(signal.signal_type)
+    else:
+        verdict_ru = ""
+        if isinstance(llm_meta, dict) and llm_meta.get("trade_bias"):
+            verdict_ru = format_llm_verdict_ru(
+                str(llm_meta.get("trade_bias") or ""),
+                str(llm_meta.get("suggested_action") or ""),
+            )
     disp_ticker = format_display_ticker(signal.ticker)
     header_plain = f"{disp_ticker} · {verdict_ru}" if verdict_ru else disp_ticker
     blocks: list[str] = [

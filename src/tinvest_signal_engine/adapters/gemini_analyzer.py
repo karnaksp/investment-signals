@@ -19,6 +19,9 @@ from tinvest_signal_engine.domain.breaking_news_llm import (
     BreakingNewsDigestResult,
     BreakingNewsLlmContext,
 )
+from tinvest_signal_engine.domain.pattern_adaptation import (
+    is_volatility_context_detector,
+)
 from tinvest_signal_engine.domain.signal_llm import (
     AssetPositionAnalysisResult,
     AssetPositionLlmContext,
@@ -56,6 +59,21 @@ _FLASH_FALLBACK_MODELS: tuple[str, ...] = (
     "gemini-3-flash-preview",
     "gemini-flash-lite-latest",
 )
+
+
+def _parse_gemini_json_object(raw_text: str) -> dict[str, Any]:
+    """Parse Gemini JSON response, stripping optional fences and unwrapping single-item lists."""
+    cleaned = (raw_text or "").strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+        cleaned = cleaned.strip()
+    parsed = json.loads(cleaned)
+    if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict):
+        return parsed[0]
+    if isinstance(parsed, dict):
+        return parsed
+    raise ValueError(f"Expected JSON object from Gemini, got {type(parsed).__name__}")
 
 
 def _extract_candidate_text(data: dict[str, Any]) -> str:
@@ -393,6 +411,13 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             "     Пиши спокойно и профессионально; КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНЫ жаргонизмы вроде «кукл», «кукловод», «манипуляторы», «хомяки».\n"
             "6. ФОРМАТ ОТВЕТА: строго валидный JSON без Markdown-разметки."
         )
+        if is_volatility_context_detector(context.signal_type):
+            system_prompt += (
+                "\n7. ДЕТЕКТОР ВОЛАТИЛЬНОСТИ/АКТИВНОСТИ (НЕ НАПРАВЛЕННЫЙ СИГНАЛ):\n"
+                "   - Это базовый детектор всплеска активности/волатильности, а не торговый сигнал входа.\n"
+                "   - Поле trade_bias ОБЯЗАНО быть \"NEUTRAL\", suggested_action — \"WAIT_CONFIRMATION\".\n"
+                "   - Описывай факты объективно: масштаб оборота, баланс потока/дельты, новости и риски."
+            )
 
         user_prompt = f"""ФАКТЫ И МИКРОСТРУКТУРА СИГНАЛА:
 {chr(10).join(facts_lines)}
@@ -415,7 +440,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
 
         use_lightweight = context.signal_type.strip().lower() in self._lightweight_signal_types
         target_model = self._gatekeeper_model if use_lightweight else self._analyzer_model
-        max_tokens = 360 if use_lightweight else 600
+        max_tokens = 1024 if use_lightweight else 1400
         url = f"{GEMINI_API_BASE}/models/{target_model}:generateContent"
         payload: dict[str, Any] = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
@@ -441,7 +466,31 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             raw_text = _extract_candidate_text(data)
             if not raw_text:
                 return None
-            parsed = json.loads(raw_text)
+            try:
+                parsed = _parse_gemini_json_object(raw_text)
+            except (json.JSONDecodeError, ValueError) as parse_err:
+                retry_tokens = max(max_tokens + 400, 1400)
+                logger.warning(
+                    "Gemini JSON parse failed for %s (%s); retrying once with maxOutputTokens=%d",
+                    context.ticker,
+                    parse_err,
+                    retry_tokens,
+                )
+                retry_payload = {
+                    **payload,
+                    "generationConfig": {
+                        **payload["generationConfig"],
+                        "maxOutputTokens": retry_tokens,
+                    },
+                }
+                resp = self._post_with_fallback(url, retry_payload)
+                if resp is None or resp.status_code != 200:
+                    return None
+                data = resp.json()
+                raw_text = _extract_candidate_text(data)
+                if not raw_text:
+                    return None
+                parsed = _parse_gemini_json_object(raw_text)
 
             usage = data.get("usageMetadata", {})
             tokens_used = int(usage.get("totalTokenCount") or 0)

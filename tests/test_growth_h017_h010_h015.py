@@ -261,6 +261,6 @@ def test_parse_lightweight_signal_types_and_gemini_tier_routing() -> None:
     assert res_light is not None and res_light.model_used == "gemini-flash-test"
     assert res_heavy is not None and res_heavy.model_used == "gemini-pro-test"
     assert "gemini-flash-test:generateContent" in posted[0][0]
-    assert posted[0][1]["generationConfig"]["maxOutputTokens"] == 360
+    assert posted[0][1]["generationConfig"]["maxOutputTokens"] == 1024
     assert "gemini-pro-test:generateContent" in posted[1][0]
-    assert posted[1][1]["generationConfig"]["maxOutputTokens"] == 600
+    assert posted[1][1]["generationConfig"]["maxOutputTokens"] == 1400

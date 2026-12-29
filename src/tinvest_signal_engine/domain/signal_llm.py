@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -238,10 +239,17 @@ def format_llm_analysis_html(
         )
 
         unique_links: list[str] = []
+        seen_labels: set[str] = set()
         for item in news_items:
             link_html = format_news_article_sources_html(item, max_sources=2)
-            if link_html and "<a href=" in link_html and link_html not in unique_links:
-                unique_links.append(link_html)
+            if not link_html or "<a href=" not in link_html:
+                continue
+            label_key = re.sub(r"<[^>]+>", "", link_html).strip().lower()
+            if link_html in unique_links or (label_key and label_key in seen_labels):
+                continue
+            unique_links.append(link_html)
+            if label_key:
+                seen_labels.add(label_key)
             if len(unique_links) >= 2:
                 break
         if unique_links:
@@ -410,10 +418,17 @@ def format_swing_reasons_html(
         )
 
         unique_links: list[str] = []
+        seen_labels: set[str] = set()
         for item in news_items:
             link_html = format_news_article_sources_html(item, max_sources=2)
-            if link_html and "<a href=" in link_html and link_html not in unique_links:
-                unique_links.append(link_html)
+            if not link_html or "<a href=" not in link_html:
+                continue
+            label_key = re.sub(r"<[^>]+>", "", link_html).strip().lower()
+            if link_html in unique_links or (label_key and label_key in seen_labels):
+                continue
+            unique_links.append(link_html)
+            if label_key:
+                seen_labels.add(label_key)
             if len(unique_links) >= 2:
                 break
         if unique_links:

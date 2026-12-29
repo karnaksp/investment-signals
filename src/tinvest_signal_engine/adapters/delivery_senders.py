@@ -556,6 +556,7 @@ class ConfiguredDeliverySender:
             from tinvest_signal_engine.domain.pattern_adaptation import (
                 format_regime_confidence_badge_ru,
                 is_directional_pattern_type,
+                is_volatility_context_detector,
                 normalize_market_regime_bucket,
                 resolve_signal_win_rate_pct,
                 select_regime_pattern_stats,
@@ -732,7 +733,10 @@ class ConfiguredDeliverySender:
                                 chosen_reg_stats.notional_multiplier,
                             )
 
-                if not signal.payload.get("pattern_confidence_ru"):
+                if (
+                    not signal.payload.get("pattern_confidence_ru")
+                    and not is_volatility_context_detector(signal.signal_type)
+                ):
                     wr_pct = resolve_signal_win_rate_pct(
                         signal_type=signal.signal_type,
                         current_regime=cur_regime_bucket,

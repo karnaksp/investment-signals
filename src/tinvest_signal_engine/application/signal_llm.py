@@ -7,7 +7,10 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
 from tinvest_signal_engine.domain.indicators import FIVE_MINUTE_PATTERN_SIGNAL_TYPES
-from tinvest_signal_engine.domain.pattern_adaptation import is_directional_pattern_type
+from tinvest_signal_engine.domain.pattern_adaptation import (
+    is_directional_pattern_type,
+    is_volatility_context_detector,
+)
 from tinvest_signal_engine.domain.signal_llm import (
     AssetPositionAnalysisResult,
     AssetPositionLlmContext,
@@ -878,6 +881,21 @@ class SignalLlmEnrichmentUseCase:
 
             # Apply directional guardrails enforcing consistency with raw tape
             result = self._apply_directional_guardrails(result, context)
+            if is_volatility_context_detector(signal_type):
+                result = LlmAnalysisResult(
+                    has_catalyst=result.has_catalyst,
+                    catalyst_summary=result.catalyst_summary,
+                    reaction_type=result.reaction_type,
+                    trade_bias="NEUTRAL",
+                    suggested_action="WAIT_CONFIRMATION",
+                    risk_factor=result.risk_factor,
+                    invalidation_level=result.invalidation_level,
+                    market_context_summary=result.market_context_summary,
+                    confidence_score=result.confidence_score,
+                    model_used=result.model_used,
+                    tokens_used=result.tokens_used,
+                    orderflow_interpretation=result.orderflow_interpretation,
+                )
 
             # Update cooldown timestamp
             self._last_analysis_at[cache_key] = self._clock().timestamp()

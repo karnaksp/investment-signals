@@ -12,9 +12,29 @@ MIN_REGIME_SAMPLES = 10
 MIN_DISPLAY_SAMPLES = 10
 
 
+VOLATILITY_CONTEXT_DETECTOR_TYPES: frozenset[str] = frozenset(
+    {
+        "volume_spike",
+        "trade_rate_spike",
+        "price_jump",
+        "aggressive_trade_burst",
+        "obi_dynamics",
+        "spread_widening",
+        "orderbook_imbalance",
+        "liquidity_vacuum",
+        "futures_positioning",
+    }
+)
+
+
 def is_directional_pattern_type(signal_type: str) -> bool:
     """Return True only for explicit directional setups ending in _long or _short."""
     return (signal_type or "").strip().lower().endswith(("_long", "_short"))
+
+
+def is_volatility_context_detector(signal_type: str) -> bool:
+    """Return True for base volatility/microstructure/activity detectors (non-directional)."""
+    return (signal_type or "").strip().lower() in VOLATILITY_CONTEXT_DETECTOR_TYPES
 
 
 def normalize_market_regime_bucket(
