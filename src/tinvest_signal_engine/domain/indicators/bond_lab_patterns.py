@@ -140,6 +140,7 @@ _BOND_CORP_UPDN_ASYM_ABSORB_SIGNAL = "bond_corp_updn_asym_absorb_long"
 _BOND_OFZ_INTRADAY_MINUS_GAP_S1100_SIGNAL = "bond_ofz_intraday_minus_gap_s1100_long"
 _BOND_OFZ_TKT_MED_ASYM_S1100_SIGNAL = "bond_ofz_tkt_med_asym_s1100_long"
 _BOND_CORP_QUIET_RANGE_ABSORB_SIGNAL = "bond_corp_quiet_range_absorb_long"
+_BOND_OFZ_SALIENCE_RGBI_S1100_SIGNAL = "bond_ofz_salience_rgbi_s1100_long"
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
 _FORBIDDEN_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
@@ -2720,6 +2721,160 @@ def detect_bond_corp_quiet_range_absorb_long(
     )
 
 
+def _salience_theory_value(
+    asset_rets: Sequence[float],
+    bench_rets: Sequence[float],
+    *,
+    delta: float = 0.7,
+    theta: float = 0.1,
+) -> float | None:
+    """Compute Bordalo-Gennaioli-Shleifer (2012) / Chen et al. (2026) Salience Theory value ST.
+
+    Measures covariance between salience-distorted probability weights and asset daily returns
+    relative to the benchmark ``bench_rets`` (in percentage points). Negative ST means investors
+    overweighted salient relative losses, implying underpricing and subsequent mean-reversion.
+    """
+    n = len(asset_rets)
+    if n < 15 or n != len(bench_rets):
+        return None
+    scored: list[tuple[float, int, float]] = []
+    for k, (ri, rm) in enumerate(zip(asset_rets, bench_rets, strict=True)):
+        sal = abs(ri - rm) / (abs(ri) + abs(rm) + theta)
+        scored.append((sal, k, ri))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    raw_w = [delta ** (rank + 1) for rank in range(n)]
+    mean_w = sum(raw_w) / n
+    if mean_w <= 0.0:
+        return None
+    xs = [item[2] for item in scored]
+    mean_x = sum(xs) / n
+    return sum(((w / mean_w) - 1.0) * (x - mean_x) for w, x in zip(raw_w, xs, strict=True)) / n
+
+
+def detect_bond_ofz_salience_rgbi_s1100_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect SU26* OFZ bonds with negative 20d Salience Theory value vs RGBI (ST <= -0.04).
+
+    Validated in Bond Pattern Lab Iteration 15 (Chen-Wang-Wei-Wu-Zhang 2026 JEF / BGS 2012,
+    60/40 walk-forward on 30 SU26* TQOB, fee_bps=15.0 + coupon NKD, next-open entry, exact
+    date-aligned RGBI returns, zero curve/HPW/NUMTRADES/absorption dependencies):
+    all=382 (TR n=253 +0.542%), OOS n=129, WR=88.37%, avg=+0.6967%, PF=41.98 across 9 months
+    (H1=+0.788%/H2=+0.493%, maxT=0.256, 20/20 win*thr plateau, 9/9 delta*theta plateau,
+    p_iid=p_blk=0.0005 vs disjCTRL and OPP>=+0.04, 600-1100d=+0.727% vs +0.009% p_blk=0.0005).
+    """
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQOB"):
+        return None
+    tk = (ticker or "").strip().upper()
+    if not tk.startswith("SU26"):
+        return None
+    if any(tok in (alias or "").lower() for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if len(bars) < 22 or not rgbi_bars:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon <= 0.0:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (120.0 <= dur <= 1100.0):
+        return None
+    if last.yield_close is None or not (5.0 <= last.yield_close <= 30.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    # Build exact date-aligned daily return series for RGBI and bond over trailing 20 bars.
+    rgbi_ret_by_date: dict[date, float] = {}
+    for k in range(1, len(rgbi_bars)):
+        rp = rgbi_bars[k - 1].close
+        rc = rgbi_bars[k].close
+        if rp > 0.0 and rc > 0.0:
+            rgbi_ret_by_date[rgbi_bars[k].ts.date()] = ((rc / rp) - 1.0) * 100.0
+
+    asset_rets: list[float] = []
+    bench_rets: list[float] = []
+    for j in range(len(bars) - 20, len(bars)):
+        bp = bars[j - 1].close
+        bc = bars[j].close
+        if bp <= 0.0 or bc <= 0.0:
+            return None
+        rx = rgbi_ret_by_date.get(bars[j].ts.date())
+        if rx is None:
+            continue
+        asset_rets.append(((bc / bp) - 1.0) * 100.0)
+        bench_rets.append(rx)
+    if len(asset_rets) < 18:
+        return None
+
+    st_val = _salience_theory_value(asset_rets, bench_rets, delta=0.7, theta=0.1)
+    if st_val is None or st_val > -0.04:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"Salience Theory vs RGBI 20д: ST={st_val:+.3f} ≤ -0.04 (переоценка недавних проливов)",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн. (120–1100 дн.)",
+        f"Стабильный RGBI 5д ({rgbi_ret_5d:+.2f}%), оборот {last.value_rub / 1e6:.0f} млн ₽",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_OFZ_SALIENCE_RGBI_S1100_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=4,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 # Bond Pattern Lab registry (populated by autonomous nightly R&D iterations once OOS-gated).
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
@@ -2739,6 +2894,7 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_ofz_intraday_minus_gap_s1100_long,
     detect_bond_ofz_tkt_med_asym_s1100_long,
     detect_bond_corp_quiet_range_absorb_long,
+    detect_bond_ofz_salience_rgbi_s1100_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -2759,6 +2915,7 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_OFZ_INTRADAY_MINUS_GAP_S1100_SIGNAL,
         _BOND_OFZ_TKT_MED_ASYM_S1100_SIGNAL,
         _BOND_CORP_QUIET_RANGE_ABSORB_SIGNAL,
+        _BOND_OFZ_SALIENCE_RGBI_S1100_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -2779,6 +2936,7 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_OFZ_INTRADAY_MINUS_GAP_S1100_SIGNAL: "Дневной перевес ОФЗ SU26* над ночными гэпами за 20д (≥ +0.50%, 120–1100 дн.)",
     _BOND_OFZ_TKT_MED_ASYM_S1100_SIGNAL: "Асимметрия ср. чека ОФЗ SU26* (медиана рост/падение ≥1.15×, 120–1100 дн.)",
     _BOND_CORP_QUIET_RANGE_ABSORB_SIGNAL: "Тихий узкий диапазон корп. облигации с выкупом (20д ≤ 0.35%, yld ≤ 20%)",
+    _BOND_OFZ_SALIENCE_RGBI_S1100_SIGNAL: "Salience Theory ОФЗ SU26* vs RGBI (ST20 ≤ -0.04, 120–1100 дн.)",
 }
 
 

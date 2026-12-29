@@ -1940,3 +1940,103 @@ def test_corp_quiet_range_absorb_long_fires_and_guards() -> None:
     assert fn("RU000A10QRNG", "RU000A10QRNG_TQCB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=15.0) is None
     bars_mis, rgbi_mis = _make_corp_quiet_range_bars(shift_last_rgbi_days=1)
     assert fn("RU000A10QRNG", "RU000A10QRNG_TQCB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=15.0) is None
+
+
+def _make_ofz_salience_bars(
+    *,
+    salient_down: bool = True,
+    last_dur: float = 780.0,
+    prev_dur: float = 781.0,
+    last_val: float = 60_000_000.0,
+    last_yld: float = 15.2,
+    coupon_pct: float | None = 8.5,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+):
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+
+    base = datetime(2026, 9, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    count = 24
+    b_close = 95.0
+    rg_close = 109.0
+    for i in range(count):
+        ts = base + timedelta(days=i)
+        is_last = i == count - 1
+        # Inject one sharp salient relative loss (or gain) with small steady drift otherwise.
+        if i == 10:
+            b_ret = -0.015 if salient_down else 0.015
+            rg_ret = 0.002 if salient_down else -0.002
+        elif i == 14:
+            b_ret = -0.012 if salient_down else 0.012
+            rg_ret = 0.001 if salient_down else -0.001
+        else:
+            b_ret = 0.002 if salient_down else -0.002
+            rg_ret = 0.0
+        if is_last and rgbi_last_drop_pct != 0.0:
+            rg_ret = rgbi_last_drop_pct / 100.0
+        b_close *= 1.0 + b_ret
+        rg_close *= 1.0 + rg_ret
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=b_close * 0.999,
+                high=b_close * 1.002,
+                low=b_close * 0.998,
+                close=b_close,
+                volume=1000.0,
+                value_rub=last_val if is_last else 55_000_000.0,
+                yield_close=last_yld,
+                duration_days=last_dur if is_last else prev_dur,
+                coupon_pct=coupon_pct,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg_close, high=rg_close + 0.1, low=rg_close - 0.1, close=rg_close, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_ofz_salience_rgbi_s1100_long_fires_and_guards() -> None:
+    sig = "bond_ofz_salience_rgbi_s1100_long"
+    fn = bond_lab_patterns.detect_bond_ofz_salience_rgbi_s1100_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi = _make_ofz_salience_bars(salient_down=True)
+    cands = detect_bond_lab_candidates(
+        "SU26242RMFS6",
+        "SU26242RMFS6_TQOB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ОФЗ 26242",
+        coupon_pct=8.5,
+        duration_days=780.0,
+        days_to_maturity=950,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Salient upside gains (positive ST) rejected
+    bars_up, rgbi_up = _make_ofz_salience_bars(salient_down=False)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_up, rgbi_bars=rgbi_up, coupon_pct=8.5) is None
+    # Duration > 1100d, non-SU26, TQCB, FX alias, <40M, missing coupon, RGBI 5d selloff, date shift rejected
+    bars_ld, rgbi_ld = _make_ofz_salience_bars(last_dur=1250.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_ld, rgbi_bars=rgbi_ld, coupon_pct=8.5) is None
+    assert fn("SU29030RMFS2", "SU29030RMFS2_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ CNY", coupon_pct=8.5) is None
+    bars_lv, rgbi_lv = _make_ofz_salience_bars(last_val=35_000_000.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_lv, rgbi_bars=rgbi_lv, coupon_pct=8.5) is None
+    bars_nc, rgbi_nc = _make_ofz_salience_bars(coupon_pct=None)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_nc, rgbi_bars=rgbi_nc, coupon_pct=None) is None
+    bars_rg, rgbi_rg = _make_ofz_salience_bars(rgbi_last_drop_pct=-1.2)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=8.5) is None
+    bars_mis, rgbi_mis = _make_ofz_salience_bars(shift_last_rgbi_days=1)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=8.5) is None
