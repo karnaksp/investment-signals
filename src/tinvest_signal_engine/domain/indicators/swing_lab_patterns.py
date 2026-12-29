@@ -39207,6 +39207,134 @@ def detect_swing_wsq_lpg_12_ge196_gc85_dry85_brk5_grn_long(
     )
 
 
+def _lskew_128(vals: Sequence[float]) -> float | None:
+    """Sample L-skewness t3 = l3 / l2 via probability-weighted moments."""
+    n = len(vals)
+    if n < 8:
+        return None
+    s = sorted(vals)
+    b0 = sum(s) / n
+    b1 = sum(i * s[i] for i in range(n)) / (n * (n - 1))
+    b2 = sum(i * (i - 1) * s[i] for i in range(n)) / (n * (n - 1) * (n - 2))
+    l2 = 2.0 * b1 - b0
+    if abs(l2) <= 1e-12:
+        return 0.0
+    l3 = 6.0 * b2 - 6.0 * b1 + b0
+    return l3 / l2
+
+
+def _rasy_lskw_128(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _lskew_128([_rasy_val_126(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def _bf_spfx_128(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _spec_flux_half_126([_bf_val_125(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def detect_swing_rasy_lskw_20_ge12_rc90_dry85_piercing_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a piercing line (vol <= 0.85x) under range coil <= 0.90 & rasy L-skewness >= +0.12 (TQBR).
+
+    Iter 128 (exact 562-AP CD5, brand-new L-skewness t3 via PWM): n=27(T=20), WR=62.96%,
+    +1.557%, PF=3.39, oo=+0.840%(54.5%), H=(+1.22,+1.87), ovA=0.444, ovD=0.370,
+    uqA=aP/15/+1.50%, uqD=aP/17/+1.15%, tCl=+2.51, dSR=+0.006, ctrl=4/4, PLAT=4(18)/27,
+    all 4/4y>=+1.01%, 4/8 stresses (730:aP, T2T:aP, T2D:aP).
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last, p1 = wb[-1], wb[-2]
+    p1_mid = 0.5 * (p1.open + p1.close)
+    if (
+        p1.close >= p1.open
+        or last.close <= last.open
+        or last.open >= p1.close
+        or last.close <= p1_mid
+        or last.close >= p1.open
+    ):
+        return None
+    rc = _range_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if rc is None or rc > 0.90 or vr is None or vr > 0.85:
+        return None
+    fv = _rasy_lskw_128(wb, 20)
+    if fv is None or not math.isfinite(fv) or fv < 0.12:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_rasy_lskw_20_ge12_rc90_dry85_piercing_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"L-асимметрия асимметрии открытия 20д (rasy_lskw = {fv:+.2f} ≥ +0.12) и сжатие диапазона rc={rc:.2f} ≤ 0.90",
+            f"Просвет в облаках на тихом объёме (vr={vr:.2f}× ≤ 0.85×)",
+        ),
+    )
+
+
+def detect_swing_bf_spfx_12_le22_rc90_dry90_brk5_grn_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a green 5d-high breakout (vol <= 0.90x) under RC90 & body-fill spectral flux <= 0.22 (TQBR).
+
+    Iter 128 (exact 562-AP CD5, 125b body-fill DFT spectral flux): n=104(T=55), WR=60.58%,
+    +0.681%, PF=1.57, oo=+0.890%(64.3%), H=(+0.41,+0.95), ovA=0.433, ovD=0.423,
+    uqA=59/+0.10%, tCl=+2.70, dSR=+0.010, ctrl=4/4, PLAT=6(6)/27, 4/4y>0,
+    4/8 stresses (730:AP, T2T:AP, T2D:aP).
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    hi5 = max(b.high for b in wb[-6:-1])
+    if last.close <= last.open or last.close <= hi5:
+        return None
+    rc = _range_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if rc is None or rc > 0.90 or vr is None or vr > 0.90:
+        return None
+    fv = _bf_spfx_128(wb, 12)
+    if fv is None or not math.isfinite(fv) or fv > 0.22:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_bf_spfx_12_le22_rc90_dry90_brk5_grn_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Спектр. поток DFT заполнения тела 12д (bf_spfx = {fv:.2f} ≤ 0.22) и сжатие диапазона rc={rc:.2f} ≤ 0.90",
+            f"Зелёный пробой 5д макс. на тихом объёме (vr={vr:.2f}× ≤ 0.90×)",
+        ),
+    )
+
+
 def detect_swing_oh_ks2_20_ge50_gc85_dry80_sweep10_grn_long(
     ticker: str,
     instrument_id: str,
@@ -40056,6 +40184,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_rsdr_iqrr_12_ge102_cc90_dry90_mstar_long",
         "swing_rsdr_was1_20_le27_dry90_twzr_bot_long",
         "swing_wsq_lpg_12_ge196_gc85_dry85_brk5_grn_long",
+        "swing_rasy_lskw_20_ge12_rc90_dry85_piercing_long",
+        "swing_bf_spfx_12_le22_rc90_dry90_brk5_grn_long",
     }
 )
 
@@ -40542,6 +40672,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_rsdr_iqrr_12_ge102_cc90_dry90_mstar_long,
     detect_swing_rsdr_was1_20_le27_dry90_twzr_bot_long,
     detect_swing_wsq_lpg_12_ge196_gc85_dry85_brk5_grn_long,
+    detect_swing_rasy_lskw_20_ge12_rc90_dry85_piercing_long,
+    detect_swing_bf_spfx_12_le22_rc90_dry90_brk5_grn_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

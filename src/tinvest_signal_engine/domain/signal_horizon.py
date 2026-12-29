@@ -726,6 +726,8 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_rsdr_iqrr_12_ge102_cc90_dry90_mstar_long",
         "swing_rsdr_was1_20_le27_dry90_twzr_bot_long",
         "swing_wsq_lpg_12_ge196_gc85_dry85_brk5_grn_long",
+        "swing_rasy_lskw_20_ge12_rc90_dry85_piercing_long",
+        "swing_bf_spfx_12_le22_rc90_dry90_brk5_grn_long",
     }
     | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
@@ -1332,6 +1334,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_rsdr_iqrr_12_ge102_cc90_dry90_mstar_long": "Лог-отношение IQR Rogers–Satchell тела (12д, ≥+1.02) × CC90 + DRY90 + утренняя звезда (лонг)",
     "swing_rsdr_was1_20_le27_dry90_twzr_bot_long": "Вассерштейн-1 сдвиг Rogers–Satchell тела (20д, ≤0.27) + DRY90 + пинцет-дно (лонг)",
     "swing_wsq_lpg_12_ge196_gc85_dry85_brk5_grn_long": "Омнибус-тест Лепажа доминир. теней² (12д, ≥1.96) × GC85 + DRY85 + пробой 5д (лонг)",
+    "swing_rasy_lskw_20_ge12_rc90_dry85_piercing_long": "L-асимметрия открытия (20д, ≥+0.12) × RC90 + DRY85 + просвет в облаках (лонг)",
+    "swing_bf_spfx_12_le22_rc90_dry90_brk5_grn_long": "Спектр. поток DFT заполнения тела (12д, ≤0.22) × RC90 + DRY90 + пробой 5д (лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
