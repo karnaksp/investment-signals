@@ -543,6 +543,7 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "pdfhv25_fsv_mcjac83506_nofx4_1030_airdn45_cont_short",
         "r2flv25_fmx_ewbnkt217_all6_1410_airup45_cont_long",
         "pdfhv25_fsv_hlwebd415_nofx4_1740_airup45_cont_long",
+        "pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -3184,6 +3185,7 @@ def evaluate_alpha_lab_iter5_5m_universe(
     detections.extend(evaluate_pdfhv25_fsv_mcjac83506_nofx4_1030_airdn45_cont_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_r2flv25_fmx_ewbnkt217_all6_1410_airup45_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_pdfhv25_fsv_hlwebd415_nofx4_1740_airup45_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
 
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -81313,3 +81315,96 @@ def _wmef8_from_rets(rets_by_em: Mapping[int, float], min_bars: int = 8) -> floa
         for i, x in enumerate(z)
     ) / n
     return float(out) if math.isfinite(out) else None
+
+
+# ---------------------------------------------------------------------------
+# Iteration 192 — 1 zero-weight CH-5m-verified 4/4-CTRL DIR_EMPTY (0r!)
+# detector from Probe-192b (kumasn/birnsb/fisker/gumbth/invsnh/parchb):
+#   - #527 pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long
+#          (Elliptic F(phi, 0.95) + Fisk-Erf odd warp on causal MACD dev,
+#           FU 15:00->17:30 NOFX4 DN45 fade long, native h=60m, DIR_EMPTY 0r!)
+# ---------------------------------------------------------------------------
+
+
+def _ellip_f13_192(u: float) -> float:
+    """Incomplete elliptic integral F(pi*u, m=0.95) residual via 14-point midpoint rule."""
+    phi = math.pi * u
+    tot = 0.0
+    m = 14
+    for j in range(m):
+        t = phi * (j + 0.5) / m
+        tot += 1.0 / math.sqrt(max(0.04, 1.0 - 0.95 * (math.sin(t) ** 2)))
+    return (phi * tot / m) - 1.94 * u
+
+
+def _mcellip13_from_rets(rets_by_em: Mapping[int, float], min_bars: int = 8) -> float | None:
+    """Elliptic-F(phi,0.95) phase-modulated Fisk-Erf odd warp on causal MACD dev (Probe-192b)."""
+    vals = _prep_pure_rets_139(rets_by_em, min_bars)
+    if vals is None or len(vals) < 9:
+        return None
+    z = _znorm_156(_mac_vec_162(vals))
+    if z is None or len(z) < 8:
+        return None
+    n = len(z)
+    us = [i / (n - 1) for i in range(n)]
+    ws = _norm_rms_177([_ellip_f13_192(u) for u in us], n)
+    out = sum(
+        math.cos(
+            (6.8 * math.pi * (u ** 0.79) - 2.0 * w)
+            + 2.55
+            * (
+                (1.0 if x >= 0.0 else -1.0)
+                * (1.0 - 1.0 / (1.0 + (0.88 * abs(x)) ** 1.65))
+                * (0.85 + 0.23 * math.erf(1.15 * abs(x)))
+            )
+        )
+        for u, w, x in zip(us, ws, z, strict=True)
+    ) / n
+    return float(out) if math.isfinite(out) else None
+
+
+def evaluate_pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 15.0,
+    max_pd_eoil_dom_mcellip13: float = -0.12324,
+    min_drop_bps: float = 45.0,
+    max_drop_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Evaluate zero-weight Iter 192 MCELLIP13 (Elliptic F(phi,0.95) Probe-192b, DIR_EMPTY 0r!, 4/4 BR+, native h=60m!): FORTS 15:00->17:30 NOFX4 DN45 fade long (h=60m).
+
+    ONLY1M BASE=EX_U(fri_mxri_L:0) n=33(25d,17d+): ALL +30.65 med +25.0 TR +38.7 OOS +19.7 WR 71.4% PF 2.67 t=+2.94 w5 D=0.39 P0=0.9910 y3=True ttl=5:+21.7(80%).
+    ALL6 n=37 +24.13 oo=+18.0 w5 y3=True; 4/4 CTRL=[-16.6/-20.2/-12.2/-52.1]; 2x=+19.91(w4); d+10m=+20.57(w4); dr2=+17.43 dr3=+14.24; LODO_MIN=+22.46 LOTO_MIN=+26.03; CH 5m @1730: n=30 TP=3 FP=3 FN=0 TN=24 (A=90.0%, R=100.0%, c=+0.8002).
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long",
+        direction="long",
+        anchor_min_end=900,
+        cur_min_end=1050,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_drop_bps,
+        max_abs_res_bps_exclusive=max_drop_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_e_sec_minus_sec_from_fn_143(
+            bars_by_inst,
+            d,
+            _ALPHA_LAB_E_OIL_TQBR,
+            _ALPHA_LAB_E_DOM_TQBR,
+            _mcellip13_from_rets,
+            min_a=5,
+            min_b=2,
+        ),
+        op_ge=False,
+        thr=max_pd_eoil_dom_mcellip13,
+        scale_div=0.12324,
+        target_mult=1.006,
+        stop_mult=0.994,
+        res_up=False,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="17:30 МСК NOFX4 prev MCELLIP13 Elliptic-F E_OIL−E_DOM",
+        horizon_note="откат (лонг, 60м до 18:30; DIR_EMPTY 0r, y3=True, 4/4 BR+, 4/4 CTRL, ttl=5:+21.7, CH A=90.0% R=100.0%)",
+    )

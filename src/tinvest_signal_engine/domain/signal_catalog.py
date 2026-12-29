@@ -3262,6 +3262,11 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "HLWEBD4 (параболический цилиндр Вебера D_4 на кривой размаха high-low, Probe-171, Итерация 190, 0 весов, не-ЦБ будни, y3=True, 4/4 BR+, native h=60m!) FORTS 15:00→17:40 МСК NOFX4 UP45 LONG: prev HLWEBD4 HV25−F_SV ≤ -0.14667, AIR ∈ [+45, +500) б.п. (CONT→LONG, удержание 60м до 18:40 МСК). ONLY1M BASE n=71(55d,30d+): ALL +19.41 med +8.2 TR +15.4 OOS +25.2 WR 55.2% PF 3.74 t=+2.48 w5 D=0.43 P0=0.9490 y3=True ttl=7:+3.1(57%). EX_U(ddsinin1:11): rem=60/71 +11.51 tr=+7.3 oo=+17.9 w4 y3=True; 4/4 BR+; 4/4 CTRL all<0; CH 5m parity @1740: A=85.7% corr=+0.8716.",
     ),
+    "pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "MCELLIP13 (неполный эллиптический интеграл F(pi*u, m=0.95) с Fisk-Erf нечётной фазовой деформацией на каузальном осцилляторе MACD, Probe-192b, Итерация 192, 0 весов, не-ЦБ будни, DIR_EMPTY 0r!, y3=True, 4/4 BR+, native h=60m!) FORTS 15:00→17:30 МСК NOFX4 DN45 LONG: prev MCELLIP13 E_OIL−E_DOM ≤ -0.12324, AIR ∈ (-500, -45] б.п. (FADE→LONG, удержание 60м до 18:30 МСК). ONLY1M BASE=EX_U(fri_mxri_L:0) n=33(25d,17d+): ALL +30.65 med +25.0 TR +38.7 OOS +19.7 WR 71.4% PF 2.67 t=+2.94 w5 D=0.39 P0=0.9910 y3=True (24:+38.8/25:+47.7/26:+17.2) ttl=5:+21.7(80%). ALL6 n=37 +24.13 oo=+18.0 w5 y3=True; 4/4 CTRL=[-16.6/-20.2/-12.2/-52.1]; 2x=+19.91(w4); d+10m=+20.57(w4); dr2=+17.43 dr3=+14.24; LODO_MIN=+22.46 LOTO_MIN=+26.03; CH 5m parity @1730: n=30 TP=3 FP=3 FN=0 TN=24 (A=90.0%, R=100.0%, corr=+0.8002).",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
