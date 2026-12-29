@@ -2842,3 +2842,117 @@ def test_corp_hy_cmom60_absorb_long_fires_and_guards() -> None:
     assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None, peer_g4_by_date=g_nc, peer_cmom60_by_date=c_nc) is None
     b_du, r_du, g_du, c_du = _make_corp_hy_cmom60_fixture(last_dur=1100.0, prev_dur=1101.0)
     assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_du, rgbi_bars=r_du, coupon_pct=16.0, peer_g4_by_date=g_du, peer_cmom60_by_date=c_du) is None
+
+
+def test_corp_cmom60_gspread_pullback_long_fires_and_guards() -> None:
+    sig = "bond_corp_cmom60_gspread_pullback_long"
+    fn = bond_lab_patterns.detect_bond_corp_cmom60_gspread_pullback_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    # Reuse fixture with a red last candle too (verifies NOABS: no absorption candle requirement!).
+    bars, rgbi, _, _ = _make_corp_hy_cmom60_fixture(
+        last_open=99.2,
+        last_high=99.3,
+        last_low=98.7,
+        last_close=98.8,
+        last_yld=17.5,
+        last_val=55_000_000.0,
+    )
+    d_lag = bars[-2].ts.date()
+    d_p6 = bars[-7].ts.date()
+    peer_g4 = {
+        d_p6: {"RU000A10HY01": ("ISS_A", 1.70)},
+        d_lag: {"RU000A10HY01": ("ISS_A", 1.88)},  # IG works too, dg4_5d = +0.18 >= +0.10
+    }
+    cands = detect_bond_lab_candidates(
+        "RU000A10HY01",
+        "RU000A10HY01_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="РЖД 1Р-60R",
+        coupon_pct=16.0,
+        duration_days=500.0,
+        days_to_maturity=600,
+        peer_g4_by_date=peer_g4,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Backward-compatible None peer_g4_by_date -> None
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", bars, rgbi_bars=rgbi, coupon_pct=16.0) is None
+    # Insufficient pullback (dg4_5d < 0.10) -> None
+    assert fn(
+        "RU000A10HY01",
+        "RU000A10HY01_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        coupon_pct=16.0,
+        peer_g4_by_date={d_p6: {"RU000A10HY01": ("ISS_A", 1.80)}, d_lag: {"RU000A10HY01": ("ISS_A", 1.88)}},
+    ) is None
+    # Jump > 2.0 pp (data anomaly) -> None
+    assert fn(
+        "RU000A10HY01",
+        "RU000A10HY01_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        coupon_pct=16.0,
+        peer_g4_by_date={d_p6: {"RU000A10HY01": ("ISS_A", 1.00)}, d_lag: {"RU000A10HY01": ("ISS_A", 3.50)}},
+    ) is None
+    # Distress g4 > 5.5 -> None
+    assert fn(
+        "RU000A10HY01",
+        "RU000A10HY01_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        coupon_pct=16.0,
+        peer_g4_by_date={d_p6: {"RU000A10HY01": ("ISS_A", 5.40)}, d_lag: {"RU000A10HY01": ("ISS_A", 5.65)}},
+    ) is None
+    # Strictly lagged: current bar g4 is ignored if prev/p6 are absent
+    assert fn(
+        "RU000A10HY01",
+        "RU000A10HY01_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        coupon_pct=16.0,
+        peer_g4_by_date={bars[-1].ts.date(): {"RU000A10HY01": ("ISS_A", 3.00)}, d_p6: {"RU000A10HY01": ("ISS_A", 1.70)}},
+    ) is None
+    # Negative cmom60 rejected
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+
+    base = datetime(2026, 7, 1, tzinfo=UTC)
+    bars_dn: list[BondDailyBar] = []
+    rgbi_dn: list[DailyBar] = []
+    px, rg_c = 100.0, 110.0
+    for i in range(66):
+        ts = base + timedelta(days=i)
+        rg_ret = 0.30 if i % 2 == 0 else -0.30
+        rg_c *= 1.0 + rg_ret / 100.0
+        b_open = px
+        b_close = px * (1.0 + (0.20 * rg_ret - 0.04) / 100.0)
+        px = b_close
+        bars_dn.append(BondDailyBar(ts=ts, open=b_open, high=max(b_open, b_close) + 0.05, low=min(b_open, b_close) - 0.05, close=b_close, volume=1000.0, value_rub=50_000_000.0, yield_close=17.5, duration_days=500.0, coupon_pct=16.0))
+        rgbi_dn.append(DailyBar(ts=ts, open=rg_c, high=rg_c + 0.1, low=rg_c - 0.1, close=rg_c, volume=0.0))
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", tuple(bars_dn), rgbi_bars=tuple(rgbi_dn), coupon_pct=16.0, peer_g4_by_date=peer_g4) is None
+    # Guards: TQOB, CNY, yld>20, <40M, RGBI drop, date shift, missing coupon, dur out of bounds, short bars
+    assert fn("RU000A10HY01", "RU000A10HY01_TQOB", bars, rgbi_bars=rgbi, coupon_pct=16.0, peer_g4_by_date=peer_g4) is None
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", bars, rgbi_bars=rgbi, alias="БОНД CNY", coupon_pct=16.0, peer_g4_by_date=peer_g4) is None
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", bars[-40:], rgbi_bars=rgbi, coupon_pct=16.0, peer_g4_by_date=peer_g4) is None
+    b_y, r_y, _, _ = _make_corp_hy_cmom60_fixture(last_yld=21.5)
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_y, rgbi_bars=r_y, coupon_pct=16.0, peer_g4_by_date=peer_g4) is None
+    b_lv, r_lv, _, _ = _make_corp_hy_cmom60_fixture(last_val=35_000_000.0)
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_lv, rgbi_bars=r_lv, coupon_pct=16.0, peer_g4_by_date=peer_g4) is None
+    b_rg, r_rg, _, _ = _make_corp_hy_cmom60_fixture(rgbi_last_drop_pct=-1.2)
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_rg, rgbi_bars=r_rg, coupon_pct=16.0, peer_g4_by_date=peer_g4) is None
+    b_ms, r_ms, _, _ = _make_corp_hy_cmom60_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_ms, rgbi_bars=r_ms, coupon_pct=16.0, peer_g4_by_date=peer_g4) is None
+    b_nc, r_nc, _, _ = _make_corp_hy_cmom60_fixture(coupon_pct=None)
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None, peer_g4_by_date=peer_g4) is None
+    b_du, r_du, _, _ = _make_corp_hy_cmom60_fixture(last_dur=1100.0, prev_dur=1101.0)
+    assert fn("RU000A10HY01", "RU000A10HY01_TQCB", b_du, rgbi_bars=r_du, coupon_pct=16.0, peer_g4_by_date=peer_g4) is None
