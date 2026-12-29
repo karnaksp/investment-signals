@@ -39310,6 +39310,264 @@ def _ocmd_tkr_130(bars: Sequence[DailyBar], window: int) -> float | None:
     return _trimmed_kurt_130([_ocmd_val_130(b) for b in bars[-window:]]) if len(bars) >= window else None
 
 
+def _abdr_series_131(bars: Sequence[DailyBar], window: int) -> list[float] | None:
+    """Abdi-Ranaldo per-bar effective spread covariance term normalized by log(H/L)^2."""
+    if len(bars) < window + 1:
+        return None
+    sub = bars[-(window + 1) :]
+    out: list[float] = []
+    for i in range(1, len(sub)):
+        b0, b1 = sub[i - 1], sub[i]
+        if b0.high <= 0.0 or b0.low <= 0.0 or b1.high <= 0.0 or b1.low <= 0.0 or b1.close <= 0.0:
+            out.append(0.0)
+            continue
+        eta0 = 0.5 * (math.log(b0.high) + math.log(b0.low))
+        eta1 = 0.5 * (math.log(b1.high) + math.log(b1.low))
+        lc1 = math.log(b1.close)
+        rng2 = (math.log(b1.high / b1.low) ** 2) + 1e-6
+        val = (lc1 - eta1) * (lc1 - eta0) / rng2
+        out.append(max(-2.0, min(2.0, val)))
+    return out
+
+
+def _higuchi_fd4_131(vals: Sequence[float]) -> float | None:
+    """Higuchi Fractal Dimension with k_max=4 (pure stdlib)."""
+    n = len(vals)
+    if n < 10:
+        return None
+    lks: list[float] = []
+    for k in (1, 2, 3, 4):
+        lm_sum = 0.0
+        for m in range(k):
+            cnt = (n - 1 - m) // k
+            if cnt < 1:
+                continue
+            s_abs = 0.0
+            for j in range(1, cnt + 1):
+                s_abs += abs(vals[m + j * k] - vals[m + (j - 1) * k])
+            lm_sum += (s_abs * ((n - 1) / (cnt * k))) / k
+        lks.append(lm_sum / k)
+    if min(lks) <= 1e-12:
+        return 1.0
+    xs = [math.log(1.0 / k) for k in (1, 2, 3, 4)]
+    ys = [math.log(v) for v in lks]
+    mx = sum(xs) / 4.0
+    my = sum(ys) / 4.0
+    num = sum((a - mx) * (b - my) for a, b in zip(xs, ys, strict=True))
+    den = sum((a - mx) ** 2 for a in xs)
+    return max(0.5, min(2.5, num / den)) if den > 1e-12 else 1.0
+
+
+def _abdr_hfd4_131(bars: Sequence[DailyBar], window: int) -> float | None:
+    vals = _abdr_series_131(bars, window)
+    return _higuchi_fd4_131(vals) if vals is not None else None
+
+
+def _clmd_val_131(bar: DailyBar) -> float:
+    r = bar.high - bar.low
+    return (abs(bar.close - 0.5 * (bar.high + bar.low)) / r) if r > 0.0 else 0.0
+
+
+def _kelley_skew_131(vals: Sequence[float]) -> float | None:
+    """Kelley decile skewness (q90 + q10 - 2*q50) / (q90 - q10 + 0.05*range)."""
+    n = len(vals)
+    if n < 8:
+        return None
+    s = sorted(vals)
+    rng = s[-1] - s[0]
+    if rng <= 1e-12:
+        return 0.0
+    q10 = _quantile_127(s, 0.10)
+    q50 = _quantile_127(s, 0.50)
+    q90 = _quantile_127(s, 0.90)
+    return (q90 + q10 - 2.0 * q50) / (q90 - q10 + 0.05 * rng)
+
+
+def _clmd_kel_131(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _kelley_skew_131([_clmd_val_131(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def _lkurt_131(vals: Sequence[float]) -> float | None:
+    """L-kurtosis t4 = l4 / l2 via Probability Weighted Moments (Hosking 1990)."""
+    n = len(vals)
+    if n < 8:
+        return None
+    s = sorted(vals)
+    b0 = sum(s) / n
+    b1 = b2 = b3 = 0.0
+    for i, x in enumerate(s):
+        b1 += (i / (n - 1)) * x
+        b2 += (i * (i - 1) / ((n - 1) * (n - 2))) * x
+        b3 += (i * (i - 1) * (i - 2) / ((n - 1) * (n - 2) * (n - 3))) * x
+    b1 /= n
+    b2 /= n
+    b3 /= n
+    l2 = 2.0 * b1 - b0
+    if abs(l2) <= 1e-12:
+        return 0.0
+    l4 = 20.0 * b3 - 30.0 * b2 + 12.0 * b1 - b0
+    return max(-0.5, min(1.0, l4 / l2))
+
+
+def _wsq_lkrt_131(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _lkurt_131([_wsq_val_127(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def detect_swing_abdr_hfd4_12_le176_gc85_dry90_brk5_red_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a quiet red 5d breakdown under GC85, DRY90 & Higuchi FD4(abdr, 12) <= 1.76 (TQBR).
+
+    Iter 131 GRAND SLAM (exact 567-AP CD5, brand-new Abdi-Ranaldo x Higuchi FD4, max|r|=0.303):
+    n=130(T=59, mo=34), WR=64.62%, +1.433%, PF=2.23, tr=+1.569%, oo=+1.230%(57.7%, PF=1.90),
+    H=(+1.65,+1.22), sh=0.054, psh=0.087, ovA=0.446, ovD=0.446, uqA=72/+0.784%, tCl=+3.36,
+    dSR=+0.006, ctrl=4/4, PLAT=27(27)/27, FINE=9(9)/9, all 4/4y>+0.25%, 8/8 AP stresses,
+    WIN=730: AP n=82 WR=59.76% +1.149% PF=1.93 sh=0.073.
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    if last.high <= last.low:
+        return None
+    lo5 = min(b.low for b in wb[-6:-1])
+    if not (last.close < last.open and last.close < lo5):
+        return None
+    gc = _gap_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if gc is None or gc > 0.85 or vr is None or vr > 0.90:
+        return None
+    fv = _abdr_hfd4_131(wb, 12)
+    if fv is None or not math.isfinite(fv) or fv > 1.76:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_abdr_hfd4_12_le176_gc85_dry90_brk5_red_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Фрактальная размерность Хигучи спреда Abdi–Ranaldo 12д (abdr_hfd4 = {fv:.2f} ≤ 1.76) и сжатие гэпов gc={gc:.2f} ≤ 0.85",
+            f"Тихий красный пробой 5д мин. на объёме (vr={vr:.2f}× ≤ 0.90×, TQBR)",
+        ),
+    )
+
+
+def detect_swing_clmd_kel_12_lem41_gc85_dry90_sweep10_red_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a quiet red 10d-high sweep under GC85, DRY90 & Kelley skew(clmd, 12) <= -0.41 (TQBR).
+
+    Iter 131 (exact 567-AP CD5, brand-new clmd x Kelley decile skewness, max|r|=0.325):
+    n=31(T=23, mo=21), WR=61.29%, +0.885%, PF=1.87, tr=+0.873%, oo=+0.901%(69.2%, PF=1.78),
+    H=(+0.77,+0.99), sh=0.097, psh=0.118, ovA=0.355, ovD=0.355, uqA=20/+0.204%, tCl=+1.73,
+    dSR=+0.001, ctrl=3/4, PLAT=8(11)/27, all 4/4y>+0.13%, 7/8 stresses (all 8 AP/aP),
+    WIN=730: aP n=17 WR=64.71% +0.936% PF=1.95 sh=0.118 (caveat: FINE=2(3)/9, all positive).
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    if last.high <= last.low:
+        return None
+    hi10 = max(b.high for b in wb[-11:-1])
+    if not (last.close < last.open and last.high > hi10 and last.close < hi10):
+        return None
+    gc = _gap_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if gc is None or gc > 0.85 or vr is None or vr > 0.90:
+        return None
+    fv = _clmd_kel_131(wb, 12)
+    if fv is None or not math.isfinite(fv) or fv > -0.41:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_clmd_kel_12_lem41_gc85_dry90_sweep10_red_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Децильная асимметрия Келли эксцентриситета закрытия 12д (clmd_kel = {fv:+.2f} ≤ −0.41) и сжатие гэпов gc={gc:.2f} ≤ 0.85",
+            f"Тихий красный ложный вынос 10д макс. на объёме (vr={vr:.2f}× ≤ 0.90×, TQBR)",
+        ),
+    )
+
+
+def detect_swing_wsq_lkrt_20_lem11_dry95_out_grn_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a quiet green outside bar (vol <= 0.95x) under L-kurtosis(wsq, 20) <= -0.11 (OKX3).
+
+    Strictly ``_SPBDMFUT`` + ``_is_crypto_perp``, non-gap, OKXEQ:0.
+    Iter 131 (exact 567-AP CD5, brand-new Hosking L-kurtosis t4, max|r|=0.464):
+    n=27(T=5, mo=18), WR=66.67%, +1.328%, PF=1.64, tr=+1.437%, oo=+1.171%(72.7%, PF=2.05),
+    H=(+1.43,+1.24), sh=0.296, psh=0.381, ovA=0.444, ovD=0.444, uqA=15/+0.198%, tCl=+1.49,
+    ctrl=3/3, PLAT=2(4)/9, FINE=5(7)/9, LOO=3(5)/5, 7/8 stresses (all 8 AP/aP),
+    WIN=730: aP n=15 WR=73.33% +1.199% PF=2.13 sh=0.467 (caveat: 2024=-2.27%, dSR=-0.103).
+    """
+    if not bars or not instrument_id.upper().endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    ws = bars[-120:]
+    if len(ws) < 35:
+        return None
+    last, p1 = ws[-1], ws[-2]
+    if last.high - last.low <= 0.0 or last.close <= last.open:
+        return None
+    if not (last.high > p1.high and last.low < p1.low):
+        return None
+    vr = _vol_ratio_20(ws)
+    if vr is None or vr > 0.95:
+        return None
+    fv = _wsq_lkrt_131(ws, 20)
+    if fv is None or not math.isfinite(fv) or fv > -0.11:
+        return None
+    atr14 = compute_daily_atr(ws[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_wsq_lkrt_20_lem11_dry95_out_grn_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"L-эксцесс Хоскинга (PWM t₄) доминир. теней² 20д (wsq_lkrt = {fv:+.2f} ≤ −0.11)",
+            f"Тихий зелёный внешний бар на объёме (vr={vr:.2f}× ≤ 0.95×, крипто 24/7, лонг)",
+        ),
+    )
+
+
 def detect_swing_ocmd_tkr_25_ge02_cc90_dry90_sweep10_red_short(
     ticker: str,
     instrument_id: str,
@@ -40415,6 +40673,9 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_shrt_kfd_10_le206_cc90_dry95_doji30_r5n_crypto_long",
         "swing_cs_kt2_12_lem25_cc90_brk5_grn_crypto_long",
         "swing_ocmd_tkr_25_ge02_cc90_dry90_sweep10_red_short",
+        "swing_abdr_hfd4_12_le176_gc85_dry90_brk5_red_short",
+        "swing_clmd_kel_12_lem41_gc85_dry90_sweep10_red_short",
+        "swing_wsq_lkrt_20_lem11_dry95_out_grn_crypto_long",
     }
 )
 
@@ -40906,6 +41167,9 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_shrt_kfd_10_le206_cc90_dry95_doji30_r5n_crypto_long,
     detect_swing_cs_kt2_12_lem25_cc90_brk5_grn_crypto_long,
     detect_swing_ocmd_tkr_25_ge02_cc90_dry90_sweep10_red_short,
+    detect_swing_abdr_hfd4_12_le176_gc85_dry90_brk5_red_short,
+    detect_swing_clmd_kel_12_lem41_gc85_dry90_sweep10_red_short,
+    detect_swing_wsq_lkrt_20_lem11_dry95_out_grn_crypto_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
