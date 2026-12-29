@@ -634,7 +634,7 @@ def test_postgres_persist_detection_batch_inserts_observations_in_one_unnest() -
     assert len(stored) == 2
     obs_inserts = [q for q in cur_ok.queries if "INSERT INTO detector_observation_outbox" in q[0]]
     assert len(obs_inserts) == 1
-    assert "unnest(" in obs_inserts[0][0]
+    assert "unnest(%s::uuid[], %s::text[], %s::jsonb[])" in obs_inserts[0][0]
     assert len(obs_inserts[0][1][0]) == 3
 
     # Conflict path with mismatched existing payload raises EventReplayConflict.
@@ -655,6 +655,7 @@ def test_postgres_persist_detection_batch_inserts_observations_in_one_unnest() -
     store_bad = PostgresReliableProcessingStore(_FakeConn(cur_bad), signal_table="market_signals")
     with pytest.raises(EventReplayConflict):
         store_bad.persist_detection_batch([ev1, ev2], [b1, b2])
+    assert any("ANY(%s::uuid[])" in q[0] for q in cur_bad.queries)
 
     # Replay path with identical existing payload succeeds.
     from tinvest_signal_engine.adapters.postgres_reliability import (

@@ -534,7 +534,7 @@ class PostgresReliableProcessingStore:
                 observation_id, source_event_id, payload_json
             )
             SELECT *
-            FROM unnest(%s::text[], %s::text[], %s::jsonb[])
+            FROM unnest(%s::uuid[], %s::text[], %s::jsonb[])
             ON CONFLICT (observation_id) DO NOTHING
             RETURNING observation_id
             """,
@@ -548,7 +548,7 @@ class PostgresReliableProcessingStore:
             """
             SELECT observation_id, source_event_id, payload_json
             FROM detector_observation_outbox
-            WHERE observation_id = ANY(%s::text[])
+            WHERE observation_id = ANY(%s::uuid[])
             """,
             (missing_ids,),
         )
