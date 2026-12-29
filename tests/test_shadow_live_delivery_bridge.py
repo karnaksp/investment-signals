@@ -79,6 +79,7 @@ def test_payload_sizing_and_interpretation_for_alpha_lab_signal() -> None:
     )
     assert payload["direction"] == "short"
     assert payload["signal_origin"] == "shadow_promoted"
+    assert payload["outcome_schedule"] == "shadow_evaluator"
     plan = extract_trade_sizing(payload, signal_type="futures_bull_trap_short")
     assert plan is not None
     assert plan.direction == "short"

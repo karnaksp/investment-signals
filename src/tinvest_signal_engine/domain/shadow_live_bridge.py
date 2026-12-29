@@ -153,6 +153,7 @@ def build_bridged_shadow_signal_payload(
         "delivery_status": "delivered",
         "delivery_reason": "shadow_manual_live_bridge",
         "delivery_channel": "realtime",
+        "outcome_schedule": "shadow_evaluator",
         "bridged_at": detected_at.isoformat(),
     }
     if window_notional is not None and math.isfinite(window_notional) and window_notional > 0.0:
