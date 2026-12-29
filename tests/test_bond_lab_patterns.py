@@ -1837,3 +1837,106 @@ def test_ofz_tkt_med_asym_s1100_long_fires_and_guards() -> None:
     assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=8.5) is None
     bars_mis, rgbi_mis = _make_ofz_tkt_med_asym_bars(shift_last_rgbi_days=1)
     assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=8.5) is None
+
+
+def _make_corp_quiet_range_bars(
+    *,
+    hist_half_range: float = 0.12,
+    last_open: float = 99.0,
+    last_high: float = 99.22,
+    last_low: float = 98.95,
+    last_close: float = 99.20,
+    last_val: float = 55_000_000.0,
+    last_yld: float = 16.5,
+    last_dur: float = 520.0,
+    prev_dur: float = 521.0,
+    coupon_pct: float | None = 15.0,
+    rgbi_last: float = 109.0,
+    shift_last_rgbi_days: int = 0,
+):
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+
+    base = datetime(2026, 10, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    count = 24
+    for i in range(count):
+        ts = base + timedelta(days=i)
+        is_last = i == count - 1
+        if is_last:
+            o, h, lo, c = last_open, last_high, last_low, last_close
+            val, yld, dur = last_val, last_yld, last_dur
+        else:
+            o, c = 99.0, 99.02
+            h, lo = 99.0 + hist_half_range, 99.0 - hist_half_range
+            val, yld, dur = 50_000_000.0, 16.5, prev_dur
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=o,
+                high=h,
+                low=lo,
+                close=c,
+                volume=1000.0,
+                value_rub=val,
+                yield_close=yld,
+                duration_days=dur,
+                coupon_pct=coupon_pct,
+            )
+        )
+        rg_c = rgbi_last if is_last else 109.0
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg_c, high=rg_c + 0.1, low=rg_c - 0.1, close=rg_c, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_corp_quiet_range_absorb_long_fires_and_guards() -> None:
+    sig = "bond_corp_quiet_range_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_quiet_range_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi = _make_corp_quiet_range_bars(hist_half_range=0.12)
+    cands = detect_bond_lab_candidates(
+        "RU000A10QRNG",
+        "RU000A10QRNG_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="СберБ 1P10",
+        coupon_pct=15.0,
+        duration_days=520.0,
+        days_to_maturity=600,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Wide 20d range (>0.35%) rejected
+    bars_w, rgbi_w = _make_corp_quiet_range_bars(hist_half_range=0.30)
+    assert fn("RU000A10QRNG", "RU000A10QRNG_TQCB", bars_w, rgbi_bars=rgbi_w, coupon_pct=15.0) is None
+    # No absorption (weak close near low) rejected
+    bars_na, rgbi_na = _make_corp_quiet_range_bars(last_open=99.2, last_high=99.25, last_low=98.9, last_close=98.95)
+    assert fn("RU000A10QRNG", "RU000A10QRNG_TQCB", bars_na, rgbi_bars=rgbi_na, coupon_pct=15.0) is None
+    # Causal yield > 20%, TQOB, FX alias, low coupon, <40M, offer jump, near maturity, RGBI selloff, date shift rejected
+    bars_hy, rgbi_hy = _make_corp_quiet_range_bars(last_yld=21.0)
+    assert fn("RU000A10QRNG", "RU000A10QRNG_TQCB", bars_hy, rgbi_bars=rgbi_hy, coupon_pct=15.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("RU000A10QRNG", "RU000A10QRNG_TQCB", bars, rgbi_bars=rgbi, alias="Полюс CNY", coupon_pct=15.0) is None
+    bars_c4, rgbi_c4 = _make_corp_quiet_range_bars(coupon_pct=4.0)
+    assert fn("RU000A10QRNG", "RU000A10QRNG_TQCB", bars_c4, rgbi_bars=rgbi_c4, coupon_pct=4.0) is None
+    bars_c0, rgbi_c0 = _make_corp_quiet_range_bars(coupon_pct=None)
+    assert fn("RU000A10QRNG", "RU000A10QRNG_TQCB", bars_c0, rgbi_bars=rgbi_c0, coupon_pct=None) is None
+    bars_lv, rgbi_lv = _make_corp_quiet_range_bars(last_val=35_000_000.0)
+    assert fn("RU000A10QRNG", "RU000A10QRNG_TQCB", bars_lv, rgbi_bars=rgbi_lv, coupon_pct=15.0) is None
+    bars_oj, rgbi_oj = _make_corp_quiet_range_bars(prev_dur=900.0)
+    assert fn("RU000A10QRNG", "RU000A10QRNG_TQCB", bars_oj, rgbi_bars=rgbi_oj, coupon_pct=15.0) is None
+    assert fn("RU000A10QRNG", "RU000A10QRNG_TQCB", bars, rgbi_bars=rgbi, coupon_pct=15.0, days_to_maturity=90) is None
+    bars_rg, rgbi_rg = _make_corp_quiet_range_bars(rgbi_last=107.5)
+    assert fn("RU000A10QRNG", "RU000A10QRNG_TQCB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=15.0) is None
+    bars_mis, rgbi_mis = _make_corp_quiet_range_bars(shift_last_rgbi_days=1)
+    assert fn("RU000A10QRNG", "RU000A10QRNG_TQCB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=15.0) is None
