@@ -38936,6 +38936,277 @@ def _uw_spfx_126(bars: Sequence[DailyBar], window: int) -> float | None:
     return _spec_flux_half_126([_uw_val_126(b) for b in bars[-window:]]) if len(bars) >= window else None
 
 
+def _quantile_127(svals: Sequence[float], q: float) -> float:
+    n = len(svals)
+    if n == 0:
+        return 0.0
+    pos = (n - 1) * q
+    lo = int(math.floor(pos))
+    hi = min(n - 1, lo + 1)
+    frac = pos - lo
+    return svals[lo] * (1.0 - frac) + svals[hi] * frac
+
+
+def _avg_ranks_127(vals: Sequence[float]) -> list[float]:
+    n = len(vals)
+    order = sorted(range(n), key=vals.__getitem__)
+    ranks = [0.0] * n
+    i = 0
+    while i < n:
+        j = i
+        while j + 1 < n and vals[order[j + 1]] == vals[order[i]]:
+            j += 1
+        r = 0.5 * (i + j) + 1.0
+        for t in range(i, j + 1):
+            ranks[order[t]] = r
+        i = j + 1
+    return ranks
+
+
+def _rsdr_val_127(b: DailyBar) -> float:
+    if b.high <= b.low or b.low <= 0.0 or b.open <= 0.0 or b.close <= 0.0:
+        return 0.0
+    pk = (math.log(b.high / b.low) ** 2) / (4.0 * math.log(2.0))
+    if pk <= 1e-10:
+        return 0.0
+    rs = (
+        math.log(b.high / b.close) * math.log(b.high / b.open)
+        + math.log(b.low / b.close) * math.log(b.low / b.open)
+    )
+    frac = max(0.0, 1.0 - max(0.0, min(1.0, rs / pk)))
+    sbf = (b.close - b.open) / (b.high - b.low)
+    return sbf * math.sqrt(frac)
+
+
+def _wsq_val_127(b: DailyBar) -> float:
+    r = b.high - b.low
+    if r <= 0.0:
+        return 0.0
+    u = (b.high - max(b.open, b.close)) / r
+    lw = (min(b.open, b.close) - b.low) / r
+    return (u * u - lw * lw) / (u * u + lw * lw + 0.01)
+
+
+def _iqr_log_ratio_127(vals: Sequence[float]) -> float | None:
+    n = len(vals)
+    if n < 10:
+        return None
+    h = n // 2
+    a = sorted(vals[:h])
+    b = sorted(vals[h:])
+    sv = sorted(vals)
+    eps = max(1e-9, 0.05 * (sv[-1] - sv[0]))
+    i1 = _quantile_127(a, 0.75) - _quantile_127(a, 0.25)
+    i2 = _quantile_127(b, 0.75) - _quantile_127(b, 0.25)
+    return math.log((i2 + eps) / (i1 + eps))
+
+
+def _was1_shift_127(vals: Sequence[float]) -> float | None:
+    n = len(vals)
+    if n < 10:
+        return None
+    h = n // 2
+    a = sorted(vals[:h])
+    b = sorted(vals[h:])
+    sv = sorted(vals)
+    iqr = _quantile_127(sv, 0.75) - _quantile_127(sv, 0.25)
+    rng = sv[-1] - sv[0]
+    scale = max(iqr, 0.25 * rng)
+    if scale <= 1e-12:
+        return 0.0
+    m = h
+    tot = 0.0
+    for i in range(m):
+        q = i / max(1, m - 1)
+        tot += abs(_quantile_127(b, q) - _quantile_127(a, q))
+    return (tot / m) / scale
+
+
+def _lepage_stat_127(vals: Sequence[float]) -> float | None:
+    n = len(vals)
+    if n < 10:
+        return None
+    h = n // 2
+    n1, n2 = h, n - h
+    rk = _avg_ranks_127(vals)
+    u2 = sum(rk[h:])
+    mu_u = n2 * (n + 1.0) * 0.5
+    var_u = n1 * n2 * (n + 1.0) / 12.0
+    z_mw = (u2 - mu_u) / math.sqrt(var_u) if var_u > 1e-12 else 0.0
+    ab = [min(r, n + 1.0 - r) for r in rk]
+    s2 = sum(ab[h:])
+    mu_a = sum(ab) * (n2 / n)
+    m_ab = sum(ab) / n
+    v_ab = sum((x - m_ab) ** 2 for x in ab) / max(1, n - 1)
+    var_a = v_ab * (n1 * n2 / n)
+    z_ab = (s2 - mu_a) / math.sqrt(var_a) if var_a > 1e-12 else 0.0
+    return math.sqrt(z_mw * z_mw + z_ab * z_ab)
+
+
+def _rsdr_iqrr_127(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _iqr_log_ratio_127([_rsdr_val_127(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def _rsdr_was1_127(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _was1_shift_127([_rsdr_val_127(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def _wsq_lpg_127(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _lepage_stat_127([_wsq_val_127(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def detect_swing_rsdr_iqrr_12_ge102_cc90_dry90_mstar_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a morning star (vol <= 0.90x) under CLV coil <= 0.90 & RSDR IQR log-ratio >= 1.02 (TQBR).
+
+    Iter 127 (exact 559-AP CD5, brand-new RS-drift body & IQR half-ratio): n=33(T=28), WR=63.64%,
+    +1.258%, PF=1.98, oo=+0.847%(57.1%), H=(+1.32,+1.20), ovA=0.394, ovD=0.394, uqA=20/+0.22%,
+    tCl=+1.26, dSR=+0.009, ctrl=4/4, PLAT=10(20)/27, 7/8 stresses, 730:AP, T2D:AP.
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last, p1, p2 = wb[-1], wb[-2], wb[-3]
+    p2_rng = p2.high - p2.low
+    p1_rng = p1.high - p1.low
+    if (
+        p2.close >= p2.open
+        or p2_rng <= 0.0
+        or abs(p2.close - p2.open) / p2_rng < 0.45
+        or p1_rng <= 0.0
+        or abs(p1.close - p1.open) / p1_rng > 0.35
+        or last.close <= last.open
+        or last.close <= 0.5 * (p2.open + p2.close)
+    ):
+        return None
+    cc = _clv_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if cc is None or cc > 0.90 or vr is None or vr > 0.90:
+        return None
+    fv = _rsdr_iqrr_127(wb, 12)
+    if fv is None or not math.isfinite(fv) or fv < 1.02:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_rsdr_iqrr_12_ge102_cc90_dry90_mstar_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Лог-отношение IQR Rogers–Satchell тела 12д (rsdr_iqrr = {fv:+.2f} ≥ +1.02) и сжатие CLV cc={cc:.2f} ≤ 0.90",
+            f"Утренняя звезда на тихом объёме (vr={vr:.2f}× ≤ 0.90×)",
+        ),
+    )
+
+
+def detect_swing_rsdr_was1_20_le27_dry90_twzr_bot_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a tweezer bottom (vol <= 0.90x) under RSDR Wasserstein-1 half-shift <= 0.27 (TQBR).
+
+    Iter 127 (exact 559-AP CD5, brand-new 1D Wasserstein-1 shift): n=247(T=69), WR=53.04%,
+    +0.403%, PF=1.36, oo=+0.458%(56.6%), H=(+0.45,+0.36), ovA=0.449, ovD=0.397, uqA=136/+0.05%,
+    dSR=+0.005, dDD=+0.50pp, ctrl=3/3, PLAT=2(2)/9, 4/8 stresses, 730:aP.
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last, p1 = wb[-1], wb[-2]
+    tol = 0.002 * max(last.close, 1e-9)
+    if p1.close >= p1.open or last.close <= last.open or abs(last.low - p1.low) > tol:
+        return None
+    vr = _vol_ratio_20(wb)
+    if vr is None or vr > 0.90:
+        return None
+    fv = _rsdr_was1_127(wb, 20)
+    if fv is None or not math.isfinite(fv) or fv > 0.27:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_rsdr_was1_20_le27_dry90_twzr_bot_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Вассерштейн-1 сдвиг Rogers–Satchell тела 20д (rsdr_was1 = {fv:.2f} ≤ 0.27)",
+            f"Пинцет-дно на тихом объёме (vr={vr:.2f}× ≤ 0.90×)",
+        ),
+    )
+
+
+def detect_swing_wsq_lpg_12_ge196_gc85_dry85_brk5_grn_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a green 5d-high breakout (vol <= 0.85x) under GC85 & squared-wick Lepage >= 1.96 (TQBR).
+
+    Iter 127 (exact 559-AP CD5, brand-new Lepage omnibus & squared wick dominance): n=72(T=46),
+    WR=55.56%, +0.409%, PF=1.33, oo=+0.705%(55.2%), H=(+0.47,+0.35), ovA=0.444, ovD=0.417,
+    ctrl=4/4, PLAT=2(5)/27, 4/4y>0, 2/8 stresses, 730:aP.
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    hi5 = max(b.high for b in wb[-6:-1])
+    if last.close <= last.open or last.close <= hi5:
+        return None
+    gc = _gap_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if gc is None or gc > 0.85 or vr is None or vr > 0.85:
+        return None
+    fv = _wsq_lpg_127(wb, 12)
+    if fv is None or not math.isfinite(fv) or fv < 1.96:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_wsq_lpg_12_ge196_gc85_dry85_brk5_grn_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Омнибус-тест Лепажа доминир. теней² 12д (wsq_lpg = {fv:.2f} ≥ 1.96) и сжатие гэпов gc={gc:.2f} ≤ 0.85",
+            f"Зелёный пробой 5д макс. на тихом объёме (vr={vr:.2f}× ≤ 0.85×)",
+        ),
+    )
+
+
 def detect_swing_oh_ks2_20_ge50_gc85_dry80_sweep10_grn_long(
     ticker: str,
     instrument_id: str,
@@ -39782,6 +40053,9 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_bpr_hcos_30_lem31_cc90_dry105_nr4_red_crypto_short",
         "swing_bpr_hcos_25_lem33_bc90_nr7_grn_crypto_long",
         "swing_uw_spfx_15_ge74_dry90_maru_red_crypto_short",
+        "swing_rsdr_iqrr_12_ge102_cc90_dry90_mstar_long",
+        "swing_rsdr_was1_20_le27_dry90_twzr_bot_long",
+        "swing_wsq_lpg_12_ge196_gc85_dry85_brk5_grn_long",
     }
 )
 
@@ -40265,6 +40539,9 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_bpr_hcos_30_lem31_cc90_dry105_nr4_red_crypto_short,
     detect_swing_bpr_hcos_25_lem33_bc90_nr7_grn_crypto_long,
     detect_swing_uw_spfx_15_ge74_dry90_maru_red_crypto_short,
+    detect_swing_rsdr_iqrr_12_ge102_cc90_dry90_mstar_long,
+    detect_swing_rsdr_was1_20_le27_dry90_twzr_bot_long,
+    detect_swing_wsq_lpg_12_ge196_gc85_dry85_brk5_grn_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

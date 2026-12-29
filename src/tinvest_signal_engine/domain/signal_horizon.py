@@ -723,6 +723,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_bpr_hcos_30_lem31_cc90_dry105_nr4_red_crypto_short",
         "swing_bpr_hcos_25_lem33_bc90_nr7_grn_crypto_long",
         "swing_uw_spfx_15_ge74_dry90_maru_red_crypto_short",
+        "swing_rsdr_iqrr_12_ge102_cc90_dry90_mstar_long",
+        "swing_rsdr_was1_20_le27_dry90_twzr_bot_long",
+        "swing_wsq_lpg_12_ge196_gc85_dry85_brk5_grn_long",
     }
     | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
@@ -1326,6 +1329,9 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_bpr_hcos_30_lem31_cc90_dry105_nr4_red_crypto_short": "Косинус половин центра тела (30д, ≤−0.31) × CC90 + DRY105 + красный NR4, крипто (шорт)",
     "swing_bpr_hcos_25_lem33_bc90_nr7_grn_crypto_long": "Косинус половин центра тела (25д, ≤−0.33) × BC90 + зелёный NR7, крипто (лонг)",
     "swing_uw_spfx_15_ge74_dry90_maru_red_crypto_short": "Спектр. поток DFT верхней тени (15д, ≥0.74) + DRY90 + красный марубозу, крипто (шорт)",
+    "swing_rsdr_iqrr_12_ge102_cc90_dry90_mstar_long": "Лог-отношение IQR Rogers–Satchell тела (12д, ≥+1.02) × CC90 + DRY90 + утренняя звезда (лонг)",
+    "swing_rsdr_was1_20_le27_dry90_twzr_bot_long": "Вассерштейн-1 сдвиг Rogers–Satchell тела (20д, ≤0.27) + DRY90 + пинцет-дно (лонг)",
+    "swing_wsq_lpg_12_ge196_gc85_dry85_brk5_grn_long": "Омнибус-тест Лепажа доминир. теней² (12д, ≥1.96) × GC85 + DRY85 + пробой 5д (лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
