@@ -1627,27 +1627,14 @@ def refresh_pattern_confidence_stats(
 
 def run_stack_health_watchdog() -> dict[str, object]:
     """Lightweight health check logging Redis regime freshness, feeds, and LLM spend."""
-    rc = build_redis_client()
-    if rc is None:
-        logger.warning("Stack watchdog: Redis unavailable")
-        return {"redis": "unavailable"}
-    regime = RedisMarketRegimeStore(rc).load_regime()
-    budget = RedisLlmBudgetStore(rc).snapshot()
-    news_hub = RedisNewsHubStore(rc)
-    feeds = news_hub.load_feed_health()
-    clusters = int(rc.zcard(KEY_CLUSTERS_ZSET) or 0)
-    snapshot: dict[str, object] = {
-        "checked_at": datetime.now(tz=UTC).isoformat(),
-        "redis": "ok",
-        "regime_fresh": regime is not None,
-        "news_clusters": clusters,
-        "feeds_ok": sum(1 for v in feeds.values() if v.startswith("ok")),
-        "feeds_total": len(feeds),
-        "llm_used": budget.total_used,
-        "llm_limit": budget.daily_limit,
-        "stats_cache_30d_ttl": int(rc.ttl("stats:channel_perf:obs:30d")),
-        "shadow_audit_fresh": bool(rc.exists("shadow:audit:latest")),
-    }
-    rc.set("stack:watchdog:latest", json.dumps(snapshot, ensure_ascii=False), ex=7200)
-    logger.info("Stack watchdog: %s", json.dumps(snapshot, ensure_ascii=False))
-    return snapshot
+    from tinvest_signal_engine.services.stack_health_watchdog import (
+        run_stack_health_watchdog as _run_watchdog,
+    )
+
+    return _run_watchdog(
+        redis_client_factory=build_redis_client,
+        regime_store_cls=RedisMarketRegimeStore,
+        budget_store_cls=RedisLlmBudgetStore,
+        news_hub_store_cls=RedisNewsHubStore,
+        clusters_zset_key=KEY_CLUSTERS_ZSET,
+    )

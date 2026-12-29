@@ -434,9 +434,12 @@ refresh_pattern_stats_schedule = ScheduleDefinition(
 @op(
     name="run_stack_health_watchdog",
     tags={"component": "watchdog"},
+    retry_policy=RetryPolicy(max_retries=1, delay=15),
 )
 def run_stack_health_watchdog_op(context) -> None:
-    from tinvest_signal_engine.services.phase6_audit import run_stack_health_watchdog
+    from tinvest_signal_engine.services.stack_health_watchdog import (
+        run_stack_health_watchdog,
+    )
 
     snap = run_stack_health_watchdog()
     context.log.info("Watchdog: %s", snap)
