@@ -1537,3 +1537,105 @@ def test_ofz_comp_block_absorb_long_fires_and_guards() -> None:
     assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=9.0) is None
     bars_mis, rgbi_mis = _make_ofz_comp_block_bars(shift_last_rgbi_days=1)
     assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=9.0) is None
+
+
+def _make_corp_updn_asym_bars(
+    *,
+    up_step: float = 0.25,
+    dn_step: float = 0.12,
+    last_val: float = 65_000_000.0,
+    last_dur: float = 550.0,
+    last_yield: float = 16.5,
+    coupon_pct: float | None = 15.0,
+    rgbi_last: float = 109.0,
+    shift_last_rgbi_days: int = 0,
+):
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+
+    base = datetime(2026, 10, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    count = 28
+    px = 99.0
+    for i in range(count):
+        ts = base + timedelta(days=i)
+        is_last = i == count - 1
+        if is_last:
+            # Green hammer absorption with positive up move
+            o, h, lo, c = px - 0.05, px + up_step + 0.05, px - 0.15, px + up_step
+        else:
+            delta = up_step if (i % 2 == 0) else -dn_step
+            new_px = px + delta
+            o, h, lo, c = px, max(px, new_px) + 0.05, min(px, new_px) - 0.05, new_px
+            px = new_px
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=o,
+                high=h,
+                low=lo,
+                close=c,
+                volume=1000.0,
+                value_rub=last_val if is_last else 25_000_000.0,
+                yield_close=last_yield if is_last else 16.6,
+                duration_days=last_dur if is_last else last_dur + 1.0,
+                coupon_pct=coupon_pct,
+                num_trades=120,
+            )
+        )
+        rg_c = rgbi_last if is_last else 109.0
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg_c, high=rg_c + 0.1, low=rg_c - 0.1, close=rg_c, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_corp_updn_asym_absorb_long_fires_and_guards() -> None:
+    sig = "bond_corp_updn_asym_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_updn_asym_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi = _make_corp_updn_asym_bars(up_step=0.25, dn_step=0.12)
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST",
+        "RU000A10TEST_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="Тест 1P1",
+        coupon_pct=15.0,
+        duration_days=550.0,
+        days_to_maturity=700,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 5  # low vol20 <= 0.25
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # High volatility (>0.25%) still fires with score=4 when asymmetry >= 1.3x
+    bars_hv, rgbi_hv = _make_corp_updn_asym_bars(up_step=0.60, dn_step=0.30)
+    hit_hv = fn("RU000A10TEST", "RU000A10TEST_TQCB", bars_hv, rgbi_bars=rgbi_hv, coupon_pct=15.0)
+    assert hit_hv is not None
+    assert hit_hv.confluence_score == 4
+
+    # Weak / negative asymmetry rejected
+    bars_flat, rgbi_flat = _make_corp_updn_asym_bars(up_step=0.15, dn_step=0.15)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars_flat, rgbi_bars=rgbi_flat, coupon_pct=15.0) is None
+    # TQOB, FX alias, yield > 20%, val < 40M, duration out of range, coupon < 5%, RGBI selloff, date shift rejected
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="Тест CNY", coupon_pct=15.0) is None
+    bars_hiy, rgbi_hiy = _make_corp_updn_asym_bars(last_yield=21.5)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars_hiy, rgbi_bars=rgbi_hiy, coupon_pct=15.0) is None
+    bars_lv, rgbi_lv = _make_corp_updn_asym_bars(last_val=35_000_000.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars_lv, rgbi_bars=rgbi_lv, coupon_pct=15.0) is None
+    bars_ld, rgbi_ld = _make_corp_updn_asym_bars(last_dur=1100.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars_ld, rgbi_bars=rgbi_ld, coupon_pct=15.0) is None
+    bars_lc, rgbi_lc = _make_corp_updn_asym_bars(coupon_pct=4.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars_lc, rgbi_bars=rgbi_lc, coupon_pct=4.0) is None
+    bars_rg, rgbi_rg = _make_corp_updn_asym_bars(rgbi_last=107.5)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=15.0) is None
+    bars_mis, rgbi_mis = _make_corp_updn_asym_bars(shift_last_rgbi_days=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=15.0) is None
