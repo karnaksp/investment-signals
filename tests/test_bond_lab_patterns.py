@@ -2382,3 +2382,228 @@ def test_ofz_cgw_vol_cont_s1100_long_fires_and_guards() -> None:
     assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=9.0) is None
     bars_nc, rgbi_nc = _make_ofz_cgw_vol_cont_fixture(coupon_pct=None)
     assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_nc, rgbi_bars=rgbi_nc, coupon_pct=None) is None
+
+
+def _make_corp_gspread_widen_vol_fixture(
+    *,
+    widen_heavy: bool = True,
+    step_abs: float = 0.05,
+    last_yld: float = 17.5,
+    last_dur: float = 550.0,
+    prev_dur: float = 551.0,
+    last_val: float = 60_000_000.0,
+    coupon_pct: float | None = 15.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    dg_jump: float = 0.0,
+):
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+
+    tk = "RU000A10TEST"
+    base = datetime(2026, 9, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    peer_g4: dict = {}
+    count = 30
+    px = 99.0
+    rg_close = 109.0
+    g4 = 2.0
+    for i in range(count):
+        ts = base + timedelta(days=i)
+        is_last = i == count - 1
+        if i > 0:
+            if dg_jump != 0.0 and i == 10:
+                g4 += dg_jump
+            elif i % 2 == 1:
+                g4 += 0.08  # widening
+                b_val = 90_000_000.0 if widen_heavy else 45_000_000.0
+            else:
+                g4 -= 0.08  # tightening
+                b_val = 45_000_000.0 if widen_heavy else 90_000_000.0
+            px += step_abs if i % 2 == 0 else -step_abs
+        else:
+            b_val = 50_000_000.0
+        if dg_jump != 0.0 and i == 10:
+            b_val = 150_000_000.0
+        if is_last:
+            b_val = last_val
+            if rgbi_last_drop_pct != 0.0:
+                rg_close *= 1.0 + rgbi_last_drop_pct / 100.0
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=px,
+                high=px + 0.05,
+                low=px - 0.05,
+                close=px,
+                volume=1000.0,
+                value_rub=b_val,
+                yield_close=last_yld,
+                duration_days=last_dur if is_last else prev_dur,
+                coupon_pct=coupon_pct,
+            )
+        )
+        peer_g4[ts.date()] = {tk: ("TEST", g4)}
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg_close, high=rg_close + 0.1, low=rg_close - 0.1, close=rg_close, volume=0.0))
+    return tk, tuple(bars), tuple(rgbi), peer_g4
+
+
+def test_corp_gspread_widen_vol_long_fires_and_guards() -> None:
+    sig = "bond_corp_gspread_widen_vol_long"
+    fn = bond_lab_patterns.detect_bond_corp_gspread_widen_vol_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    # Low-vol fixture -> confluence_score == 5
+    tk, bars, rgbi, pg4 = _make_corp_gspread_widen_vol_fixture(widen_heavy=True, step_abs=0.05)
+    cands = detect_bond_lab_candidates(
+        tk,
+        f"{tk}_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ТЕСТ БО 01",
+        coupon_pct=15.0,
+        duration_days=550.0,
+        days_to_maturity=700,
+        peer_g4_by_date=pg4,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 5
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Higher-vol fixture -> confluence_score == 4
+    tk_hv, bars_hv, rgbi_hv, pg4_hv = _make_corp_gspread_widen_vol_fixture(widen_heavy=True, step_abs=0.45)
+    hit_hv = fn(tk_hv, f"{tk_hv}_TQCB", bars_hv, rgbi_bars=rgbi_hv, coupon_pct=15.0, peer_g4_by_date=pg4_hv)
+    assert hit_hv is not None
+    assert hit_hv.confluence_score == 4
+
+    # Tightening-heavy (opposite) rejected
+    tk_o, bars_o, rgbi_o, pg4_o = _make_corp_gspread_widen_vol_fixture(widen_heavy=False)
+    assert fn(tk_o, f"{tk_o}_TQCB", bars_o, rgbi_bars=rgbi_o, coupon_pct=15.0, peer_g4_by_date=pg4_o) is None
+    # Guards: missing peer_g4, TQOB, yld>20, CNY, dur>950, <40M, RGBI drop, date shift, missing coupon, short bars
+    assert fn(tk, f"{tk}_TQCB", bars, rgbi_bars=rgbi, coupon_pct=15.0, peer_g4_by_date=None) is None
+    assert fn(tk, f"{tk}_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0, peer_g4_by_date=pg4) is None
+    assert fn(tk, f"{tk}_TQCB", bars, rgbi_bars=rgbi, alias="ТЕСТ CNY", coupon_pct=15.0, peer_g4_by_date=pg4) is None
+    assert fn(tk, f"{tk}_TQCB", bars[:26], rgbi_bars=rgbi, coupon_pct=15.0, peer_g4_by_date=pg4) is None
+    tk_hy, bars_hy, rgbi_hy, pg4_hy = _make_corp_gspread_widen_vol_fixture(last_yld=21.5)
+    assert fn(tk_hy, f"{tk_hy}_TQCB", bars_hy, rgbi_bars=rgbi_hy, coupon_pct=15.0, peer_g4_by_date=pg4_hy) is None
+    tk_ld, bars_ld, rgbi_ld, pg4_ld = _make_corp_gspread_widen_vol_fixture(last_dur=1050.0, prev_dur=1051.0)
+    assert fn(tk_ld, f"{tk_ld}_TQCB", bars_ld, rgbi_bars=rgbi_ld, coupon_pct=15.0, peer_g4_by_date=pg4_ld) is None
+    tk_lv, bars_lv, rgbi_lv, pg4_lv = _make_corp_gspread_widen_vol_fixture(last_val=35_000_000.0)
+    assert fn(tk_lv, f"{tk_lv}_TQCB", bars_lv, rgbi_bars=rgbi_lv, coupon_pct=15.0, peer_g4_by_date=pg4_lv) is None
+    tk_rg, bars_rg, rgbi_rg, pg4_rg = _make_corp_gspread_widen_vol_fixture(rgbi_last_drop_pct=-1.2)
+    assert fn(tk_rg, f"{tk_rg}_TQCB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=15.0, peer_g4_by_date=pg4_rg) is None
+    tk_ms, bars_ms, rgbi_ms, pg4_ms = _make_corp_gspread_widen_vol_fixture(shift_last_rgbi_days=1)
+    assert fn(tk_ms, f"{tk_ms}_TQCB", bars_ms, rgbi_bars=rgbi_ms, coupon_pct=15.0, peer_g4_by_date=pg4_ms) is None
+    tk_nc, bars_nc, rgbi_nc, pg4_nc = _make_corp_gspread_widen_vol_fixture(coupon_pct=None)
+    assert fn(tk_nc, f"{tk_nc}_TQCB", bars_nc, rgbi_bars=rgbi_nc, coupon_pct=None, peer_g4_by_date=pg4_nc) is None
+
+
+def _make_ofz_ret_vol_corr_fixture(
+    *,
+    positive: bool = True,
+    last_dur: float = 700.0,
+    prev_dur: float = 701.0,
+    last_yld: float = 14.5,
+    last_val: float = 60_000_000.0,
+    coupon_pct: float | None = 9.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    last_close_delta: float = -0.25,
+):
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+
+    base = datetime(2026, 9, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    count = 24
+    px = 98.0
+    rg_close = 109.0
+    for i in range(count):
+        ts = base + timedelta(days=i)
+        is_last = i == count - 1
+        if is_last:
+            b_open = px
+            b_close = px + last_close_delta
+            b_val = last_val
+            if rgbi_last_drop_pct != 0.0:
+                rg_close *= 1.0 + rgbi_last_drop_pct / 100.0
+        else:
+            up = i % 2 == 0
+            delta = 0.20 if up else -0.20
+            b_open = px
+            b_close = px + delta
+            px = b_close
+            if positive:
+                b_val = 120_000_000.0 if up else 30_000_000.0
+            else:
+                b_val = 30_000_000.0 if up else 120_000_000.0
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=b_open,
+                high=max(b_open, b_close) + 0.04,
+                low=min(b_open, b_close) - 0.04,
+                close=b_close,
+                volume=1000.0,
+                value_rub=b_val,
+                yield_close=last_yld,
+                duration_days=last_dur if is_last else prev_dur,
+                coupon_pct=coupon_pct,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg_close, high=rg_close + 0.1, low=rg_close - 0.1, close=rg_close, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_ofz_ret_vol_corr_s1100_long_fires_and_guards() -> None:
+    sig = "bond_ofz_ret_vol_corr_s1100_long"
+    fn = bond_lab_patterns.detect_bond_ofz_ret_vol_corr_s1100_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    # Works even on a red current bar (NOABS) with zero curve/HPW/NUMTRADES dependency.
+    bars, rgbi = _make_ofz_ret_vol_corr_fixture(positive=True, last_close_delta=-0.25)
+    cands = detect_bond_lab_candidates(
+        "SU26237RMFS6",
+        "SU26237RMFS6_TQOB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ОФЗ 26237",
+        coupon_pct=9.0,
+        duration_days=700.0,
+        days_to_maturity=800,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Negative correlation (opposite) rejected
+    bars_neg, rgbi_neg = _make_ofz_ret_vol_corr_fixture(positive=False)
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_neg, rgbi_bars=rgbi_neg, coupon_pct=9.0) is None
+    # Guards: non-SU26, TQCB, CNY, dur>1100, <40M, RGBI drop, date shift, missing coupon
+    assert fn("SU29010RMFS4", "SU29010RMFS4_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQCB", bars, rgbi_bars=rgbi, coupon_pct=9.0) is None
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ 33 CNY", coupon_pct=9.0) is None
+    bars_ld, rgbi_ld = _make_ofz_ret_vol_corr_fixture(last_dur=1350.0, prev_dur=1351.0)
+    assert fn("SU26248RMFS3", "SU26248RMFS3_TQOB", bars_ld, rgbi_bars=rgbi_ld, coupon_pct=12.0) is None
+    bars_lv, rgbi_lv = _make_ofz_ret_vol_corr_fixture(last_val=35_000_000.0)
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_lv, rgbi_bars=rgbi_lv, coupon_pct=9.0) is None
+    bars_rg, rgbi_rg = _make_ofz_ret_vol_corr_fixture(rgbi_last_drop_pct=-1.2)
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=9.0) is None
+    bars_mis, rgbi_mis = _make_ofz_ret_vol_corr_fixture(shift_last_rgbi_days=1)
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=9.0) is None
+    bars_nc, rgbi_nc = _make_ofz_ret_vol_corr_fixture(coupon_pct=None)
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_nc, rgbi_bars=rgbi_nc, coupon_pct=None) is None

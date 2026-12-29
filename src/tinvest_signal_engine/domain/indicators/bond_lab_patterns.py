@@ -144,6 +144,8 @@ _BOND_OFZ_SALIENCE_RGBI_S1100_SIGNAL = "bond_ofz_salience_rgbi_s1100_long"
 _BOND_CORP_GSPREAD_AC1_ABSORB_SIGNAL = "bond_corp_gspread_ac1_absorb_long"
 _BOND_CORP_LAMBDA_ASYM_ABSORB_SIGNAL = "bond_corp_lambda_asym_absorb_long"
 _BOND_OFZ_CGW_VOL_CONT_S1100_SIGNAL = "bond_ofz_cgw_vol_cont_s1100_long"
+_BOND_CORP_GSPREAD_WIDEN_VOL_SIGNAL = "bond_corp_gspread_widen_vol_long"
+_BOND_OFZ_RET_VOL_CORR_S1100_SIGNAL = "bond_ofz_ret_vol_corr_s1100_long"
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
 _FORBIDDEN_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
@@ -3312,6 +3314,270 @@ def detect_bond_ofz_cgw_vol_cont_s1100_long(
     )
 
 
+def detect_bond_corp_gspread_widen_vol_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect corporate TQCB with elevated turnover on credit-spread widening days vs tightening days.
+
+    He-Song (2023) / Goldberg-Nozawa (2021) OTC dealer inventory absorption proxy: strictly
+    lagged over the trailing 25 daily bars (excluding current bar bars[-1], |Δg4| <= 2.0,
+    min_len=6 per side), median(value_rub on Δg4 > 0) / median(value_rub on Δg4 < 0) >= 1.40x.
+    No candle absorption gate required (NOABS); reuses peer_g4_by_date with zero scanner edits.
+    Awards confluence_score=5 when trailing 20d return stdev <= 0.25% else 4.
+
+    Validated in Bond Pattern Lab Iteration 19 (Tracks II+IV, 60/40 walk-forward on ALL66 clean
+    fixed-coupon RUB TQCB, fee_bps=25.0 + coupon NKD, next-open entry, exact date-aligned RGBI):
+    TR n=42 (+0.425%, WR=64.3%, PF=2.10, m=6), OOS n=150, WR=80.0%, avg=+0.7215%, PF=5.39
+    across 10/10 months (H1=+0.938%/H2=+0.620%, 20/20 plateau w15..30 x thr 1.20..1.60,
+    60/40bt=+0.862% PF=10.80 m=4, days260=+0.665%, stress+10/+20bps=+0.622%/+0.522%,
+    p_blk=0.0005 vs disjCTRL and OPP<=0.71, ALLCAP identical, ex-SBER=+0.720%,
+    UNIQ=50/150 +0.359%, 2x2 independent vs val_dn/up p_blk=0.0015/0.0020 and vol20<=0.25
+    p_blk=0.0005/0.0005).
+    """
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQCB"):
+        return None
+    if len(bars) < 27 or not rgbi_bars or not peer_g4_by_date:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon < 5.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (150.0 <= dur <= 950.0):
+        return None
+    if last.yield_close is None or not (10.0 <= last.yield_close <= 20.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    # Strictly lagged 25-bar credit-spread widening vs tightening median turnover ratio.
+    vals_widen: list[float] = []
+    vals_tight: list[float] = []
+    for j in range(len(bars) - 26, len(bars) - 1):
+        bj = bars[j]
+        if bj.value_rub <= 0.0:
+            continue
+        d_cur = peer_g4_by_date.get(bj.ts.date(), {}).get(tk)
+        d_prv = peer_g4_by_date.get(bars[j - 1].ts.date(), {}).get(tk)
+        if d_cur is None or d_prv is None:
+            continue
+        dg = float(d_cur[1]) - float(d_prv[1])
+        if abs(dg) > 2.0:
+            continue
+        if dg > 0.0:
+            vals_widen.append(float(bj.value_rub))
+        elif dg < 0.0:
+            vals_tight.append(float(bj.value_rub))
+    if len(vals_widen) < 6 or len(vals_tight) < 6:
+        return None
+    med_tight = statistics.median(vals_tight)
+    if med_tight <= 1e-6:
+        return None
+    widen_tight_ratio = statistics.median(vals_widen) / med_tight
+    if widen_tight_ratio < 1.40:
+        return None
+
+    # Volatility-quality bonus (score=5 when trailing 20d stdev <= 0.25%).
+    rets20: list[float] = []
+    for j in range(len(bars) - 20, len(bars)):
+        prev_c = bars[j - 1].close
+        cur_c = bars[j].close
+        if prev_c > 0.0 and cur_c > 0.0:
+            rets20.append(((cur_c / prev_c) - 1.0) * 100.0)
+    vol20 = statistics.pstdev(rets20) if len(rets20) >= 16 else 99.0
+    score = 5 if vol20 <= 0.25 else 4
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"Поглощение расширения G-спреда 25д: оборот расш./суж.={widen_tight_ratio:.2f}× ≥ 1.40×",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., σ20д={vol20:.2f}%",
+        f"Стабильный RGBI 5д ({rgbi_ret_5d:+.2f}%), оборот {last.value_rub / 1e6:.0f} млн ₽",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_CORP_GSPREAD_WIDEN_VOL_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=score,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
+def detect_bond_ofz_ret_vol_corr_s1100_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect liquid short/mid-duration SU26* OFZ with positive return-log(turnover) correlation.
+
+    Sovereign order-book participation proxy, strictly lagged over trailing 20 daily bars
+    (excludes current bar bars[-1]): corr(dret_t, log(value_rub_t)) >= +0.25. Zero curve,
+    HPW, NUMTRADES, or candle-absorption dependencies. Opposite in sign to corporate OTC TQCB
+    (where corr(dret, log_val) <= -0.25 dominates).
+
+    Validated in Bond Pattern Lab Iteration 19 (Tracks I+IV, 60/40 walk-forward on 30 SU26*,
+    fee_bps=15.0 + coupon NKD, next-open entry, exact date-aligned RGBI): TR n=134 (+0.619%,
+    WR=69.4%, PF=4.27), OOS n=89, WR=89.9%, avg=+0.5286%, PF=13.36 across 10/10 months
+    (H1=+0.513%/H2=+0.548%, 16/16 plateau w15..30 x thr 0.15..0.30, 60/40bt=+0.542% m=11,
+    days260=+0.399%, stress+10/+20bps=+0.429%/+0.329%, p_blk=0.0305 vs disjCTRL, p_blk=0.0005
+    vs OPP<=-0.25, UNIQ=11/89 +0.656% PF=131.15, improves all 5/5 unlevered portfolios
+    PORT21->22: RAW_eq 5.28->5.32, Y20_iA 5.31->5.35, NL4_iA 5.29->5.37, MIX_iA 4.95->5.00,
+    OB_iA 3.83->3.93 Ca 13.37->13.76).
+    """
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQOB") or not tk.startswith("SU26"):
+        return None
+    if len(bars) < 22 or not rgbi_bars:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon <= 0.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (120.0 <= dur <= 1100.0):
+        return None
+    if last.yield_close is None or not (5.0 <= last.yield_close <= 30.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    # Strictly lagged 20-bar Pearson correlation between daily return and log(turnover).
+    rs: list[float] = []
+    lvs: list[float] = []
+    for j in range(len(bars) - 21, len(bars) - 1):
+        prev_c = bars[j - 1].close
+        cur_b = bars[j]
+        if prev_c <= 0.0 or cur_b.close <= 0.0 or cur_b.value_rub <= 0.0:
+            continue
+        rs.append(((cur_b.close / prev_c) - 1.0) * 100.0)
+        lvs.append(math.log(cur_b.value_rub))
+    rv_corr = _pearson_corr(rs, lvs)
+    if rv_corr is None or rv_corr < 0.25:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"Подтверждённое объёмом ралли ОФЗ 20д: corr(ret, log(val))={rv_corr:+.2f} ≥ +0.25",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн. (120–1100 дн.)",
+        f"Стабильный RGBI 5д ({rgbi_ret_5d:+.2f}%), оборот {last.value_rub / 1e6:.0f} млн ₽",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_OFZ_RET_VOL_CORR_S1100_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=4,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 # Bond Pattern Lab registry (populated by autonomous nightly R&D iterations once OOS-gated).
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
@@ -3335,6 +3601,8 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_gspread_ac1_absorb_long,
     detect_bond_corp_lambda_asym_absorb_long,
     detect_bond_ofz_cgw_vol_cont_s1100_long,
+    detect_bond_corp_gspread_widen_vol_long,
+    detect_bond_ofz_ret_vol_corr_s1100_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -3359,6 +3627,8 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_CORP_GSPREAD_AC1_ABSORB_SIGNAL,
         _BOND_CORP_LAMBDA_ASYM_ABSORB_SIGNAL,
         _BOND_OFZ_CGW_VOL_CONT_S1100_SIGNAL,
+        _BOND_CORP_GSPREAD_WIDEN_VOL_SIGNAL,
+        _BOND_OFZ_RET_VOL_CORR_S1100_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -3383,6 +3653,8 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_CORP_GSPREAD_AC1_ABSORB_SIGNAL: "Возвратный режим G-спреда корп. облигации (AC1(Δg4) ≤ -0.15, yld ≤ 20%)",
     _BOND_CORP_LAMBDA_ASYM_ABSORB_SIGNAL: "Асимметрия импакта цены корп. облигации с выкупом (λ_up/λ_dn ≥ 1.50×, yld ≤ 20%)",
     _BOND_OFZ_CGW_VOL_CONT_S1100_SIGNAL: "Высокообъёмное продолжение ОФЗ SU26* (CGW20 ≥ +0.25, 120–1100 дн.)",
+    _BOND_CORP_GSPREAD_WIDEN_VOL_SIGNAL: "Поглощение расширения G-спреда корп. облигации (оборот расш./суж. ≥1.40×, yld ≤ 20%)",
+    _BOND_OFZ_RET_VOL_CORR_S1100_SIGNAL: "Подтверждённое объёмом ралли ОФЗ SU26* (corr(ret, log(val)) ≥ +0.25, 120–1100 дн.)",
 }
 
 
