@@ -2607,3 +2607,106 @@ def test_ofz_ret_vol_corr_s1100_long_fires_and_guards() -> None:
     assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=9.0) is None
     bars_nc, rgbi_nc = _make_ofz_ret_vol_corr_fixture(coupon_pct=None)
     assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_nc, rgbi_bars=rgbi_nc, coupon_pct=None) is None
+
+
+def _make_ofz_low_beta_fixture(
+    *,
+    beta_slope: float = 0.15,
+    last_dur: float = 700.0,
+    prev_dur: float = 701.0,
+    last_yld: float = 14.5,
+    last_val: float = 60_000_000.0,
+    coupon_pct: float | None = 9.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    last_close_delta: float = -0.20,
+    count: int = 24,
+):
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+
+    base = datetime(2026, 9, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    px = 98.0
+    rg_close = 109.0
+    for i in range(count):
+        ts = base + timedelta(days=i)
+        is_last = i == count - 1
+        if is_last:
+            b_open = px
+            b_close = px + last_close_delta
+            if rgbi_last_drop_pct != 0.0:
+                rg_close *= 1.0 + rgbi_last_drop_pct / 100.0
+        else:
+            rg_ret = 0.40 if i % 2 == 0 else -0.40
+            rg_close *= 1.0 + rg_ret / 100.0
+            b_open = px
+            b_close = px * (1.0 + (beta_slope * rg_ret) / 100.0)
+            px = b_close
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=b_open,
+                high=max(b_open, b_close) + 0.04,
+                low=min(b_open, b_close) - 0.04,
+                close=b_close,
+                volume=1000.0,
+                value_rub=last_val if is_last else 50_000_000.0,
+                yield_close=last_yld,
+                duration_days=last_dur if is_last else prev_dur,
+                coupon_pct=coupon_pct,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg_close, high=rg_close + 0.1, low=rg_close - 0.1, close=rg_close, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_ofz_low_beta_rgbi_s1100_long_fires_and_guards() -> None:
+    sig = "bond_ofz_low_beta_rgbi_s1100_long"
+    fn = bond_lab_patterns.detect_bond_ofz_low_beta_rgbi_s1100_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    # Fires even on a red current bar (NOABS) with zero vol/curve/HPW/NUMTRADES dependency.
+    bars, rgbi = _make_ofz_low_beta_fixture(beta_slope=0.15, last_close_delta=-0.20)
+    cands = detect_bond_lab_candidates(
+        "SU26237RMFS6",
+        "SU26237RMFS6_TQOB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ОФЗ 26237",
+        coupon_pct=9.0,
+        duration_days=700.0,
+        days_to_maturity=800,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # High beta (opposite) rejected
+    bars_hi, rgbi_hi = _make_ofz_low_beta_fixture(beta_slope=0.65)
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_hi, rgbi_bars=rgbi_hi, coupon_pct=9.0) is None
+    # Strictly lagged: extreme current-bar jump does not alter lagged beta decision
+    bars_lag, rgbi_lag = _make_ofz_low_beta_fixture(beta_slope=0.15, last_close_delta=3.0)
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_lag, rgbi_bars=rgbi_lag, coupon_pct=9.0) is not None
+    # Guards: short bars, non-SU26, TQCB, CNY, dur>1100, <40M, RGBI drop, date shift, missing coupon
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars[:22], rgbi_bars=rgbi, coupon_pct=9.0) is None
+    assert fn("SU29010RMFS4", "SU29010RMFS4_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQCB", bars, rgbi_bars=rgbi, coupon_pct=9.0) is None
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ 33 CNY", coupon_pct=9.0) is None
+    bars_ld, rgbi_ld = _make_ofz_low_beta_fixture(last_dur=1350.0, prev_dur=1351.0)
+    assert fn("SU26248RMFS3", "SU26248RMFS3_TQOB", bars_ld, rgbi_bars=rgbi_ld, coupon_pct=12.0) is None
+    bars_lv, rgbi_lv = _make_ofz_low_beta_fixture(last_val=35_000_000.0)
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_lv, rgbi_bars=rgbi_lv, coupon_pct=9.0) is None
+    bars_rg, rgbi_rg = _make_ofz_low_beta_fixture(rgbi_last_drop_pct=-1.2)
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=9.0) is None
+    bars_mis, rgbi_mis = _make_ofz_low_beta_fixture(shift_last_rgbi_days=1)
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=9.0) is None
+    bars_nc, rgbi_nc = _make_ofz_low_beta_fixture(coupon_pct=None)
+    assert fn("SU26237RMFS6", "SU26237RMFS6_TQOB", bars_nc, rgbi_bars=rgbi_nc, coupon_pct=None) is None

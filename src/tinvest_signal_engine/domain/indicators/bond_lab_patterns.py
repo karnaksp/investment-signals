@@ -146,6 +146,7 @@ _BOND_CORP_LAMBDA_ASYM_ABSORB_SIGNAL = "bond_corp_lambda_asym_absorb_long"
 _BOND_OFZ_CGW_VOL_CONT_S1100_SIGNAL = "bond_ofz_cgw_vol_cont_s1100_long"
 _BOND_CORP_GSPREAD_WIDEN_VOL_SIGNAL = "bond_corp_gspread_widen_vol_long"
 _BOND_OFZ_RET_VOL_CORR_S1100_SIGNAL = "bond_ofz_ret_vol_corr_s1100_long"
+_BOND_OFZ_LOW_BETA_RGBI_S1100_SIGNAL = "bond_ofz_low_beta_rgbi_s1100_long"
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
 _FORBIDDEN_ALIAS_TOKENS: tuple[str, ...] = ("cny", "usd", "eur", "юан", "дол", "суб")
@@ -3578,6 +3579,128 @@ def detect_bond_ofz_ret_vol_corr_s1100_long(
     )
 
 
+def detect_bond_ofz_low_beta_rgbi_s1100_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect defensive low-beta SU26* OFZ (beta_RGBI <= 0.25 over lagged 20 bars, NOABS).
+
+    Inspired by Frazzini & Pedersen (2014) Betting Against Beta and Israel, Palhares &
+    Richardson (2018) Defensive Fixed-Income factor. Pure stdlib, zero vol/turnover,
+    curve, HPW, or NUMTRADES dependency; exact date-aligned RGBI returns.
+    """
+    _ = (ofz_curve_by_date, ofz_coupons, peer_g4_by_date)
+    if len(bars) < 23 or not rgbi_bars:
+        return None
+    tk = ticker.strip().upper()
+    iid = instrument_id.strip().upper()
+    if not iid.endswith("_TQOB") or not tk.startswith("SU26"):
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon <= 0.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (120.0 <= dur <= 1100.0):
+        return None
+    if last.yield_close is None or not (5.0 <= last.yield_close <= 30.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    cur_date = last.ts.date()
+    rgbi_cur = rgbi_by_date.get(cur_date)
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.6:
+        return None
+
+    # Strictly lagged 20-bar OLS beta to exact date-aligned RGBI daily returns.
+    bx: list[float] = []
+    by: list[float] = []
+    for j in range(len(bars) - 21, len(bars) - 1):
+        prev_b = bars[j - 1]
+        cur_b = bars[j]
+        if prev_b.close <= 0.0 or cur_b.close <= 0.0:
+            continue
+        r0 = rgbi_by_date.get(prev_b.ts.date())
+        r1 = rgbi_by_date.get(cur_b.ts.date())
+        if r0 is None or r1 is None or r0 <= 0.0:
+            continue
+        bx.append(((r1 / r0) - 1.0) * 100.0)
+        by.append(((cur_b.close / prev_b.close) - 1.0) * 100.0)
+    if len(bx) < 15:
+        return None
+    mx = sum(bx) / len(bx)
+    my = sum(by) / len(by)
+    vx = sum((x - mx) ** 2 for x in bx)
+    if vx <= 1e-6:
+        return None
+    beta = sum((x - mx) * (y - my) for x, y in zip(bx, by, strict=True)) / vx
+    if beta > 0.25:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"Защитная низкая бета ОФЗ к RGBI за 20д: β={beta:.2f} ≤ 0.25",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн. (120–1100 дн.)",
+        f"Стабильный RGBI 5д ({rgbi_ret_5d:+.2f}%), оборот {last.value_rub / 1e6:.0f} млн ₽",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_OFZ_LOW_BETA_RGBI_S1100_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=4,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 # Bond Pattern Lab registry (populated by autonomous nightly R&D iterations once OOS-gated).
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
@@ -3603,6 +3726,7 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_ofz_cgw_vol_cont_s1100_long,
     detect_bond_corp_gspread_widen_vol_long,
     detect_bond_ofz_ret_vol_corr_s1100_long,
+    detect_bond_ofz_low_beta_rgbi_s1100_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -3629,6 +3753,7 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_OFZ_CGW_VOL_CONT_S1100_SIGNAL,
         _BOND_CORP_GSPREAD_WIDEN_VOL_SIGNAL,
         _BOND_OFZ_RET_VOL_CORR_S1100_SIGNAL,
+        _BOND_OFZ_LOW_BETA_RGBI_S1100_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -3655,6 +3780,7 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_OFZ_CGW_VOL_CONT_S1100_SIGNAL: "Высокообъёмное продолжение ОФЗ SU26* (CGW20 ≥ +0.25, 120–1100 дн.)",
     _BOND_CORP_GSPREAD_WIDEN_VOL_SIGNAL: "Поглощение расширения G-спреда корп. облигации (оборот расш./суж. ≥1.40×, yld ≤ 20%)",
     _BOND_OFZ_RET_VOL_CORR_S1100_SIGNAL: "Подтверждённое объёмом ралли ОФЗ SU26* (corr(ret, log(val)) ≥ +0.25, 120–1100 дн.)",
+    _BOND_OFZ_LOW_BETA_RGBI_S1100_SIGNAL: "Защитная низкая бета ОФЗ SU26* к RGBI (β20 ≤ 0.25, 120–1100 дн.)",
 }
 
 
