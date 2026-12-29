@@ -2040,3 +2040,120 @@ def test_ofz_salience_rgbi_s1100_long_fires_and_guards() -> None:
     assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=8.5) is None
     bars_mis, rgbi_mis = _make_ofz_salience_bars(shift_last_rgbi_days=1)
     assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=8.5) is None
+
+
+def _make_corp_gspread_ac1_fixture(
+    *,
+    oscillating: bool = True,
+    last_yld: float = 16.5,
+    last_dur: float = 540.0,
+    prev_dur: float = 541.0,
+    last_val: float = 55_000_000.0,
+    coupon_pct: float | None = 15.0,
+    green_absorb: bool = True,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+):
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+
+    base = datetime(2026, 9, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    peer_g4: dict = {}
+    count = 34
+    g_val = 2.0
+    rg_close = 109.0
+    for i in range(count):
+        ts = base + timedelta(days=i)
+        is_last = i == count - 1
+        # Oscillating first-differences yield AC1(Δg4) ~ -1.0; trending steps yield AC1 > 0.
+        if i >= 1:
+            if oscillating:
+                g_val += 0.12 if i % 2 == 0 else -0.12
+            else:
+                g_val += 0.04 + 0.004 * i
+        if is_last and rgbi_last_drop_pct != 0.0:
+            rg_close *= 1.0 + rgbi_last_drop_pct / 100.0
+        b_open = 98.0 if green_absorb else 98.5
+        b_close = 98.4 if green_absorb else 98.1
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=b_open,
+                high=98.5,
+                low=97.9,
+                close=b_close,
+                volume=1000.0,
+                value_rub=last_val if is_last else 50_000_000.0,
+                yield_close=last_yld,
+                duration_days=last_dur if is_last else prev_dur,
+                coupon_pct=coupon_pct,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg_close, high=rg_close + 0.1, low=rg_close - 0.1, close=rg_close, volume=0.0))
+        peer_g4[ts.date()] = {"RU000A10GAC1": ("RZD", g_val)}
+    return tuple(bars), tuple(rgbi), peer_g4
+
+
+def test_corp_gspread_ac1_absorb_long_fires_and_guards() -> None:
+    sig = "bond_corp_gspread_ac1_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_gspread_ac1_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, peer_g4 = _make_corp_gspread_ac1_fixture(oscillating=True)
+    cands = detect_bond_lab_candidates(
+        "RU000A10GAC1",
+        "RU000A10GAC1_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="РЖД 1Р-60R",
+        coupon_pct=15.0,
+        duration_days=540.0,
+        days_to_maturity=600,
+        peer_g4_by_date=peer_g4,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Strictly lagged: perturbing current bar's g4 must NOT alter the decision
+    peer_perturbed = dict(peer_g4)
+    peer_perturbed[bars[-1].ts.date()] = {"RU000A10GAC1": ("RZD", 4.99)}
+    assert (
+        fn(
+            "RU000A10GAC1",
+            "RU000A10GAC1_TQCB",
+            bars,
+            rgbi_bars=rgbi,
+            alias="РЖД 1Р-60R",
+            coupon_pct=15.0,
+            peer_g4_by_date=peer_perturbed,
+        )
+        is not None
+    )
+
+    # Rejects trending/drifting G-spread (AC1 > -0.15), missing peer_g4, TQOB, FX/sub, yld>20%, <40M, red bar, RGBI drop, date shift
+    bars_tr, rgbi_tr, peer_tr = _make_corp_gspread_ac1_fixture(oscillating=False)
+    assert fn("RU000A10GAC1", "RU000A10GAC1_TQCB", bars_tr, rgbi_bars=rgbi_tr, coupon_pct=15.0, peer_g4_by_date=peer_tr) is None
+    assert fn("RU000A10GAC1", "RU000A10GAC1_TQCB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=12.0, peer_g4_by_date=peer_g4) is None
+    assert fn("RU000A10GAC1", "RU000A10GAC1_TQCB", bars, rgbi_bars=rgbi, alias="Полюс CNY", coupon_pct=15.0, peer_g4_by_date=peer_g4) is None
+    bars_hy, rgbi_hy, peer_hy = _make_corp_gspread_ac1_fixture(last_yld=21.5)
+    assert fn("RU000A10GAC1", "RU000A10GAC1_TQCB", bars_hy, rgbi_bars=rgbi_hy, coupon_pct=15.0, peer_g4_by_date=peer_hy) is None
+    bars_lv, rgbi_lv, peer_lv = _make_corp_gspread_ac1_fixture(last_val=35_000_000.0)
+    assert fn("RU000A10GAC1", "RU000A10GAC1_TQCB", bars_lv, rgbi_bars=rgbi_lv, coupon_pct=15.0, peer_g4_by_date=peer_lv) is None
+    bars_red, rgbi_red, peer_red = _make_corp_gspread_ac1_fixture(green_absorb=False)
+    assert fn("RU000A10GAC1", "RU000A10GAC1_TQCB", bars_red, rgbi_bars=rgbi_red, coupon_pct=15.0, peer_g4_by_date=peer_red) is None
+    bars_rg, rgbi_rg, peer_rg = _make_corp_gspread_ac1_fixture(rgbi_last_drop_pct=-1.2)
+    assert fn("RU000A10GAC1", "RU000A10GAC1_TQCB", bars_rg, rgbi_bars=rgbi_rg, coupon_pct=15.0, peer_g4_by_date=peer_rg) is None
+    bars_mis, rgbi_mis, peer_mis = _make_corp_gspread_ac1_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10GAC1", "RU000A10GAC1_TQCB", bars_mis, rgbi_bars=rgbi_mis, coupon_pct=15.0, peer_g4_by_date=peer_mis) is None
+    bars_nc, rgbi_nc, peer_nc = _make_corp_gspread_ac1_fixture(coupon_pct=None)
+    assert fn("RU000A10GAC1", "RU000A10GAC1_TQCB", bars_nc, rgbi_bars=rgbi_nc, coupon_pct=None, peer_g4_by_date=peer_nc) is None
