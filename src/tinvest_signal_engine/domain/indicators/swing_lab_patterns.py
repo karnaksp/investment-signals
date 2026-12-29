@@ -39285,6 +39285,82 @@ def _cs_kt2_129(bars: Sequence[DailyBar], window: int) -> float | None:
     return _kendall_lag_129(vals, 2) if vals is not None else None
 
 
+def _ocmd_val_130(bar: DailyBar) -> float:
+    r = bar.high - bar.low
+    return (abs(0.5 * (bar.open + bar.close) - 0.5 * (bar.high + bar.low)) / r) if r > 0.0 else 0.0
+
+
+def _trimmed_kurt_130(vals: Sequence[float]) -> float | None:
+    n = len(vals)
+    if n < 10:
+        return None
+    s = sorted(vals)
+    k = max(1, n // 10)
+    t = s[k:-k] if n - 2 * k >= 6 else s
+    m = len(t)
+    mu = sum(t) / m
+    v2 = sum((x - mu) ** 2 for x in t) / m
+    if v2 <= 1e-12:
+        return 0.0
+    v4 = sum((x - mu) ** 4 for x in t) / m
+    return (v4 / (v2 * v2)) - 3.0
+
+
+def _ocmd_tkr_130(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _trimmed_kurt_130([_ocmd_val_130(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def detect_swing_ocmd_tkr_25_ge02_cc90_dry90_sweep10_red_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a quiet red 10d-high sweep under CC90, DRY90 & 10%-trimmed excess kurtosis(ocmd,25) >= +0.02 (TQBR).
+
+    Iter 130 (exact 566-AP CD5, brand-new ocmd + trimmed kurtosis max|r|=0.123): n=28(T=25, mo=18),
+    WR=67.86%, +1.644%, PF=2.45, tr=+1.803%, oo=+1.431%(66.7%, PF=1.85), H=(+1.33,+1.96), ovA=0.429,
+    ovD=0.429, uqA=16/+0.04%, tCl=+2.19, dSR=+0.002, ctrl=4/4, PLAT=9(27)/27, all 3/3y>=+1.30%,
+    5/8 stresses (all 8 AP/aP), WIN=730: aP n=17 WR=70.6% +1.865% PF=2.49 sh=0.118.
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    if last.high <= last.low:
+        return None
+    hi10 = max(b.high for b in wb[-11:-1])
+    if not (last.close < last.open and last.high > hi10 and last.close < hi10):
+        return None
+    cc = _clv_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if cc is None or cc > 0.90 or vr is None or vr > 0.90:
+        return None
+    fv = _ocmd_tkr_130(wb, 25)
+    if fv is None or not math.isfinite(fv) or fv < 0.02:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_ocmd_tkr_25_ge02_cc90_dry90_sweep10_red_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"10%-усеч. эксцесс эксцентриситета тела 25д (ocmd_tkr = {fv:+.2f} ≥ +0.02) и сжатие CLV cc={cc:.2f} ≤ 0.90",
+            f"Тихий красный ложный вынос 10д макс. на объёме (vr={vr:.2f}× ≤ 0.90×, TQBR)",
+        ),
+    )
+
+
 def detect_swing_shrt_kfd_10_le206_cc90_dry95_doji30_r5n_crypto_long(
     ticker: str,
     instrument_id: str,
@@ -40338,6 +40414,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_bf_spfx_12_le22_rc90_dry90_brk5_grn_long",
         "swing_shrt_kfd_10_le206_cc90_dry95_doji30_r5n_crypto_long",
         "swing_cs_kt2_12_lem25_cc90_brk5_grn_crypto_long",
+        "swing_ocmd_tkr_25_ge02_cc90_dry90_sweep10_red_short",
     }
 )
 
@@ -40828,6 +40905,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_bf_spfx_12_le22_rc90_dry90_brk5_grn_long,
     detect_swing_shrt_kfd_10_le206_cc90_dry95_doji30_r5n_crypto_long,
     detect_swing_cs_kt2_12_lem25_cc90_brk5_grn_crypto_long,
+    detect_swing_ocmd_tkr_25_ge02_cc90_dry90_sweep10_red_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
