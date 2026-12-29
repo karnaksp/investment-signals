@@ -730,6 +730,7 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_bf_spfx_12_le22_rc90_dry90_brk5_grn_long",
         "swing_shrt_kfd_10_le206_cc90_dry95_doji30_r5n_crypto_long",
         "swing_cs_kt2_12_lem25_cc90_brk5_grn_crypto_long",
+        "swing_ocmd_tkr_25_ge02_cc90_dry90_sweep10_red_short",
     }
     | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
@@ -1340,6 +1341,7 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_bf_spfx_12_le22_rc90_dry90_brk5_grn_long": "Спектр. поток DFT заполнения тела (12д, ≤0.22) × RC90 + DRY90 + пробой 5д (лонг)",
     "swing_shrt_kfd_10_le206_cc90_dry95_doji30_r5n_crypto_long": "Фрактальная размерность Каца нижн. тени/тела (10д, ≤2.06) × CC90 + DRY95 + доджи 5д снижения, крипто (лонг)",
     "swing_cs_kt2_12_lem25_cc90_brk5_grn_crypto_long": "Кендалл-τ лаг-2 спреда Корвина–Шульца (12д, ≤−0.25) × CC90 + пробой 5д, крипто (лонг)",
+    "swing_ocmd_tkr_25_ge02_cc90_dry90_sweep10_red_short": "Эксцентриситет тела (10%-усеч. эксцесс, 25д, ≥+0.02) × CC90 + DRY90 + ложный вынос 10д (TQBR, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
