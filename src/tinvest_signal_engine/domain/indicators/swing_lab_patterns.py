@@ -39231,6 +39231,156 @@ def _bf_spfx_128(bars: Sequence[DailyBar], window: int) -> float | None:
     return _spec_flux_half_126([_bf_val_125(b) for b in bars[-window:]]) if len(bars) >= window else None
 
 
+def _shrt_val_129(b: DailyBar) -> float:
+    r = b.high - b.low
+    if r <= 0.0:
+        return 0.0
+    lw = (min(b.open, b.close) - b.low) / r
+    bf = abs(b.close - b.open) / r
+    return math.log((lw + 0.05) / (bf + 0.05))
+
+
+def _katz_fd_129(vals: Sequence[float]) -> float | None:
+    n = len(vals)
+    if n < 8:
+        return None
+    length = sum(abs(vals[i] - vals[i - 1]) for i in range(1, n))
+    if length <= 1e-12:
+        return 1.0
+    avg_step = length / (n - 1)
+    v0 = vals[0]
+    max_dist = max(abs(v - v0) for v in vals[1:])
+    if max_dist <= 1e-12 or abs(math.log10(max_dist / avg_step)) <= 1e-12:
+        return 1.0
+    return math.log10(n - 1) / (math.log10(n - 1) + math.log10(max_dist / length))
+
+
+def _shrt_kfd_129(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _katz_fd_129([_shrt_val_129(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def _kendall_lag_129(vals: Sequence[float], lag: int) -> float | None:
+    n = len(vals)
+    m = n - lag
+    if m < 6:
+        return None
+    x = vals[:m]
+    y = vals[lag:]
+    conc = 0
+    disc = 0
+    for i in range(m):
+        xi, yi = x[i], y[i]
+        for j in range(i + 1, m):
+            prod = (xi - x[j]) * (yi - y[j])
+            if prod > 0.0:
+                conc += 1
+            elif prod < 0.0:
+                disc += 1
+    den = conc + disc
+    return (conc - disc) / den if den > 0 else 0.0
+
+
+def _cs_kt2_129(bars: Sequence[DailyBar], window: int) -> float | None:
+    vals = _cs_spread_series(bars, window)
+    return _kendall_lag_129(vals, 2) if vals is not None else None
+
+
+def detect_swing_shrt_kfd_10_le206_cc90_dry95_doji30_r5n_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a doji (body <= 0.30) after 5d drop under CC90, DRY95 & Katz FD(shrt,10) <= 2.06 (OKX3 _SPBDMFUT).
+
+    Iter 129 (exact 564-AP CD5, non-gap, OKXEQ:0, brand-new Katz FD max|r|=0.299): n=35(T=5), WR=68.57%,
+    +1.831%, PF=2.46, oo=+0.962%(64.3%), H=(+2.56,+1.15), ovD=0.429, uqA=13/+2.64%, uqD=20/+0.56%,
+    tCl=+2.57, dSR=+0.015, ctrl=3/4, PLAT=3(8)/27, LOO=4(4)/5, all 4/4y>=+0.71%, 6/8 stresses (730:AP).
+    """
+    if not instrument_id.upper().endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    rng = last.high - last.low
+    bf = abs(last.close - last.open) / rng if rng > 0.0 else 0.0
+    if not (bf <= 0.30 and last.close < wb[-6].close):
+        return None
+    cc = _clv_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if cc is None or cc > 0.90 or vr is None or vr > 0.95:
+        return None
+    fv = _shrt_kfd_129(wb, 10)
+    if fv is None or not math.isfinite(fv) or fv > 2.06:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_shrt_kfd_10_le206_cc90_dry95_doji30_r5n_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Фрактальная размерность Каца лог-(нижн.тень/тело) 10д (shrt_kfd = {fv:.2f} ≤ 2.06) и сжатие CLV cc={cc:.2f} ≤ 0.90",
+            f"Доджи после 5д снижения на тихом объёме (vr={vr:.2f}× ≤ 0.95×), крипто-перп",
+        ),
+    )
+
+
+def detect_swing_cs_kt2_12_lem25_cc90_brk5_grn_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a green 5d-high breakout under CC90 & Corwin-Schultz Kendall-tau lag-2(12) <= -0.25 (OKX3 _SPBDMFUT).
+
+    Iter 129 (exact 564-AP CD5, non-gap, OKXEQ:0, Iter 128 Kendall tau-2): n=39(T=5), WR=58.97%,
+    +1.642%, PF=2.29, oo=+0.992%(56.2%), H=(+2.57,+0.77), ovD=0.436, uqA=18/+0.10%, uqD=22/+0.22%,
+    tCl=+1.80, dSR=+0.002, ctrl=3/3, PLAT=7(9)/27, LOO=3(5)/5, all 4/4y>=+0.13%, 6/8 stresses (730:AP).
+    """
+    if not instrument_id.upper().endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    hi5 = max(b.high for b in wb[-6:-1])
+    if last.close <= last.open or last.close <= hi5:
+        return None
+    cc = _clv_coil_5_20(wb)
+    if cc is None or cc > 0.90:
+        return None
+    fv = _cs_kt2_129(wb, 12)
+    if fv is None or not math.isfinite(fv) or fv > -0.25:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_cs_kt2_12_lem25_cc90_brk5_grn_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Кендалл-τ лаг-2 спреда Корвина–Шульца 12д (cs_kt2 = {fv:+.2f} ≤ −0.25) и сжатие CLV cc={cc:.2f} ≤ 0.90",
+            "Зелёный пробой 5д макс. на крипто-перпе",
+        ),
+    )
+
+
 def detect_swing_rasy_lskw_20_ge12_rc90_dry85_piercing_long(
     ticker: str,
     instrument_id: str,
@@ -40186,6 +40336,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_wsq_lpg_12_ge196_gc85_dry85_brk5_grn_long",
         "swing_rasy_lskw_20_ge12_rc90_dry85_piercing_long",
         "swing_bf_spfx_12_le22_rc90_dry90_brk5_grn_long",
+        "swing_shrt_kfd_10_le206_cc90_dry95_doji30_r5n_crypto_long",
+        "swing_cs_kt2_12_lem25_cc90_brk5_grn_crypto_long",
     }
 )
 
@@ -40674,6 +40826,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_wsq_lpg_12_ge196_gc85_dry85_brk5_grn_long,
     detect_swing_rasy_lskw_20_ge12_rc90_dry85_piercing_long,
     detect_swing_bf_spfx_12_le22_rc90_dry90_brk5_grn_long,
+    detect_swing_shrt_kfd_10_le206_cc90_dry95_doji30_r5n_crypto_long,
+    detect_swing_cs_kt2_12_lem25_cc90_brk5_grn_crypto_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
