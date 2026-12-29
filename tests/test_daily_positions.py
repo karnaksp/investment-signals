@@ -220,7 +220,7 @@ def test_daily_bulletin_has_dates_and_quantities_without_fake_quality_or_termina
     assert "2026-10-30 к 2026-10-29" in message
     assert "Золото" in message
     assert "Серебро" in message
-    assert "Чистая позиция: +65; изменение +5" in message
+    assert "Чистая позиция: <b>+65</b>; изменение +5" in message
     assert "качест" not in message.lower()
     assert "терминал" not in message.lower()
     assert "quality_score" not in enriched.payload

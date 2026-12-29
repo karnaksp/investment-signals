@@ -400,7 +400,7 @@ def format_connect_guide_html(bot_username: str = "ost_ap_bot") -> str:
     """Short Russian onboarding guide explaining safe Read-Only T-Invest connection."""
     safe_bot = html.escape((bot_username or "ost_ap_bot").lstrip("@"))
     return (
-        "<b>Подключение портфеля Т-Инвестиций (Read-Only)</b>\n"
+        "<b>🔗 Подключение портфеля Т-Инвестиций (Read-Only)</b>\n"
         "Бот зеркалирует ваш реальный портфель в реальном времени через "
         "<code>PositionsStream</code> — без прав на сделки и вывод средств.\n\n"
         "<b>Как выпустить безопасный ключ:</b>\n"
@@ -428,7 +428,7 @@ def format_connect_success_html(snapshot: BrokerPortfolioSnapshot) -> str:
     ]
     non_cash = [p for p in snapshot.positions if p.instrument_type != "currency"]
     lines = [
-        "<b>Портфель Т-Инвестиций подключён</b>",
+        "<b>✅ Портфель Т-Инвестиций подключён</b>",
         "Права проверены: строго <b>Read-Only</b> (торговля невозможна).",
         f"Стриминг изменений: <b>{html.escape(snapshot.stream_status)}</b> (PositionsStream)",
         "",
@@ -455,7 +455,7 @@ def format_broker_portfolio_html(
     if not is_private_chat:
         non_cash = [p for p in snapshot.positions if p.instrument_type != "currency"]
         return (
-            "<b>Портфель Т-Инвестиций подключён</b>\n"
+            "<b>💼 Портфель Т-Инвестиций подключён</b>\n"
             f"• Позиций в зеркале: <code>{len(non_cash)}</code> · "
             f"статус: <b>{html.escape(snapshot.stream_status)}</b>\n"
             "• Ради приватности суммы, лоты и P&amp;L не публикуются в общем чате.\n"
@@ -471,7 +471,7 @@ def format_broker_portfolio_html(
     }.get(snapshot.stream_status, snapshot.stream_status)
 
     lines = [
-        "<b>Портфель Т-Инвестиций</b>",
+        "<b>💼 Портфель Т-Инвестиций</b>",
         f"<i>{html.escape(status_badge)} · обновлено {_format_sync_msk(snapshot.synced_at)}</i>",
         f"• <b>Всего:</b> <code>{_fmt_rub(snapshot.total_value_rub)}</code>",
         f"• <b>Свободные деньги:</b> <code>{_fmt_rub(snapshot.cash_rub)}</code>",
@@ -572,7 +572,7 @@ def format_position_change_dm_html(change: PortfolioPositionChange) -> str:
     if change.realized_pnl_pct is not None and change.kind in {"REDUCED", "CLOSED"}:
         pnl_part = f"\n• <b>Результат:</b> <code>{signed_float(change.realized_pnl_pct, 2)}%</code>"
     return (
-        f"<b>Т-Инвестиции · {action_ru}</b>\n"
+        f"<b>📌 Т-Инвестиции · {action_ru}</b>\n"
         f"• <b>{tkr}</b> ({side_ru}){acc}\n"
         f"• <b>Объём:</b> {qty_line} по ~<code>{_fmt_price(change.price)}</code>"
         f"{pnl_part}\n"

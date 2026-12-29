@@ -31,7 +31,7 @@ def _fmt_rub(val: float) -> str:
 
 def format_compound_usage_html() -> str:
     return (
-        "<b>Сложный процент и выход из просадки (/compound)</b>\n"
+        "<b>📈 Сложный процент и выход из просадки (/compound)</b>\n"
         "• <code>/compound 500000 5 12</code> — капитал, % в месяц, месяцев\n"
         "• <code>/compound -20%</code> — сколько % нужно для выхода из просадки"
     )

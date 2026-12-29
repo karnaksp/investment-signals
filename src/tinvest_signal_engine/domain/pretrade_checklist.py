@@ -91,7 +91,7 @@ class PretradeChecklistResult:
 
 def format_check_usage_html() -> str:
     return (
-        "<b>Предторговый чек-лист (/check)</b>\n"
+        "<b>✅ Предторговый чек-лист (/check)</b>\n"
         "• <code>/check SBER long</code> — проверка 6 фильтров риска перед покупкой\n"
         "• <code>/check GDH7 short</code> — проверка перед продажей (фьючерсы и акции)"
     )

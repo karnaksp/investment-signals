@@ -608,7 +608,7 @@ def format_market_compass_html(
 ) -> str:
     """Format a crisp, zero-token Telegram HTML /market compass message."""
     lines = [
-        "<b>Компас рынка · MOEX</b>",
+        "<b>🧭 Компас рынка · MOEX</b>",
         f"• <b>Режим:</b> {_EQUITY_LABELS_RU[snapshot.equity_regime]} ({_PHASE_LABELS_RU[snapshot.session_phase]})",
         f"• <b>Валютный контур:</b> {_FX_LABELS_RU[snapshot.fx_contour_regime]}",
     ]

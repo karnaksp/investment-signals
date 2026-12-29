@@ -81,6 +81,8 @@ BOT_MENU_COMMANDS: tuple[tuple[str, str], ...] = (
     ("signals", "Последние доставленные сигналы (/signals SBER 5)"),
     ("catalog", "Каталог отслеживаемых сигналов и как их торговать"),
     ("stats", "Статистика и типы сигналов (/stats 7|14|30)"),
+    ("oi", "Позиции физ/юр лиц MOEX FORTS (/oi SBER)"),
+    ("swing", "Активные среднесрочные свинг-сигналы"),
     ("hours", "Лучшие и шумные часы торговли MOEX"),
     ("weekdays", "Эффективность сигналов по дням недели"),
     ("toptickers", "Лучшие тикеры по отработке сигналов"),
@@ -155,7 +157,7 @@ def _fmt_bps_1(val: float) -> str:
 def format_metals_command_html(quotes: Sequence[GlobalQuote]) -> str:
     metal_symbols = ("GC=F", "SI=F", "PL=F", "PA=F", "HG=F", "BZ=F", "NG=F")
     by_sym = {q.symbol: q for q in quotes}
-    lines = ["<b>Глобальное сырьё и металлы</b>"]
+    lines = ["<b>🪙 Глобальное сырьё и металлы</b>", ""]
     found = False
     for sym in metal_symbols:
         q = by_sym.get(sym)
@@ -180,7 +182,7 @@ def format_rub_command_html(
     *,
     moex_prices: dict[str, object] | None = None,
 ) -> str:
-    lines = ["<b>Валютный контур и рубль</b>"]
+    lines = ["<b>💱 Валютный контур и рубль</b>", ""]
     if regime is not None:
         lines.append(f"• <b>Режим:</b> {html.escape(regime.fx_contour_regime.value)}")
         if regime.rub_change_pct is not None:
@@ -218,7 +220,7 @@ def format_rub_command_html(
 
 
 def format_calendar_command_html(events: Sequence[CalendarEvent]) -> str:
-    lines = ["<b>Календарь MOEX и макро РФ (7 дней)</b>"]
+    lines = ["<b>📅 Календарь MOEX и макро РФ (7 дней)</b>", ""]
     if not events:
         lines.append("• Ближайшие события пока не загружены.")
         return "\n".join(lines)
@@ -269,7 +271,7 @@ def format_health_command_html(
     news_count: int,
     regime: MarketRegimeSnapshot | None,
 ) -> str:
-    lines = ["<b>Состояние системы</b>"]
+    lines = ["<b>🩺 Состояние системы</b>", ""]
     if regime is not None:
         lines.append(f"• <b>Фаза рынка:</b> {html.escape(regime.session_phase.value)}")
         lines.append(f"• <b>Обновление режима:</b> <code>{regime.captured_at.strftime('%H:%M:%S UTC')}</code>")
@@ -298,30 +300,30 @@ def format_help_command_html(bot_username: str) -> str:
     """Format a compact, jargon-free Telegram HTML guide strictly below 4096 chars."""
     safe_bot = html.escape((bot_username or "ost_ap_bot").lstrip("@"))
     return (
-        "<b>Справка по командам</b>\n"
+        "<b>❓ Справка по командам</b>\n"
         "• <code>/menu</code> — меню с кнопками по разделам\n\n"
-        "<b>Рынок и графики</b>\n"
+        "<b>🧭 Рынок и графики</b>\n"
         "• <code>/market</code> · <code>/digest</code> · <code>/pulse</code> · <code>/session</code> — фаза, сводка, настроение и клиринг\n"
         "• <code>/chart SBER 1d</code> · <code>/compare SBER GAZP</code> · <code>/spread</code> · <code>/corr</code> — графики, пары и корреляции\n"
         "• <code>/heatmap</code> · <code>/sectors</code> · <code>/breadth</code> · <code>/movers</code> · <code>/vol</code> · <code>/levels</code> — карта, ширина, пробои\n"
         "• <code>/metals</code> · <code>/rub</code> · <code>/basis</code> · <code>/curve</code> · <code>/divergence</code> · <code>/exp</code> — сырьё, FX, базис, кривые\n"
         "• <code>/news SBER</code> · <code>/calendar</code> · <code>/glossary</code> — новости, календарь, словарь\n\n"
-        "<b>Сигналы и аналитика</b>\n"
+        "<b>📈 Сигналы и аналитика</b>\n"
         "• <code>/signals SBER 5</code> · <code>/swing</code> · <code>/catalog</code> — интрадей, свинг и гид\n"
         "• <code>/stats 14</code> · <code>/hours 14</code> · <code>/weekdays 14</code> · <code>/toptickers</code> · <code>/recap</code> · <code>/snap SBER</code>\n"
         "• <code>/crowd</code> · <code>/oi SBER</code> · <code>/anomalies</code> · <code>/newsspeed</code> · <code>/gaps</code> · <code>/carry</code> — толпа Пульса, позиции MOEX физ/юр, аномалии, скорость новостей, гэпы, кэри\n"
         "• <code>/quiz</code> — викторина «Угадай импульс» по выходным\n\n"
-        "<b>Портфель Т-Инвестиций и риск</b>\n"
+        "<b>💼 Портфель Т-Инвестиций и риск</b>\n"
         "• <code>/connect</code> · <code>/disconnect</code> — Read-Only синхронизация портфеля (в ЛС)\n"
         "• <code>/portfolio</code> — полная сводка портфеля, риска по секторам и алертов\n"
         "• <code>/pos</code> — компактный список открытых позиций и P&amp;L\n"
         "• <code>/watch SBER GD NG</code> · <code>/alert SBER &gt; 305</code> · <code>/note</code> · <code>/journal</code> · <code>/week</code>\n"
         "• <code>/check SBER long</code> · <code>/stress</code> · <code>/riskmap</code> — чек-лист, стресс-тест, карта рисков\n"
         "• <code>/mybrief</code> · <code>/myjournal</code> — личный брифинг и авто-дневник сделок\n\n"
-        "<b>Калькуляторы</b>\n"
+        "<b>🧮 Калькуляторы</b>\n"
         "• <code>/risk 10000</code> · <code>/riskcalc</code> · <code>/rr</code> · <code>/atr SBER</code> · <code>/pivot SBER</code>\n"
         "• <code>/fee</code> · <code>/avg</code> · <code>/pnl</code> · <code>/div</code> · <code>/margin</code> · <code>/tax</code> · <code>/bond</code> · <code>/cbr</code> · <code>/kelly</code> · <code>/compound</code>\n\n"
-        "<b>Вопросы и диагностика</b>\n"
+        "<b>💬 Вопросы и диагностика</b>\n"
         f"• <code>/ask &lt;вопрос&gt;</code>, reply на сигнал или <code>@{safe_bot} &lt;вопрос&gt;</code>\n"
         "• <code>/shadow</code> · <code>/health</code> — Shadow Lab и статус системы"
     )

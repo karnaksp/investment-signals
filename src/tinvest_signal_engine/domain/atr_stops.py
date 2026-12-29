@@ -92,7 +92,7 @@ def _fmt_price(value: float) -> str:
 
 def format_atr_usage_html() -> str:
     return (
-        "<b>Стоп и цели по волатильности (ATR)</b>\n"
+        "<b>📏 Стоп и цели по волатильности (ATR)</b>\n"
         "• Пример: <code>/atr SBER</code> (множитель по умолчанию 1.5×)\n"
         "• С множителем: <code>/atr GAZP 2.0</code> (от 0.25 до 5.0)"
     )

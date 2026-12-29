@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from tinvest_signal_engine.domain.number_format import signed_float
+from tinvest_signal_engine.domain.text_utils import format_score_bar_html
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -222,8 +223,8 @@ def format_pulse_crowd_html(
             else ("🟢" if s.divergence_signal == "CONTRARIAN_LONG" else ("🔥" if s.divergence_signal == "CROWD_HEATED" else "•"))
         )
         lines.append(
-            f"{icon} <b>{html.escape(s.ticker)}</b> — эйфория <b>{s.euphoria_score}/100</b> "
-            f"(+{s.bull_hits}/−{s.bear_hits}, {s.posts_1h} п./ч, {s.velocity_ratio:.1f}x)\n"
+            f"{icon} <b>{html.escape(s.ticker)}</b> {format_score_bar_html(s.euphoria_score, width=8)} "
+            f"<b>{s.euphoria_score}/100</b> (+{s.bull_hits}/−{s.bear_hits}, {s.posts_1h} п./ч, {s.velocity_ratio:.1f}x)\n"
             f"  <i>{html.escape(s.summary_ru)}</i>"
         )
     return "\n".join(lines)

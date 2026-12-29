@@ -13,7 +13,10 @@ from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
 )
 from tinvest_signal_engine.domain.number_format import signed_float
 from tinvest_signal_engine.domain.signal_horizon import canonical_swing_root
-from tinvest_signal_engine.domain.text_utils import format_display_ticker
+from tinvest_signal_engine.domain.text_utils import (
+    format_display_ticker,
+    format_position_bar_html,
+)
 
 # Statistically validated (2y causal SWING & Alpha Lab 30-120m walk-forward) constants.
 FORTS_ZSCORE_WINDOW_DAYS = 60
@@ -575,14 +578,15 @@ def format_oi_overview_html(snapshot: FortsPositioningSnapshot) -> str:
     lines = [
         f"<b>📊 Позиции MOEX FORTS · {html.escape(snapshot.trade_date)}</b>",
         f"Охвачено инструментов: <code>{len(snapshot.items)}</code> (акции РФ + вечные, индексы, сырьё, валюта)",
+        "",
     ]
     if by_long:
         top_l = ", ".join(f"{html.escape(x.canonical_key)} {x.retail_long_pct:.0f}%" for x in by_long[:4])
-        lines.append(f"• Макс. лонг физиков: {top_l}")
+        lines.append(f"• <b>Макс. лонг физиков:</b> {top_l}")
     if by_short:
         top_s = ", ".join(f"{html.escape(x.canonical_key)} {100.0 - x.retail_long_pct:.0f}%" for x in by_short[:4])
-        lines.append(f"• Макс. шорт физиков: {top_s}")
-    lines.append("• Детали по бумаге: <code>/oi SBER</code> · <code>/oi VTBR</code> · <code>/oi MIX</code>")
+        lines.append(f"• <b>Макс. шорт физиков:</b> {top_s}")
+    lines.extend(("", "• Детали по бумаге: <code>/oi SBER</code> · <code>/oi VTBR</code> · <code>/oi MIX</code>"))
     return "\n".join(lines)
 
 
@@ -604,20 +608,24 @@ def format_oi_ticker_html(
         else ""
     )
     jur_dir = "ЛОНГ" if pos.juridical_net > 0 else ("ШОРТ" if pos.juridical_net < 0 else "БАЛАНС")
+    fiz_bar = format_position_bar_html(pos.fiz_long, pos.fiz_short, width=10)
+    jur_bar = format_position_bar_html(pos.jur_long, pos.jur_short, width=10)
     lines = [
         f"<b>👥 Позиции MOEX · {req} ({name_esc})</b> · <code>{html.escape(pos.trade_date)}</code>"
         f"{proxy_note}",
         f"Контракты: <code>{src_esc}</code> · ОИ: <b>{format_compact_contracts(pos.total_oi, signed=False)}</b>",
         "",
+        f"<b>Физлица</b>\n{fiz_bar}",
         (
-            f"• <b>Физлица:</b> Л <code>{format_compact_contracts(pos.fiz_long, signed=False)}</code> "
+            f"   Л <code>{format_compact_contracts(pos.fiz_long, signed=False)}</code> "
             f"({format_compact_contracts(pos.delta_fiz_long)}) · "
             f"Ш <code>{format_compact_contracts(pos.fiz_short, signed=False)}</code> "
             f"({format_compact_contracts(pos.delta_fiz_short)}) · "
             f"доля лонга <b>{pos.retail_long_pct:.1f}%</b>"
         ),
+        f"<b>Юрлица</b>\n{jur_bar}",
         (
-            f"• <b>Юрлица:</b> Л <code>{format_compact_contracts(pos.jur_long, signed=False)}</code> "
+            f"   Л <code>{format_compact_contracts(pos.jur_long, signed=False)}</code> "
             f"({format_compact_contracts(pos.delta_jur_long)}) · "
             f"Ш <code>{format_compact_contracts(pos.jur_short, signed=False)}</code> "
             f"({format_compact_contracts(pos.delta_jur_short)}) · "

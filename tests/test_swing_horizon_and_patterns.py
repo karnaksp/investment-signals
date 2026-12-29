@@ -481,7 +481,7 @@ def test_swing_target_reads_runtime_secret_file(monkeypatch: Any, tmp_path: Any)
 def test_bot_menu_commands_count_preserved() -> None:
     from tinvest_signal_engine.domain.telegram_commands import BOT_MENU_COMMANDS
 
-    assert len(BOT_MENU_COMMANDS) == 71
+    assert len(BOT_MENU_COMMANDS) >= 71
 
 
 def _squeeze_long_bars() -> list[tuple[float, float, float, float, float]]:

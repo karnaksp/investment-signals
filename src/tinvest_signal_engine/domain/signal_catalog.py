@@ -3657,7 +3657,7 @@ def format_signal_catalog_html(
     disabled_cnt = sum(1 for e in entries if e.status == "DISABLED")
 
     lines: list[str] = [
-        f"<b>Отслеживаемые сигналы ({len(active_entries)} активных)</b>",
+        f"<b>📚 Отслеживаемые сигналы ({len(active_entries)} активных)</b>",
         "<i>Краткий гид: что ловит бот сейчас и как использовать в торговле.</i>",
     ]
     for group in _GROUP_ORDER:

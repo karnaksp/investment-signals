@@ -42,7 +42,7 @@ def _fmt_pct_2(val: float) -> str:
 
 def format_snap_usage_html() -> str:
     return (
-        "<b>Сводка по тикеру (/snap)</b>\n"
+        "<b>🔎 Сводка по тикеру (/snap)</b>\n"
         "• <code>/snap SBER</code> — цена, уровни PDH/PDL, позиция, новости и последние сигналы\n"
         "• <code>/snap GDH7</code> — работает для акций TQBR и фьючерсов FORTS"
     )

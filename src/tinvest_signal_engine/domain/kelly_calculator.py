@@ -23,7 +23,7 @@ class KellyResult:
 
 def format_kelly_usage_html() -> str:
     return (
-        "<b>Критерий Келли (/kelly)</b>\n"
+        "<b>🎯 Критерий Келли (/kelly)</b>\n"
         "• <code>/kelly 55 2 1</code> — % побед, ср. прибыль %, ср. убыток %\n"
         "• <code>/kelly</code> — авторасчёт по дневнику <code>/journal</code> (от 5 сделок)"
     )

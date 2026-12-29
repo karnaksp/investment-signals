@@ -122,7 +122,7 @@ def format_metals_parity_html(
 ) -> str:
     rows = compute_global_moex_parity(global_quotes, moex_prices)
     by_sym = {q.symbol: q for q in global_quotes}
-    lines = ["<b>Паритет сырья и металлов · Global vs MOEX</b>"]
+    lines = ["<b>🪙 Паритет сырья и металлов · Global vs MOEX</b>", ""]
     if not rows:
         lines.append("• Котировки обновляются; повторите запрос через минуту.")
         return "\n".join(lines)
@@ -204,7 +204,7 @@ def format_key_levels_html(
         if matched and matched not in ordered_keys:
             ordered_keys.append(matched)
 
-    lines = ["<b>Ключевые уровни дня · PDH / PDL</b>"]
+    lines = ["<b>📐 Ключевые уровни дня · PDH / PDL</b>", ""]
     if not ordered_keys:
         lines.append("• Уровни обновляются из ClickHouse; повторите запрос через минуту.")
         return "\n".join(lines)

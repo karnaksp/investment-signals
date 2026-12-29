@@ -197,12 +197,16 @@ def test_nine_markets_fit_one_message_with_exact_dates_labels_and_directions():
     context = _context()
     message = render_daily_positions_html(comparison_payload(_comparison(), context))
     assert len(message) <= 4096
+    assert "📊 Сырьё · позиции игроков" in message
     assert "Через брокеров" in message
     assert "Напрямую на бирже" in message
     assert "2026-10-30 к 2026-10-29" in message
     assert "2026-10-27 к 2026-10-20" in message
-    assert "Фонды: Л 150 (Δ+10), Ш 50 (Δ−10)" in message
-    assert "Нетто +100 (Δ+20)" in message
+    assert "<b>Фонды</b> · Нетто <b>+100</b> (Δ+20)" in message
+    assert "Л 150 (Δ+10) · Ш 50 (Δ−10)" in message
+    assert "█" in message
+    assert "░" in message
+    assert "75% Л / 25% Ш" in message
     assert "Палладий" in message
     assert "Brent" in message
     assert "Henry Hub" in message
@@ -214,6 +218,21 @@ def test_nine_markets_fit_one_message_with_exact_dates_labels_and_directions():
     # Ordering is not a domain invariant; headings must still use managed money.
     reordered = replace(context.markets[0], groups=tuple(reversed(context.markets[0].groups)))
     render_daily_positions_html(comparison_payload(_comparison(), PositionContext((reordered,))))
+
+
+def test_position_and_score_bar_helpers():
+    from tinvest_signal_engine.domain.text_utils import (
+        format_position_bar_html,
+        format_score_bar_html,
+    )
+
+    assert format_position_bar_html(75, 25, width=8) == "🟢 <code>██████░░</code> <b>75% Л / 25% Ш</b>"
+    assert format_position_bar_html(25, 75, width=8) == "🔴 <code>██░░░░░░</code> <b>25% Л / 75% Ш</b>"
+    assert format_position_bar_html(50, 50, width=8) == "⚪ <code>████░░░░</code> <b>50% Л / 50% Ш</b>"
+    assert format_position_bar_html(0, 0, width=8) == "⚪ <code>░░░░░░░░</code> <b>0% Л / 0% Ш</b>"
+    assert format_score_bar_html(50, width=8) == "<code>████░░░░</code>"
+    assert format_score_bar_html(150, width=8) == "<code>████████</code>"
+    assert format_score_bar_html(-10, width=8) == "<code>░░░░░░░░</code>"
 
 
 def test_different_reporting_dates_are_never_hidden_under_one_weekly_date():

@@ -11,6 +11,7 @@ from tinvest_signal_engine.domain.asset_positions import (
     ASSET_REPORT_VERSION,
     AssetPositionReport,
 )
+from tinvest_signal_engine.domain.text_utils import format_position_bar_html
 
 ASSET_NAMES = {
     "gold": "Золото", "silver": "Серебро", "platinum": "Платина", "palladium": "Палладий",
@@ -91,23 +92,25 @@ def _venue(section: dict) -> str:
 
 
 def render_asset_positions_html(payload: dict) -> str:
-    lines = [f"<b>{ASSET_NAMES[payload['commodity']]} · позиции игроков</b>"]
+    lines = [f"<b>📊 {ASSET_NAMES[payload['commodity']]} · позиции игроков</b>"]
     for section in payload["sections"]:
         cadence = "день" if section["period"] == "daily" else "неделя, с задержкой"
-        lines.extend(("", f"<b>{_venue(section)} · {cadence}</b>", _dates(section)))
+        lines.extend(("", f"<b>{_venue(section)} · {cadence}</b> · <i>{_dates(section)}</i>"))
         group = _display_groups(section)[0]
+        bar = format_position_bar_html(group["longs"], group["shorts"], width=8)
         sentence = f"{_GROUPS[group['category']]}: {group_takeaway(group, section['period']).lower()}"
+        lines.append(bar)
         lines.append(sentence.rstrip(".") + ".")
     if payload["unavailable_sources"]:
-        lines.append("Дополнительные данные недоступны: " + html.escape(", ".join(payload["unavailable_sources"])))
+        lines.append("⚠️ <i>Дополнительные данные недоступны: " + html.escape(", ".join(payload["unavailable_sources"])) + "</i>")
     if payload["source_exchange"] == "MOEX":
-        lines.extend(("", "Лонг пары — валюта против рубля; шорт — рубль против валюты. "
-                      "Доли внутри группы; изменения в контрактах по дневному отчёту биржи. Типы контрактов не суммируются."))
+        lines.extend(("", "<i>Лонг пары — валюта против рубля; шорт — рубль против валюты. "
+                      "Доли внутри группы; изменения в контрактах. Типы контрактов не суммируются.</i>"))
     else:
-        lines.extend(("", "Полосы — доли лонгов и шортов внутри группы, без спредов. "
-                      "Изменения — в контрактах. Биржи не суммируются; позиции производителей могут быть хеджем."))
+        lines.extend(("", "<i>Полосы — доли лонгов и шортов внутри группы, без спредов. "
+                      "Изменения — в контрактах. Биржи не суммируются; позиции производителей могут быть хеджем.</i>"))
     links = [f'<a href="{html.escape(s["source_url"], quote=True)}">{s["source"]}</a>' for s in payload["sections"]]
-    lines.append("Источники: " + " · ".join(links))
+    lines.append("🔗 Источники: " + " · ".join(links))
     caption = "\n".join(lines)
     if len(caption) > 1024:
         raise ValueError("position card caption exceeds Telegram limit")

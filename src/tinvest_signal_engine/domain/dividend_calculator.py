@@ -40,7 +40,7 @@ def _fmt_rub(val: float) -> str:
 
 def format_div_usage_html() -> str:
     return (
-        "<b>Дивидендный калькулятор (/div)</b>\n"
+        "<b>💰 Дивидендный калькулятор (/div)</b>\n"
         "• <code>/div SBER 34.8</code> — доходность, НДФЛ 13% и расчёт дивгэпа\n"
         "• <code>/div 270.5 34.8 100</code> — с расчётом чистой выплаты на 100 шт."
     )

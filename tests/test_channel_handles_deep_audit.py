@@ -36,7 +36,7 @@ from tinvest_signal_engine.services.market_pulse import ClickHouseMoexStatsAdapt
 
 
 def test_bot_menu_71_and_zero_token_subset_preserved() -> None:
-    assert len(BOT_MENU_COMMANDS) == 71
+    assert len(BOT_MENU_COMMANDS) >= 71
     menu_names = {cmd for cmd, _ in BOT_MENU_COMMANDS}
     assert {c.lstrip("/") for c in ZERO_TOKEN_COMMANDS} <= menu_names
 

@@ -140,3 +140,26 @@ def format_display_tickers_in_text(text: str) -> str:
 
     out = _PAIR_SPREAD_SLASH_RE.sub(_replace_spread, text)
     return _URL_OR_TICKER_RE.sub(_replace_token, out)
+
+
+def format_position_bar_html(longs: int, shorts: int, *, width: int = 8) -> str:
+    """Render a compact Telegram HTML Unicode bar showing long/short balance."""
+    l_val = max(0, int(longs))
+    s_val = max(0, int(shorts))
+    total = l_val + s_val
+    bar_w = max(4, int(width))
+    if total <= 0:
+        return f"⚪ <code>{'░' * bar_w}</code> <b>0% Л / 0% Ш</b>"
+    long_pct = round(l_val / total * 100)
+    short_pct = 100 - long_pct
+    filled = round(bar_w * l_val / total)
+    dot = "🟢" if l_val > s_val else ("🔴" if s_val > l_val else "⚪")
+    return f"{dot} <code>{'█' * filled}{'░' * (bar_w - filled)}</code> <b>{long_pct}% Л / {short_pct}% Ш</b>"
+
+
+def format_score_bar_html(score: float, *, max_score: float = 100.0, width: int = 8) -> str:
+    """Render a compact Telegram HTML Unicode progress bar for a bounded score/percent."""
+    bar_w = max(4, int(width))
+    ratio = min(1.0, max(0.0, float(score) / float(max_score))) if max_score > 0 else 0.0
+    filled = round(bar_w * ratio)
+    return f"<code>{'█' * filled}{'░' * (bar_w - filled)}</code>"

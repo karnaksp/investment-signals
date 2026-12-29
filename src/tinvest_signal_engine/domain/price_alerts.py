@@ -100,12 +100,12 @@ def evaluate_alert_trigger(
 def format_alert_list_html(alerts: tuple[PriceAlert, ...]) -> str:
     if not alerts:
         return (
-            "<b>Активных алертов нет</b>\n"
+            "<b>🔔 Активных алертов нет</b>\n\n"
             "• <code>/alert SBER &gt; 305</code> (или <code>выше</code> / <code>ниже</code>)\n"
             "• <code>/alert GDH7 &lt; 3700</code>\n"
             "• <code>/alert MXH7 pdh</code> или <code>/alert SBER pdl</code>"
         )
-    lines = [f"<b>Активные алерты ({len(alerts)}/{MAX_ALERTS})</b>"]
+    lines = [f"<b>🔔 Активные алерты ({len(alerts)}/{MAX_ALERTS})</b>", ""]
     for a in alerts:
         cond_txt = (
             f"≥ {a.target_price:g}" if a.condition == "gt" and a.target_price is not None

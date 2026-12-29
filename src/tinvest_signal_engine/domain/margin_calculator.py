@@ -28,7 +28,7 @@ def _fmt_rub(val: float) -> str:
 
 def format_margin_usage_html() -> str:
     return (
-        "<b>Стоимость плеча (/margin)</b>\n"
+        "<b>⚖️ Стоимость плеча (/margin)</b>\n"
         "• <code>/margin 500000 2 22</code> — объём позиции, плечо, ставка % годовых\n"
         "• <code>/margin 300000 3</code> — ставка по умолчанию 22% годовых"
     )

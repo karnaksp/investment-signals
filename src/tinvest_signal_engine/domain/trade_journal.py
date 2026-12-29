@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from tinvest_signal_engine.domain.text_utils import format_score_bar_html
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -170,15 +172,17 @@ def format_journal_html(
     cnt = int(stats["count"])  # type: ignore[arg-type]
     if cnt == 0:
         return (
-            f"<b>Дневник сделок ({days} дн.)</b>\n"
+            f"<b>📓 Дневник сделок ({days} дн.)</b>\n\n"
             "• Закрытых сделок пока нет.\n"
             "• Когда вы закрываете позицию через <code>/pos close SBER [цена]</code>, она автоматически попадает сюда."
         )
     best: ClosedTrade = stats["best"]  # type: ignore[assignment]
     worst: ClosedTrade = stats["worst"]  # type: ignore[assignment]
+    win_rate = float(stats["win_rate"])  # type: ignore[arg-type]
     lines = [
-        f"<b>Дневник сделок ({days} дн.)</b>",
-        f"• Сделок: <code>{cnt}</code> · Win rate: <code>{float(stats['win_rate']):.0f}%</code>",  # type: ignore[arg-type]
+        f"<b>📓 Дневник сделок ({days} дн.)</b>",
+        "",
+        f"• Сделок: <code>{cnt}</code> · Win rate: {format_score_bar_html(win_rate, width=8)} <code>{win_rate:.0f}%</code>",
         f"• Суммарно: <b>{_fmt_pct_2(float(stats['total_pct']))}</b> · Profit Factor: <code>{float(stats['profit_factor']):.2f}</code>",  # type: ignore[arg-type]
         f"• Ср. плюс: <code>{_fmt_pct_2(float(stats['avg_win']))}</code> · Ср. минус: <code>{_fmt_pct_2(float(stats['avg_loss']))}</code>",  # type: ignore[arg-type]
         f"• Лучшая: <b>{html.escape(best.ticker)}</b> ({_fmt_pct_2(best.pnl_pct)}) · Худшая: <b>{html.escape(worst.ticker)}</b> ({_fmt_pct_2(worst.pnl_pct)})",

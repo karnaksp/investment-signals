@@ -30,6 +30,7 @@ from tinvest_signal_engine.domain.reliable_processing import (
     PreparedSignal,
     SignalRecord,
 )
+from tinvest_signal_engine.domain.text_utils import format_position_bar_html
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -79,27 +80,33 @@ def render_daily_positions_html(payload: dict) -> str:
         return render_commodity_positions_html(payload)
     names = {"au": "Золото · AU", "ag": "Серебро · AG"}
     categories = {"broker_clients": "Через брокеров", "direct_members": "Напрямую на бирже"}
-    lines = ["<b>Металлы · дневные позиции SHFE</b>",
-             f"{html.escape(payload['trading_day'])} к {html.escape(payload['previous_day'])}"]
+    lines = [
+        "<b>📊 Металлы · дневные позиции SHFE</b>",
+        f"<i>{html.escape(payload['trading_day'])} к {html.escape(payload['previous_day'])}</i>",
+    ]
     for product in payload["products"]:
         lines.extend(("", f"<b>{names[product['product']]}</b>"))
         for row in product["groups"]:
             net = row["longs"] - row["shorts"]
             delta = row["long_change"] - row["short_change"]
+            bar = format_position_bar_html(row["longs"], row["shorts"], width=8)
             lines.extend((
-                f"<b>{categories[row['category']]}</b>",
-                f"Лонги: {_number(row['longs'])} ({_change(row['long_change'], row['previous_longs'])})",
-                f"Шорты: {_number(row['shorts'])} ({_change(row['short_change'], row['previous_shorts'])})",
-                f"Лонг/шорт: {_ratio(row['longs'], row['shorts'])} "
+                f"<b>{categories[row['category']]}</b> · {bar}",
+                f"   Лонги: <code>{_number(row['longs'])}</code> ({_change(row['long_change'], row['previous_longs'])})",
+                f"   Шорты: <code>{_number(row['shorts'])}</code> ({_change(row['short_change'], row['previous_shorts'])})",
+                f"   Лонг/шорт: <code>{_ratio(row['longs'], row['shorts'])}</code> "
                 f"(было {_ratio(row['previous_longs'], row['previous_shorts'])})",
-                f"Чистая позиция: {_number(net, signed=True)}; изменение {_number(delta, signed=True)}",
+                f"   Чистая позиция: <b>{_number(net, signed=True)}</b>; изменение {_number(delta, signed=True)}",
             ))
         oi = sum(row["longs"] for row in product["groups"])
         old_oi = sum(row["previous_longs"] for row in product["groups"])
-        lines.append(f"Всего открытых контрактов: {_number(oi)} ({_change(oi - old_oi, old_oi)})")
-    lines.extend(("", "Количество контрактов, все сроки вместе. Чистая позиция = лонги − шорты.",
-                  "Это позиции на китайской бирже. Через брокеров торгуют и физические, и юридические лица.",
-                  f'<a href="{html.escape(payload["source_url"], quote=True)}">SHFE: исходный отчёт</a>'))
+        lines.append(f"• Всего открытых контрактов: <code>{_number(oi)}</code> ({_change(oi - old_oi, old_oi)})")
+    lines.extend((
+        "",
+        "<i>█/░ — доля Л/Ш; количество контрактов, все сроки вместе. Чистая позиция = лонги − шорты. "
+        "Это позиции на китайской бирже. Через брокеров торгуют и физические, и юридические лица.</i>",
+        f'🔗 <a href="{html.escape(payload["source_url"], quote=True)}">SHFE: исходный отчёт</a>',
+    ))
     return "\n".join(lines)
 
 

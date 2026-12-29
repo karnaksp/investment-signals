@@ -75,7 +75,7 @@ def _fmt_pp(val: float) -> str:
 
 def format_cbr_usage_html() -> str:
     return (
-        "<b>Ориентир КС ЦБ и фонды ликвидности (LQDT / TMON)</b>\n"
+        "<b>🏛 Ориентир КС ЦБ и фонды ликвидности (LQDT / TMON)</b>\n"
         "• По умолчанию (14%): <code>/cbr</code>\n"
         "• Своя ставка: <code>/cbr 15</code>\n"
         "• Сравнение с идеей: <code>/cbr 14 20</code> (ставка, ожидаемая доходность % годовых)"

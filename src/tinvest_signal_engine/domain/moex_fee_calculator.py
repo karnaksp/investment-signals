@@ -48,7 +48,7 @@ def _fmt_rub(val: float) -> str:
 
 def format_fee_usage_html() -> str:
     return (
-        "<b>Калькулятор комиссий и НДФЛ (/fee)</b>\n"
+        "<b>💸 Калькулятор комиссий и НДФЛ (/fee)</b>\n"
         "• <code>/fee SBER 100</code> — расчёт по текущей цене (0.04% × 2 + НДФЛ 13%)\n"
         "• <code>/fee 300.5 200 short</code> — расчёт для шорта по своей цене входа"
     )

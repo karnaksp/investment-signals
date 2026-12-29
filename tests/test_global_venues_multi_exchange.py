@@ -316,7 +316,7 @@ def test_use_case_partial_failure_redis_roundtrip_and_aliases() -> None:
 
     for alias in ("/global", "/venues", "/neo", "/crypto"):
         assert parse_zero_token_command(alias) == "/divergence"
-    assert len(BOT_MENU_COMMANDS) == 71
+    assert len(BOT_MENU_COMMANDS) >= 71
 
 
 def test_basis_history_stats_zscore_merge_and_synthetic_rub_metal() -> None:

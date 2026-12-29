@@ -9,6 +9,7 @@ from tinvest_signal_engine.domain.commodity_positions import (
     PositionContext,
     TraderPositionChange,
 )
+from tinvest_signal_engine.domain.text_utils import format_position_bar_html
 
 _MARKETS = {
     "gold": "Золото · COMEX", "silver": "Серебро · COMEX",
@@ -69,66 +70,89 @@ def _net(row: dict) -> str:
 
 def render_commodity_positions_html(payload: dict) -> str:
     markets = payload["weekly_markets"]
-    lines = ["<b>Сырьё · позиции игроков</b>"]
+    lines = ["<b>📊 Сырьё · позиции игроков</b>"]
     if markets:
         leaders = sorted(markets, key=lambda m: abs(
             _funds(m)["longs"] - _funds(m)["shorts"]
             - _funds(m)["previous_longs"] + _funds(m)["previous_shorts"]
         ) / m["open_interest"], reverse=True)[:3]
-        lines.extend(("", "<b>Главные сдвиги фондов за неделю</b>"))
+        lines.extend(("", "<b>🔥 Главные сдвиги фондов за неделю</b>"))
         for market in leaders:
             group = TraderPositionChange(**_funds(market))
             percent = _fmt_signed_float(
                 group.net_change / market["open_interest"] * 100, 1
             ).replace("-", "−").replace(".", ",")
-            lines.append(f"• {_MARKETS[market['commodity']].split(' · ')[0]}: "
-                         f"{_PREFERENCES[group.preference]}; Δнетто {percent}% ОИ")
-    lines.extend(("", "<b>День · SHFE</b>",
-                  f"{payload['trading_day']} к {payload['previous_day']}"))
+            commodity_name = _MARKETS[market["commodity"]].split(" · ")[0]
+            lines.append(
+                f"• <b>{commodity_name}:</b> {_PREFERENCES[group.preference]} · "
+                f"Δнетто {percent}% ОИ"
+            )
+    lines.extend(("", f"<b>🇨🇳 День · SHFE</b> · <i>{payload['trading_day']} к {payload['previous_day']}</i>"))
     categories = {"broker_clients": "Через брокеров", "direct_members": "Напрямую на бирже"}
     for product in payload["products"]:
-        lines.append("<b>" + {"au": "Золото", "ag": "Серебро"}[product["product"]] + "</b>")
+        lines.extend(("", "<b>" + {"au": "Золото", "ag": "Серебро"}[product["product"]] + "</b>"))
         for row in product["groups"]:
-            lines.append(f"{categories[row['category']]}: Л {_quantity(row['longs'])} "
-                         f"(Δ{_quantity(row['long_change'], signed=True)}), "
-                         f"Ш {_quantity(row['shorts'])} (Δ{_quantity(row['short_change'], signed=True)})")
-            lines.append(f"Нетто {_net(row)}")
+            net_val = row["longs"] - row["shorts"]
+            net_chg = net_val - (row["previous_longs"] - row["previous_shorts"])
+            bar = format_position_bar_html(row["longs"], row["shorts"], width=8)
+            lines.append(f"{bar} · <b>{categories[row['category']]}</b>")
+            lines.append(
+                f"Л {_quantity(row['longs'])} (Δ{_quantity(row['long_change'], signed=True)}) · "
+                f"Ш {_quantity(row['shorts'])} (Δ{_quantity(row['short_change'], signed=True)}) · "
+                f"Нетто <b>{_quantity(net_val, signed=True)}</b> (Δ{_quantity(net_chg, signed=True)})"
+            )
     if markets:
-        lines.extend(("", "<b>Неделя · CFTC / ICE</b>"))
         pairs = {(m["trading_day"], m["previous_day"]) for m in markets}
+        weekly_header = "<b>🌎 Неделя · CFTC / ICE</b>"
         if len(pairs) == 1:
             current, previous = next(iter(pairs))
-            lines.append(f"{current} к {previous} · недельные данные")
+            weekly_header += f" · <i>{current} к {previous} · недельные данные</i>"
+        lines.extend(("", weekly_header))
         for market in markets:
             title = _MARKETS[market["commodity"]]
             if len(pairs) > 1:
                 title += f" · {market['trading_day']} к {market['previous_day']}"
-            lines.append(f"<b>{title}</b>")
+            lines.extend(("", f"<b>{title}</b>"))
             groups = {r["category"]: r for r in market["groups"]}
             funds = groups["managed_money"]
-            lines.append(f"Фонды: Л {_quantity(funds['longs'])} "
-                         f"(Δ{_quantity(funds['longs'] - funds['previous_longs'], signed=True)}), "
-                         f"Ш {_quantity(funds['shorts'])} "
-                         f"(Δ{_quantity(funds['shorts'] - funds['previous_shorts'], signed=True)})")
-            lines.append(f"Нетто {_net(funds)}")
-            lines.append(f"Производители/торговцы: {_net(groups['producers_merchants'])}")
+            f_net = funds["longs"] - funds["shorts"]
+            f_chg = f_net - (funds["previous_longs"] - funds["previous_shorts"])
+            bar = format_position_bar_html(funds["longs"], funds["shorts"], width=8)
+            lines.append(
+                f"{bar} · <b>Фонды</b> · Нетто <b>{_quantity(f_net, signed=True)}</b> "
+                f"(Δ{_quantity(f_chg, signed=True)})"
+            )
+            lines.append(
+                f"Л {_quantity(funds['longs'])} "
+                f"(Δ{_quantity(funds['longs'] - funds['previous_longs'], signed=True)}) · "
+                f"Ш {_quantity(funds['shorts'])} "
+                f"(Δ{_quantity(funds['shorts'] - funds['previous_shorts'], signed=True)})"
+            )
+            prod = groups["producers_merchants"]
+            p_net = prod["longs"] - prod["shorts"]
+            p_chg = p_net - (prod["previous_longs"] - prod["previous_shorts"])
+            lines.append(
+                f"Производители/торговцы: {_quantity(p_net, signed=True)} "
+                f"(Δ{_quantity(p_chg, signed=True)})"
+            )
     if payload["unavailable_sources"]:
         unavailable = []
         for source in payload["unavailable_sources"]:
             name, _, commodity = source.partition(":")
             unavailable.append(name + (": " + _MARKETS[commodity].split(" · ")[0] if commodity in _MARKETS else ""))
-        lines.extend(("", "Нет проверенных данных: " + html.escape(", ".join(unavailable))))
-    lines.extend(("", "Л/Ш — лонги/шорты; нетто = Л − Ш; Δ — изменение к прошлой дате. "
-                  "В контрактах; ОИ = открытый интерес. Рынки не суммируются.",
-                  "Фонды — управляющие деньгами; производители/торговцы включают потребителей. "
-                  "Их шорт может быть хеджем. Группы SHFE — способ доступа, не физики/юрики.",
-                  "Недельный блок — контекст с задержкой, не сигнал в реальном времени."))
+        lines.extend(("", "⚠️ <i>Нет проверенных данных: " + html.escape(", ".join(unavailable)) + "</i>"))
+    lines.extend((
+        "",
+        "<i>█/░ — доля Л/Ш; нетто = Л − Ш; Δ — к прошлой дате; ОИ — открытый интерес (контракты, рынки не суммируются). "
+        "Фонды — управляющие деньгами; производители/торговцы включают потребителей (шорт может быть хеджем). "
+        "Группы SHFE — способ доступа, не физики/юрики. Недельный блок — контекст с задержкой, не сигнал в реальном времени.</i>",
+    ))
     links = [f'<a href="{html.escape(payload["source_url"], quote=True)}">SHFE</a>']
     for source in ("CFTC", "ICE"):
         match = next((m for m in markets if m["source"] == source), None)
         if match:
             links.append(f'<a href="{html.escape(match["source_url"], quote=True)}">{source}</a>')
-    lines.append("Источники: " + " · ".join(links))
+    lines.append("🔗 Источники: " + " · ".join(links))
     message = "\n".join(lines)
     if len(message) > 4096:
         raise ValueError("commodity digest exceeds one Telegram message")

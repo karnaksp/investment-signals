@@ -57,7 +57,7 @@ def _fmt_rub(val: float) -> str:
 
 def format_avg_usage_html() -> str:
     return (
-        "<b>Калькулятор средней цены (/avg)</b>\n"
+        "<b>🧮 Калькулятор средней цены (/avg)</b>\n"
         "• <code>/avg 270 100 265 200</code> — цена и объём каждого набора (от 2 до 6 пар)\n"
         "• Пример 3 докупок: <code>/avg 300 50 290 50 280 100</code>"
     )
@@ -103,7 +103,7 @@ def format_avg_entry_html(res: AverageEntryResult) -> str:
 
 def format_pnl_usage_html() -> str:
     return (
-        "<b>Калькулятор итога сделки (/pnl)</b>\n"
+        "<b>💹 Калькулятор итога сделки (/pnl)</b>\n"
         "• <code>/pnl 270 280 100</code> — вход, выход, количество (лонг, комиссия 0.08% + НДФЛ 13%)\n"
         "• <code>/pnl 140 132 500 short</code> — расчёт для шорта"
     )

@@ -101,7 +101,7 @@ def _dist_str(level: float, last_price: float) -> str:
 
 def format_pivot_usage_html() -> str:
     return (
-        "<b>Уровни Пивот (P, R1, R2, S1, S2)</b>\n"
+        "<b>📐 Уровни Пивот (P, R1, R2, S1, S2)</b>\n"
         "• Пример: <code>/pivot SBER</code> или <code>/pivot SiH7</code>\n"
         "<i>Считаются по PDH / PDL / закрытию пред. сессии MOEX.</i>"
     )
