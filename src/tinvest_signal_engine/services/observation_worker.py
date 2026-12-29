@@ -42,11 +42,36 @@ def validate_transport_timing(*, timeout_seconds: float, lease_seconds: int) -> 
 
 
 def should_purge_processed_events(
-    *, now: datetime, market_schedule: MarketSchedule
+    *,
+    now: datetime,
+    market_schedule: MarketSchedule,
+    allow_live_window: bool = False,
 ) -> bool:
-    """Keep storage maintenance outside the live collection window."""
+    """Allow continuous gentle purging when opted in, else keep outside live collection."""
+    if allow_live_window:
+        return True
     local_now = now.astimezone(market_schedule.timezone)
     return local_now.weekday() >= 5 or not market_schedule.is_collection_active(now)
+
+
+def _resolve_purge_batch_budget(
+    *,
+    now: datetime,
+    market_schedule: MarketSchedule,
+    allow_live_window: bool,
+    offhours_max_batches: int = 20,
+    live_max_batches: int = 5,
+) -> tuple[int, float]:
+    """Return (max_batches, pause_seconds) for the current market window."""
+    if should_purge_processed_events(
+        now=now,
+        market_schedule=market_schedule,
+        allow_live_window=False,
+    ):
+        return max(1, int(offhours_max_batches)), 0.2
+    if allow_live_window:
+        return max(1, int(live_max_batches)), 0.5
+    return 0, 0.0
 
 
 def _purge_expired_storage(
@@ -130,6 +155,14 @@ def main() -> None:
         signal_end=settings.market_signal_end,
     )
     logger.info("Starting detector observation publication worker")
+    allow_live_purge = os.getenv("STORAGE_PURGE_ALLOW_LIVE_WINDOW", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    offhours_max_batches = max(1, int(os.getenv("STORAGE_PURGE_MAX_BATCHES", "20")))
+    live_max_batches = max(1, int(os.getenv("STORAGE_PURGE_LIVE_MAX_BATCHES", "5")))
     next_purge_at = 0.0
     health = WorkerHealthTracker(
         worker_id="observation_worker",
@@ -157,14 +190,20 @@ def main() -> None:
                         utc_now = datetime.now(tz=UTC)
                         purged_observations = 0
                         purged_events = 0
-                        if should_purge_processed_events(
+                        batch_limit, pause_s = _resolve_purge_batch_budget(
                             now=utc_now,
                             market_schedule=market_schedule,
-                        ):
+                            allow_live_window=allow_live_purge,
+                            offhours_max_batches=offhours_max_batches,
+                            live_max_batches=live_max_batches,
+                        )
+                        if batch_limit > 0:
                             purged_observations, purged_events = _purge_expired_storage(
                                 queue=queue,
                                 utc_now=utc_now,
                                 settings=settings,
+                                max_batches=batch_limit,
+                                pause_seconds=pause_s,
                             )
                         if purged_observations or purged_events:
                             logger.info(

@@ -90,6 +90,37 @@ def test_processed_event_purge_runs_only_outside_live_collection() -> None:
         now=datetime(2026, 8, 8, 9, 0, tzinfo=UTC),
         market_schedule=schedule,
     )
+    assert should_purge_processed_events(
+        now=datetime(2026, 8, 4, 18, 0, tzinfo=UTC),
+        market_schedule=schedule,
+        allow_live_window=True,
+    )
+
+
+def test_resolve_purge_batch_budget_respects_live_opt_in() -> None:
+    from tinvest_signal_engine.services.observation_worker import (
+        _resolve_purge_batch_budget,
+    )
+
+    schedule = MarketSchedule()
+    live_now = datetime(2026, 8, 4, 18, 0, tzinfo=UTC)
+    offhours_now = datetime(2026, 8, 4, 21, 0, tzinfo=UTC)
+
+    assert _resolve_purge_batch_budget(
+        now=live_now,
+        market_schedule=schedule,
+        allow_live_window=False,
+    ) == (0, 0.0)
+    assert _resolve_purge_batch_budget(
+        now=live_now,
+        market_schedule=schedule,
+        allow_live_window=True,
+    ) == (5, 0.5)
+    assert _resolve_purge_batch_budget(
+        now=offhours_now,
+        market_schedule=schedule,
+        allow_live_window=True,
+    ) == (20, 0.2)
 
 
 def test_purge_expired_storage_drains_until_partial_batch_or_max_batches() -> None:
