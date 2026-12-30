@@ -5,7 +5,9 @@ from __future__ import annotations
 import logging
 import re
 import time
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 from urllib.parse import urlparse
 
@@ -476,12 +478,15 @@ class GeminiWebSearchNewsProvider(NewsProviderPort):
         inst_name, _asset_cls = resolve_instrument_info(clean_t)
         benchmark_note = resolve_benchmark_note(clean_t)
         query_hint = get_search_query_for_ticker(clean_t)
+        today_msk = datetime.now(tz=ZoneInfo("Europe/Moscow")).strftime("%d.%m.%Y %H:%M МСК")
         prompt = (
+            f"Сегодня: {today_msk}.\n"
             f"Найди в Google главные свежие новости, макро-статистику или рыночные причины за последние 24–48 часов, "
             f"которые реально двигают инструмент: {inst_name} ({clean_t}).\n"
             + (f"Важный контекст базового актива: {benchmark_note}\n" if benchmark_note else "")
             + f"Поисковый ориентир: {query_hint}.\n"
             "Сформулируй 1–2 коротких фактических предложения на русском языке с ключевой причиной движения. "
+            "Запрещено выдумывать цены, даты, события или называть разницу между закрытой зарубежной биржей и живыми торгами MOEX арбитражем. "
             "Не добавляй воду, заголовки или дисклеймеры. "
             "Если значимых свежих новостей за последние 48 часов нет — ответь строго: НЕТ_ДАННЫХ."
         )
@@ -594,7 +599,9 @@ class GeminiWebSearchNewsProvider(NewsProviderPort):
         query_hint = get_search_query_for_ticker(clean_t)
         dir_label = "рост (ЛОНГ)" if str(direction).strip().lower() == "long" else "снижение (ШОРТ)"
         horizon = (holding_window_ru or "3–14 дней").strip()
+        today_msk = datetime.now(tz=ZoneInfo("Europe/Moscow")).strftime("%d.%m.%Y %H:%M МСК")
         prompt = (
+            f"Сегодня: {today_msk}.\n"
             f"Выполни поиск в Google для среднесрочного торгового анализа инструмента "
             f"{display_name} ({clean_t}), гипотеза: {dir_label}, горизонт {horizon}.\n"
             + (f"Базовый актив / привязка: {benchmark_note}\n" if benchmark_note else "")
@@ -604,6 +611,7 @@ class GeminiWebSearchNewsProvider(NewsProviderPort):
             "за последние 3–5 дней, влияющие на этот актив или сектор.\n"
             "2) Значимые ПРЕДСТОЯЩИЕ события в ближайшие 7–14 дней (заседания ЦБ РФ/ФРС, инфляция, отчётности, "
             "дивиденды, ОПЕК+, аукционы Минфина, геополитика/санкции, экспирации), способные повлиять на цену.\n"
+            "Запрещено выдумывать события, даты, цены или называть разницу между закрытой зарубежной биржей и живыми торгами MOEX арбитражем.\n"
             "Если ни значимых текущих, ни предстоящих событий нет — ответь строго: НЕТ_ДАННЫХ."
         )
         req_body: dict[str, Any] = {

@@ -17,6 +17,9 @@ from tinvest_signal_engine.domain.copilot_intent import (
     CopilotIntentKind,
     classify_copilot_intent,
 )
+from tinvest_signal_engine.domain.global_venues import (
+    GLOBAL_CROSS_MARKET_TRUTH_RULE_RU,
+)
 from tinvest_signal_engine.domain.moex_schedule import compute_moex_session_clock
 from tinvest_signal_engine.domain.number_format import signed_float
 from tinvest_signal_engine.domain.trader_copilot import (
@@ -219,7 +222,8 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
             "9. ОТВЕТ НА КАРТОЧКУ ИЛИ СООБЩЕНИЕ: если присутствует блок 'КОНТЕКСТ КАРТОЧКИ / СООБЩЕНИЯ', опирайся на точные цифры, формулы и выводы из этой карточки/сообщения.\n"
             "10. КАТАЛОГ ОТСЛЕЖИВАЕМЫХ СИГНАЛОВ: если присутствует блок 'АКТИВНЫЙ КАТАЛОГ ОТСЛЕЖИВАЕМЫХ СИГНАЛОВ И ПРАВИЛА ИНТЕРПРЕТАЦИИ', опирайся на него для точного списка активных/Shadow/выключенных детекторов, фильтров, статистики и рекомендаций по торговле. Не придумывай несуществующие сигналы и при вопросе о списке сигналов упомяни команду /catalog.\n"
             "11. МЕХАНИКА УЧАСТНИКОВ И ПСИХОЛОГИЯ ТОЛПЫ БЕЗ НОВОСТЕЙ: если пользователь разбирает сигнал или движение без свежего новостного триггера, оценивай ситуацию через взаимодействие участников разного масштаба и ликвидность (уровни PDH/PDL, VWAP, стакан, «Позиции участников (физики vs юрики)»): где скопились очевидные стопы или запоздалые FOMO-входы толпы, идёт ли сбор ликвидности за уровнем для набора встречной позиции или вынужденное закрытие запертой стороны. Формулируй это спокойно и профессионально, без конспирологии и сленга («кукловод», «хомяки»), и только тогда, когда это реально подтверждается цифрами и уровнями.\n"
-            "12. МИРОВЫЕ СЫРЬЕВЫЕ ПЛОЩАДКИ И ЧАСОВЫЕ ЦЕНТРЫ (КРИТИЧЕСКИ ВАЖНО): российские фьючерсы на металлы, нефть и газ (GD, SV, PT, PD, CE, BR, NG) ходят за ведущими зарубежными биржами, а НЕ самостоятельно. Ведущий центр зависит от времени МСК: ночь до 10:00 МСК — Азия (Китай SHFE, Япония TOCOM/OSE, 24/7 OKX XAU/XAG); 10:00–15:30 МСК — Европа (Лондон ICE/LME, SHFE); 15:30–00:00 МСК — США (COMEX/NYMEX/CME, CFTC). Открытый интерес на MOEX по мировому сырью вторичен/косвенный! При вопросах про OI, ΔOI, дельту и позиции опирайся прежде всего на блок 'МИРОВЫЕ ПЛОЩАДКИ' и отчёты SHFE/CFTC; если по конкретной бирже тиковая дельта публично недоступна — честно назови её OI/ΔOI/объём и живую тиковую дельту/покупки% на 24/7 OKX (XAU/XAG-USDT-SWAP)."
+            "12. МИРОВЫЕ СЫРЬЕВЫЕ ПЛОЩАДКИ И ЧАСОВЫЕ ЦЕНТРЫ (КРИТИЧЕСКИ ВАЖНО): российские фьючерсы на металлы, нефть и газ (GD, SV, PT, PD, CE, BR, NG) ходят за ведущими зарубежными биржами, а НЕ самостоятельно. Ведущий центр зависит от времени МСК: ночь до 10:00 МСК — Азия (Китай SHFE, Япония TOCOM/OSE, 24/7 OKX XAU/XAG); 10:00–15:30 МСК — Европа (Лондон ICE/LME, SHFE); 15:30–00:00 МСК — США (COMEX/NYMEX/CME, CFTC). Открытый интерес на MOEX по мировому сырью вторичен/косвенный! При вопросах про OI, ΔOI, дельту и позиции опирайся прежде всего на блок 'МИРОВЫЕ ПЛОЩАДКИ' и отчёты SHFE/CFTC; если по конкретной бирже тиковая дельта публично недоступна — честно назови её OI/ΔOI/объём и живую тиковую дельту/покупки% на 24/7 OKX (XAU/XAG-USDT-SWAP).\n\n"
+            + GLOBAL_CROSS_MARKET_TRUTH_RULE_RU
         )
 
         # Resolve intent (from use case or fallback classification for direct callers)
@@ -250,11 +254,15 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
             CopilotIntentKind.BOT_COMMAND_HELP.value,
             CopilotIntentKind.MARKET_OVERVIEW.value,
         }
-        needs_exchange_clock = intent_kind in {
-            CopilotIntentKind.INSTRUMENT_ANALYSIS.value,
-            CopilotIntentKind.MARKET_OVERVIEW.value,
-            CopilotIntentKind.PORTFOLIO_QUESTION.value,
-        } or (intent_kind == CopilotIntentKind.FOLLOWUP_ON_MESSAGE.value and is_single_ticker_intent)
+        needs_exchange_clock = (
+            intent_kind in {
+                CopilotIntentKind.INSTRUMENT_ANALYSIS.value,
+                CopilotIntentKind.MARKET_OVERVIEW.value,
+                CopilotIntentKind.PORTFOLIO_QUESTION.value,
+            }
+            or (intent_kind == CopilotIntentKind.FOLLOWUP_ON_MESSAGE.value and is_single_ticker_intent)
+            or (market_context is not None and bool(market_context.global_venues_summary))
+        )
 
         # Assemble market context section
         market_section = "Рыночные данные отсутствуют."

@@ -19,6 +19,9 @@ from tinvest_signal_engine.domain.breaking_news_llm import (
     BreakingNewsDigestResult,
     BreakingNewsLlmContext,
 )
+from tinvest_signal_engine.domain.global_venues import (
+    GLOBAL_CROSS_MARKET_TRUTH_RULE_RU,
+)
 from tinvest_signal_engine.domain.pattern_adaptation import (
     is_volatility_context_detector,
 )
@@ -43,6 +46,11 @@ from tinvest_signal_engine.domain.signal_llm import (
 from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
 
 logger = logging.getLogger(__name__)
+
+
+def _with_global_truth_rule(system_prompt: str) -> str:
+    """Append global cross-market session-freshness and anti-hallucination rules."""
+    return f"{system_prompt}\n\n{GLOBAL_CROSS_MARKET_TRUTH_RULE_RU}"
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta"
 DEFAULT_GATEKEEPER_MODEL = "gemini-3.8-flash"
@@ -446,7 +454,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
         max_tokens = 1024 if use_lightweight else 1400
         url = f"{GEMINI_API_BASE}/models/{target_model}:generateContent"
         payload: dict[str, Any] = {
-            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "systemInstruction": {"parts": [{"text": _with_global_truth_rule(system_prompt)}]},
             "contents": [{"parts": [{"text": user_prompt}]}],
             "generationConfig": {
                 "responseMimeType": "application/json",
@@ -620,7 +628,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
 
         url = f"{GEMINI_API_BASE}/models/{self._analyzer_model}:generateContent"
         payload: dict[str, Any] = {
-            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "systemInstruction": {"parts": [{"text": _with_global_truth_rule(system_prompt)}]},
             "contents": [{"parts": [{"text": user_prompt}]}],
             "generationConfig": {
                 "responseMimeType": "application/json",
@@ -721,7 +729,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
 
         url = f"{GEMINI_API_BASE}/models/{self._analyzer_model}:generateContent"
         payload: dict[str, Any] = {
-            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "systemInstruction": {"parts": [{"text": _with_global_truth_rule(system_prompt)}]},
             "contents": [{"parts": [{"text": user_prompt}]}],
             "generationConfig": {
                 "responseMimeType": "application/json",
@@ -815,7 +823,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
 """
         url = f"{GEMINI_API_BASE}/models/{self._analyzer_model}:generateContent"
         payload: dict[str, Any] = {
-            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "systemInstruction": {"parts": [{"text": _with_global_truth_rule(system_prompt)}]},
             "contents": [{"parts": [{"text": user_prompt}]}],
             "generationConfig": {
                 "responseMimeType": "application/json",
@@ -890,7 +898,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
 """
         url = f"{GEMINI_API_BASE}/models/{self._analyzer_model}:generateContent"
         payload: dict[str, Any] = {
-            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "systemInstruction": {"parts": [{"text": _with_global_truth_rule(system_prompt)}]},
             "contents": [{"parts": [{"text": user_prompt}]}],
             "generationConfig": {
                 "responseMimeType": "application/json",
@@ -961,7 +969,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
 """
         url = f"{GEMINI_API_BASE}/models/{self._analyzer_model}:generateContent"
         payload: dict[str, Any] = {
-            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "systemInstruction": {"parts": [{"text": _with_global_truth_rule(system_prompt)}]},
             "contents": [{"parts": [{"text": user_prompt}]}],
             "generationConfig": {
                 "responseMimeType": "application/json",
@@ -1024,7 +1032,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
 """
         url = f"{GEMINI_API_BASE}/models/{self._analyzer_model}:generateContent"
         payload: dict[str, Any] = {
-            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "systemInstruction": {"parts": [{"text": _with_global_truth_rule(system_prompt)}]},
             "contents": [{"parts": [{"text": user_prompt}]}],
             "generationConfig": {
                 "responseMimeType": "application/json",
@@ -1093,7 +1101,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
 """
         url = f"{GEMINI_API_BASE}/models/{self._analyzer_model}:generateContent"
         payload: dict[str, Any] = {
-            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "systemInstruction": {"parts": [{"text": _with_global_truth_rule(system_prompt)}]},
             "contents": [{"parts": [{"text": user_prompt}]}],
             "generationConfig": {
                 "responseMimeType": "application/json",
@@ -1196,7 +1204,7 @@ class GeminiLlmAnalyzer(LlmAnalyzerPort):
             "thinkingConfig": {"thinkingBudget": 256 if is_pro_model else 0},
         }
         payload: dict[str, Any] = {
-            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "systemInstruction": {"parts": [{"text": _with_global_truth_rule(system_prompt)}]},
             "contents": [{"parts": [{"text": user_prompt}]}],
             "generationConfig": gen_cfg,
         }

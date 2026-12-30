@@ -21,7 +21,11 @@ from tinvest_signal_engine.domain.futures_expiration import (
 from tinvest_signal_engine.domain.number_format import signed_float
 from tinvest_signal_engine.domain.text_utils import truncate_multiline_ellipsis
 from tinvest_signal_engine.domain.us_market_calendar import (
+    NY_TZ,
     is_premarket_older_than_regular,
+    is_us_market_holiday,
+    is_us_premarket_quote_fresh,
+    parse_iso_utc,
 )
 
 if TYPE_CHECKING:
@@ -1151,6 +1155,225 @@ def format_metals_global_anchors_html(quotes: Sequence[ExternalVenueQuote]) -> s
 
 
 _MSK_TZ = ZoneInfo("Europe/Moscow")
+_SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
+_TOKYO_TZ = ZoneInfo("Asia/Tokyo")
+_LONDON_TZ = ZoneInfo("Europe/London")
+_BERLIN_TZ = ZoneInfo("Europe/Berlin")
+_HK_TZ = ZoneInfo("Asia/Hong_Kong")
+
+GLOBAL_CROSS_MARKET_TRUTH_RULE_RU = (
+    "ГЛОБАЛЬНЫЕ ПРАВИЛА ТОЧНОСТИ ДАННЫХ, ЧАСОВЫХ ПОЯСОВ И ЗАПРЕТА ГАЛЛЮЦИНАЦИЙ:\n"
+    "1. ЗАПРЕТ НА ЛОЖНЫЙ АРБИТРАЖ И СРАВНЕНИЕ ЗАКРЫТЫХ/ВЧЕРАШНИХ СЕССИЙ: всегда проверяй статус "
+    "каждой площадки ([LIVE], [24/7 перп], [ЗАКРЫТО], [ВЫХОДНОЙ], [ПРАЗДНИК], [УСТАРЕЛО]), день недели и время МСК. "
+    "КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО сравнивать текущую цену MOEX (в том числе в утреннюю, вечернюю или выходную сессию) "
+    "с закрытой/вчерашней ценой США, Азии или Европы и называть разницу «арбитражем», «перекосом» или «раскорреляцией». "
+    "Цена закрытой биржи — только исторический ориентир прошлого закрытия. "
+    "24/7 крипто-перпы (OKX, Hyperliquid) и торги выходного дня имеют собственный базис и пониженную ликвидность — "
+    "это не безрисковый арбитраж к официальному закрытию.\n"
+    "2. РАЗЛИЧЕНИЕ ВАЛЮТ, ЕДИНИЦ И КОНТРАКТОВ: запрещено напрямую сравнивать цены в разных валютах и единицах "
+    "(SHFE юань/г, INE юань/барр., TOCOM иена/г, MOEX ₽ vs $) и разные сроки экспирации фьючерсов как ценовой спред.\n"
+    "3. ЗАПРЕТ НА ВЫДУМЫВАНИЕ И ДОМЫСЛЫ: опирайся ТОЛЬКО на факты, котировки, даты, OI, дельту и новости из переданного контекста. "
+    "Если площадка закрыта, данные устарели или чего-то нет в контексте — прямо укажи это («биржа закрыта» / «данных нет»). "
+    "НИКОГДА не сочиняй цифры, спреды, причины, новости или события."
+)
+
+
+def classify_external_quote_session_ru(
+    quote: ExternalVenueQuote,
+    now_utc: datetime | None = None,
+    *,
+    max_capture_age_seconds: int = 1800,
+) -> tuple[bool, str]:
+    """Return ``(is_live_comparable, status_tag_ru)`` for an external market quote."""
+    ref = now_utc or datetime.now(tz=UTC)
+    if ref.tzinfo is None:
+        ref = ref.replace(tzinfo=UTC)
+    else:
+        ref = ref.astimezone(UTC)
+
+    cap_dt = parse_iso_utc(quote.captured_at)
+    if cap_dt is not None and (ref - cap_dt).total_seconds() > max_capture_age_seconds:
+        cap_msk = cap_dt.astimezone(_MSK_TZ).strftime("%d.%m %H:%M")
+        return False, f"УСТАРЕЛО {cap_msk} МСК"
+
+    venue = quote.venue.strip().upper()
+    group = quote.asset_group.strip().lower()
+    mode = quote.update_mode.strip().lower()
+
+    if mode == "closed":
+        return False, "ЗАКРЫТО · пред. цена"
+
+    # 24/7 venues (crypto spot/perps and HIP-3 / OKX commodity & equity perps)
+    if venue in {"OKX", "HYPERLIQUID", "BINANCE", "BINANCE_TV", "OKX_TV"}:
+        if group == "crypto":
+            return True, "LIVE 24/7"
+        if ref.astimezone(NY_TZ).weekday() >= 5:
+            return True, "24/7 перп · выходной"
+        return True, "24/7 перп"
+
+    if mode == "open":
+        return True, "LIVE"
+
+    # US cash equities
+    if group == "us_equity" or venue in {"NASDAQ", "NYSE", "AMEX", "FINNHUB"}:
+        ny = ref.astimezone(NY_TZ)
+        if ny.weekday() >= 5:
+            return False, "ВЫХОДНОЙ США · пред. close"
+        if is_us_market_holiday(ny.date()):
+            return False, "ПРАЗДНИК США · пред. close"
+        ny_mins = ny.hour * 60 + ny.minute
+        if 9 * 60 + 30 <= ny_mins < 16 * 60:
+            reg_dt = parse_iso_utc(quote.regular_time)
+            if reg_dt is not None and reg_dt.astimezone(NY_TZ).date() < ny.date():
+                return False, "ЗАКРЫТО США · вчерашний close"
+            return True, "LIVE США основная"
+        if 4 * 60 <= ny_mins < 9 * 60 + 30:
+            if venue == "FINNHUB":
+                return True, "LIVE США премаркет"
+            if quote.premarket_price and quote.premarket_price > 0:
+                if quote.premarket_time and not is_us_premarket_quote_fresh(quote, ref):
+                    return False, "ЗАКРЫТО США · вчерашний close"
+                return True, "LIVE США премаркет"
+            return False, "ЗАКРЫТО США · вчерашний close"
+        if 16 * 60 <= ny_mins < 20 * 60:
+            if venue == "FINNHUB":
+                return True, "LIVE США постмаркет"
+            if quote.postmarket_price and quote.postmarket_price > 0:
+                post_dt = parse_iso_utc(quote.postmarket_time)
+                if post_dt is not None and post_dt.astimezone(NY_TZ).date() < ny.date():
+                    return False, "ЗАКРЫТО США · вчерашний close"
+                return True, "LIVE США постмаркет"
+            return False, "ЗАКРЫТО США · close"
+        return False, "ЗАКРЫТО США · вчерашний close"
+
+    # US Globex futures (COMEX / NYMEX / CME / CBOT)
+    if venue in {"COMEX", "NYMEX", "CME", "CBOT"}:
+        ny = ref.astimezone(NY_TZ)
+        wd = ny.weekday()
+        ny_mins = ny.hour * 60 + ny.minute
+        if wd == 5 or (wd == 4 and ny_mins >= 17 * 60) or (wd == 6 and ny_mins < 18 * 60):
+            return False, "ВЫХОДНОЙ · пред. close"
+        if (ny.month == 12 and ny.day == 25) or (ny.month == 1 and ny.day == 1):
+            return False, "ПРАЗДНИК США · пред. close"
+        if 17 * 60 <= ny_mins < 18 * 60:
+            return False, "ПЕРЕРЫВ CME · пред. цена"
+        return True, "LIVE"
+
+    # China futures (SHFE / INE)
+    if venue in {"SHFE", "INE"}:
+        cn = ref.astimezone(_SHANGHAI_TZ)
+        wd = cn.weekday()
+        mins = cn.hour * 60 + cn.minute
+        night_open = (wd in {1, 2, 3, 4, 5} and mins < 2 * 60 + 30) or (
+            wd < 5 and mins >= 21 * 60
+        )
+        day_open = wd < 5 and (
+            (9 * 60 <= mins < 11 * 60 + 30) or (13 * 60 + 30 <= mins < 15 * 60)
+        )
+        if day_open or night_open:
+            return True, "LIVE Китай"
+        if wd == 6 or (wd == 5 and mins >= 2 * 60 + 30):
+            return False, "ВЫХОДНОЙ Китай · пред. close"
+        return False, "ЗАКРЫТО Китай · пред. close"
+
+    # Japan (TOCOM / OSE / TSE)
+    if venue in {"TOCOM", "OSE", "TSE"}:
+        jp = ref.astimezone(_TOKYO_TZ)
+        wd = jp.weekday()
+        mins = jp.hour * 60 + jp.minute
+        if venue == "TSE":
+            is_open = wd < 5 and (
+                (9 * 60 <= mins < 11 * 60 + 30) or (12 * 60 + 30 <= mins < 15 * 60 + 30)
+            )
+            weekend_closed = wd >= 5
+        else:
+            is_open = (
+                (wd < 5 and ((8 * 60 + 45 <= mins < 15 * 60 + 15) or mins >= 16 * 60 + 30))
+                or (wd in {1, 2, 3, 4, 5} and mins < 6 * 60)
+            )
+            weekend_closed = wd == 6 or (wd == 5 and mins >= 6 * 60)
+        if is_open:
+            return True, "LIVE Япония"
+        if weekend_closed:
+            return False, "ВЫХОДНОЙ Япония · пред. close"
+        return False, "ЗАКРЫТО Япония · пред. close"
+
+    # Europe (ICEEUR / ICE / LME / XETR / LSE)
+    if venue in {"ICEEUR", "ICE", "LME", "XETR", "LSE"}:
+        if venue == "XETR":
+            de = ref.astimezone(_BERLIN_TZ)
+            wd = de.weekday()
+            mins = de.hour * 60 + de.minute
+            if wd < 5 and 9 * 60 <= mins < 17 * 60 + 30:
+                return True, "LIVE Европа"
+            return (False, "ВЫХОДНОЙ Европа · пред. close") if wd >= 5 else (
+                False,
+                "ЗАКРЫТО Европа · пред. close",
+            )
+        uk = ref.astimezone(_LONDON_TZ)
+        wd = uk.weekday()
+        mins = uk.hour * 60 + uk.minute
+        if venue in {"ICEEUR", "ICE"}:
+            is_open = (wd < 5 and 1 * 60 <= mins < 23 * 60) or (wd == 6 and mins >= 23 * 60)
+            weekend_closed = wd == 5 or (wd == 4 and mins >= 23 * 60) or (wd == 6 and mins < 23 * 60)
+        elif venue == "LME":
+            is_open = wd < 5 and 1 * 60 <= mins < 19 * 60
+            weekend_closed = wd >= 5
+        else:  # LSE
+            is_open = wd < 5 and 8 * 60 <= mins < 16 * 60 + 30
+            weekend_closed = wd >= 5
+        if is_open:
+            return True, "LIVE Европа"
+        return (False, "ВЫХОДНОЙ Европа · пред. close") if weekend_closed else (
+            False,
+            "ЗАКРЫТО Европа · пред. close",
+        )
+
+    # Hong Kong (HKEX)
+    if venue == "HKEX":
+        hk = ref.astimezone(_HK_TZ)
+        wd = hk.weekday()
+        mins = hk.hour * 60 + hk.minute
+        is_open = (
+            wd < 5
+            and (
+                (9 * 60 + 30 <= mins < 12 * 60)
+                or (13 * 60 <= mins < 16 * 60)
+                or mins >= 17 * 60 + 15
+            )
+        ) or (wd in {1, 2, 3, 4, 5} and mins < 3 * 60)
+        if is_open:
+            return True, "LIVE Гонконг"
+        weekend_closed = wd == 6 or (wd == 5 and mins >= 3 * 60)
+        return (False, "ВЫХОДНОЙ Гонконг · пред. close") if weekend_closed else (
+            False,
+            "ЗАКРЫТО Гонконг · пред. close",
+        )
+
+    # 24/5 FX / CFDs
+    if venue in {"OANDA", "TVC", "CTRADER"}:
+        ny = ref.astimezone(NY_TZ)
+        wd = ny.weekday()
+        ny_mins = ny.hour * 60 + ny.minute
+        if wd == 5 or (wd == 4 and ny_mins >= 17 * 60) or (wd == 6 and ny_mins < 17 * 60):
+            return False, "ВЫХОДНОЙ · пред. close"
+        return True, "LIVE"
+
+    if ref.weekday() >= 5:
+        return False, "ВЫХОДНОЙ · пред. цена"
+    return True, "LIVE"
+
+
+def _compact_session_badge_suffix(is_live: bool, session_tag: str) -> str:
+    if is_live:
+        if "24/7 перп" in session_tag:
+            return " [24/7]"
+        return ""
+    if "УСТАРЕЛО" in session_tag:
+        return " [устарело]"
+    if "ВЫХОДНОЙ" in session_tag:
+        return " [выходной]"
+    return " [закрыто]"
 
 _CENTER_CONFIG: dict[str, tuple[str, tuple[str, ...]]] = {
     "ASIA": (
@@ -1332,10 +1555,11 @@ def format_global_venue_context_for_copilot(
     parts: list[str] = [
         f"Ведущий мировой центр сейчас: {center_label}. "
         "Сырьевые фьючерсы MOEX следуют за ведущими зарубежными площадками; OI на MOEX вторичен.",
-        "Мировые площадки (цена / OI / ΔOI / поток):",
+        "Мировые площадки ([LIVE]/[24/7] — торги идут; [ЗАКРЫТО]/[ВЫХОДНОЙ]/[УСТАРЕЛО] — пред. цена, НЕ арбитраж к MOEX):",
     ]
     for q in chosen:
-        bits = [f"{q.venue} {q.symbol}={_fmt_price(q.price)}"]
+        is_live, session_tag = classify_external_quote_session_ru(q, now_utc)
+        bits = [f"{q.venue} {q.symbol}={_fmt_price(q.price)} [{session_tag}]"]
         if q.change_pct is not None:
             bits.append(_fmt_pct(q.change_pct))
         if q.postmarket_price:
@@ -1360,7 +1584,7 @@ def format_global_venue_context_for_copilot(
                 bits.append(f"дельта=${_fmt_compact_num(q.tape.net_delta_notional, signed=True)}")
         if q.funding_rate_bps is not None:
             bits.append(f"фанд={_fmt_bps(q.funding_rate_bps)}")
-        if q.local_tickers:
+        if is_live and q.local_tickers:
             local_hit = lookup_local_price(q.local_tickers[0], moex_prices)
             if (
                 local_hit is not None
@@ -1396,6 +1620,8 @@ def format_signal_global_context_ru(
     ticker: str,
     quotes: Sequence[ExternalVenueQuote],
     snapshot: CrossVenueSnapshot | None = None,
+    *,
+    now_utc: datetime | None = None,
 ) -> str:
     """Concise 1-line external venue context (``Мир: ...``) for live Telegram signal cards."""
     clean, root = _normalize_signal_root(ticker)
@@ -1479,8 +1705,11 @@ def format_signal_global_context_ru(
         )
         anc_label = comp.anchor_label if comp is not None else ("US Post" if us_q.postmarket_price else ("US Pre" if us_q.premarket_price else "US Close"))
         anc_px = comp.anchor_price if (comp is not None and comp.anchor_price) else us_q.price
+        is_live, session_tag = classify_external_quote_session_ru(us_q, now_utc)
         line = f"Мир: {us_q.venue} {sym} {anc_label} {_fmt_price(anc_px)}"
-        if comp is not None and comp.basis_bps is not None:
+        if not is_live:
+            line += f" [{session_tag}]"
+        elif comp is not None and comp.basis_bps is not None:
             z_part = ""
             if comp.basis_zscore is not None and comp.median_basis_bps is not None:
                 z_part = f" (норма {_fmt_bps(comp.median_basis_bps)}, Z={signed_float(comp.basis_zscore, 1)})"
@@ -1495,8 +1724,13 @@ def format_signal_global_context_ru(
     ]
     if matched_me:
         primary = next((q for q in matched_me if q.venue in {"COMEX", "ICE", "NYMEX"}), matched_me[0])
+        is_live, session_tag = classify_external_quote_session_ru(primary, now_utc)
         chg_part = f" ({_fmt_pct(primary.change_pct)})" if primary.change_pct is not None else ""
-        parts = [f"{primary.venue} {primary.symbol.split(':', maxsplit=1)[-1]} {_fmt_price(primary.price)}{chg_part}"]
+        status_part = f" [{session_tag}]" if not is_live else ""
+        parts = [
+            f"{primary.venue} {primary.symbol.split(':', maxsplit=1)[-1]} "
+            f"{_fmt_price(primary.price)}{chg_part}{status_part}"
+        ]
         shfe = next((q for q in matched_me if q.venue == "SHFE" and q.change_pct is not None), None)
         if shfe is not None and shfe.change_pct is not None:
             parts.append(f"SHFE {_fmt_pct(shfe.change_pct)}")
@@ -1681,7 +1915,9 @@ def format_external_venues_badge_ru(
             if q.venue.upper() == "OKX" and q.tape is not None:
                 extras.append(f"покупки {q.tape.buy_ratio_pct:.0f}%")
             suffix = f" ({', '.join(extras)})" if extras else ""
-            parts.append(f"{lbl} {_fmt_price(q.price)}{suffix}")
+            is_live, session_tag = classify_external_quote_session_ru(q, now_utc)
+            state_suf = _compact_session_badge_suffix(is_live, session_tag)
+            parts.append(f"{lbl} {_fmt_price(q.price)}{suffix}{state_suf}")
             if len(parts) >= 3:
                 break
         return f"🌍 Площадки: {' · '.join(parts)}" if parts else ""
@@ -1709,7 +1945,9 @@ def format_external_venues_badge_ru(
                 continue
             v_lbl = _EXT_DISPLAY_VENUE.get(q.venue.upper(), q.venue)
             chg_part = f" ({_fmt_pct(q.change_pct)})" if q.change_pct is not None else ""
-            parts.append(f"{v_lbl} {sym_short} {_fmt_price(px)}{chg_part}")
+            is_live, session_tag = classify_external_quote_session_ru(q, now_utc)
+            state_suf = _compact_session_badge_suffix(is_live, session_tag)
+            parts.append(f"{v_lbl} {sym_short} {_fmt_price(px)}{chg_part}{state_suf}")
             if len(parts) >= 2:
                 break
         return f"🌍 Площадки: {' · '.join(parts)}" if parts else ""
