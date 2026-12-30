@@ -6429,3 +6429,115 @@ def test_bond_ofz_dmod15_lg_fr_z40_s1100_long_detection_and_guards() -> None:
     b_nc, r_nc, c_nc = _make_ofz_dmod15_lg_fr_fixture(coupon_pct=None)
     assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_nc, rgbi_bars=r_nc, alias="ОФЗ 26207", coupon_pct=None, ofz_curve_by_date=c_nc) is None
 
+
+def _make_same_issuer_g4_gap_fixture(
+    *,
+    n_days: int = 30,
+    my_iss: str = "RZD",
+    my_g4: float = 2.40,
+    sib_g4: float = 2.10,
+    include_sib: bool = True,
+    cur_date_only_gap: bool = False,
+    green_absorb: bool = True,
+    last_yld: float = 17.0,
+    last_dur: float = 650.0,
+    last_val: float = 50_000_000.0,
+    coupon_pct: float | None = 15.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+) -> tuple[tuple[BondDailyBar, ...], tuple[DailyBar, ...], dict]:
+    from datetime import date as _date
+
+    base_d = _date(2026, 6, 1)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    peer_g4: dict[_date, dict[str, tuple[str, float]]] = {}
+    for i in range(n_days):
+        d = base_d + timedelta(days=i)
+        ts = datetime(d.year, d.month, d.day, 18, 0, tzinfo=UTC)
+        is_last = i == n_days - 1
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=98.0 if (not is_last or green_absorb) else 98.4,
+                high=98.5,
+                low=97.9,
+                close=98.4 if (not is_last or green_absorb) else 98.0,
+                volume=50_000.0,
+                value_rub=last_val if is_last else 50_000_000.0,
+                yield_close=last_yld if is_last else 17.0,
+                duration_days=last_dur if is_last else 650.0,
+                coupon_pct=coupon_pct,
+                days_to_maturity=700,
+            )
+        )
+        rg = 110.0 * (1.0 + (rgbi_last_drop_pct / 100.0 if is_last else 0.0))
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+
+        g_here = my_g4 if (not cur_date_only_gap or is_last) else sib_g4
+        pm: dict[str, tuple[str, float]] = {"RU000A10TEST": (my_iss, g_here)}
+        if include_sib:
+            pm["RU000A10SIB1"] = (my_iss, sib_g4)
+            pm["RU000A10OTH1"] = ("GTLK", 4.50)  # different issuer must be ignored
+        peer_g4[d] = pm
+    return tuple(bars), tuple(rgbi), peer_g4
+
+
+def test_bond_corp_same_issuer_g4_gap_absorb_long_detection_and_guards() -> None:
+    sig = "bond_corp_same_issuer_g4_gap_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_same_issuer_g4_gap_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, peer_g4 = _make_same_issuer_g4_gap_fixture(my_g4=2.40, sib_g4=2.10)
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST",
+        "RU000A10TEST_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="РЖД 1Р-TEST",
+        coupon_pct=15.0,
+        duration_days=650.0,
+        days_to_maturity=700,
+        peer_g4_by_date=peer_g4,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Opposite rich bond vs sibling rejected
+    b_opp, r_opp, p_opp = _make_same_issuer_g4_gap_fixture(my_g4=1.90, sib_g4=2.10)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_opp, rgbi_bars=r_opp, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_g4_by_date=p_opp) is None
+    # Fallback ISIN prefix bucket RU000A10 must NEVER be treated as same issuer
+    b_fb, r_fb, p_fb = _make_same_issuer_g4_gap_fixture(my_iss="RU000A10", my_g4=2.40, sib_g4=2.10)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_fb, rgbi_bars=r_fb, alias="НЕИЗВ", coupon_pct=15.0, peer_g4_by_date=p_fb) is None
+    # Strictly causal lag at prev.ts.date() — gap only on last bar ignored
+    b_lag, r_lag, p_lag = _make_same_issuer_g4_gap_fixture(cur_date_only_gap=True)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lag, rgbi_bars=r_lag, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_g4_by_date=p_lag) is None
+    # Single bond of issuer (no sibling) rejected
+    b_ns, r_ns, p_ns = _make_same_issuer_g4_gap_fixture(include_sib=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ns, rgbi_bars=r_ns, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_g4_by_date=p_ns) is None
+    # Guards: missing peer_g4, non-absorption, wrong board, CNY, HY, dur, low val, RGBI drop/misalign, coupon None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="РЖД 1Р-TEST", coupon_pct=15.0) is None
+    b_red, r_red, p_red = _make_same_issuer_g4_gap_fixture(green_absorb=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_red, rgbi_bars=r_red, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_g4_by_date=p_red) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_g4_by_date=peer_g4) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="РЖД CNY", coupon_pct=15.0, peer_g4_by_date=peer_g4) is None
+    b_hy, r_hy, p_hy = _make_same_issuer_g4_gap_fixture(last_yld=22.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_hy, rgbi_bars=r_hy, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_g4_by_date=p_hy) is None
+    b_ld, r_ld, p_ld = _make_same_issuer_g4_gap_fixture(last_dur=1100.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ld, rgbi_bars=r_ld, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_g4_by_date=p_ld) is None
+    b_lv, r_lv, p_lv = _make_same_issuer_g4_gap_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lv, rgbi_bars=r_lv, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_g4_by_date=p_lv) is None
+    b_rg, r_rg, p_rg = _make_same_issuer_g4_gap_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_rg, rgbi_bars=r_rg, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_g4_by_date=p_rg) is None
+    b_ms, r_ms, p_ms = _make_same_issuer_g4_gap_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ms, rgbi_bars=r_ms, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_g4_by_date=p_ms) is None
+    b_nc, r_nc, p_nc = _make_same_issuer_g4_gap_fixture(coupon_pct=None)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, alias="РЖД 1Р-TEST", coupon_pct=None, peer_g4_by_date=p_nc) is None
+
