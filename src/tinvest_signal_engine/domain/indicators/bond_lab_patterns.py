@@ -183,6 +183,7 @@ _BOND_CORP_CMOM60_SKEW_Z30_ABSORB_SIGNAL = "bond_corp_cmom60_skew_z30_absorb_lon
 _BOND_CORP_CMOM60_LSKEW_Z20_ABSORB_SIGNAL = "bond_corp_cmom60_lskew_z20_absorb_long"
 _BOND_CORP_OFZ_DMOD15_LSCALE_Z20_ABSORB_SIGNAL = "bond_corp_ofz_dmod15_lscale_z20_absorb_long"
 _BOND_CORP_OFZ_DMOD15_DW_EW_Z20_ABSORB_SIGNAL = "bond_corp_ofz_dmod15_dw_ew_z20_absorb_long"
+_BOND_OFZ_DMOD15_LG_FR_Z40_S1100_SIGNAL = "bond_ofz_dmod15_lg_fr_z40_s1100_long"
 _CS_K = 3.0 - 2.0 * math.sqrt(2.0)
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
@@ -9118,6 +9119,203 @@ def detect_bond_corp_ofz_dmod15_dw_ew_z20_absorb_long(
     )
 
 
+def _compute_ofz_dmod_lg_fr_zscore(
+    ofz_curve_by_date: OfzCurveByDate,
+    prev_date: date,
+    *,
+    lag: int = 15,
+    window: int = 40,
+    min_dur: float = 120.0,
+    front_max_dur: float = 900.0,
+    long_min_dur: float = 1800.0,
+    min_per_bucket: int = 2,
+    min_obs: int = 25,
+    min_sd: float = 1e-4,
+) -> tuple[float, float] | None:
+    """Compute strictly backward-causal Z-score of SU26* long (>1800d) minus front (<900d) ``-D_mod * dy``."""
+    causal_dates = sorted(dt for dt in ofz_curve_by_date if dt <= prev_date)
+    if len(causal_dates) <= lag or causal_dates[-1] != prev_date:
+        return None
+    need_end_positions = window + 1
+    start_pos = max(lag, len(causal_dates) - need_end_positions)
+    spreads: list[float] = []
+    for pos in range(start_pos, len(causal_dates)):
+        d_now = causal_dates[pos]
+        d_old = causal_dates[pos - lag]
+        m_now = {
+            tk_c: (float(d_val), float(y_val))
+            for tk_c, d_val, y_val in ofz_curve_by_date.get(d_now, ())
+            if float(d_val) >= min_dur and 5.0 <= float(y_val) <= 30.0
+        }
+        m_old = {
+            tk_c: (float(d_val), float(y_val))
+            for tk_c, d_val, y_val in ofz_curve_by_date.get(d_old, ())
+            if float(d_val) >= min_dur and 5.0 <= float(y_val) <= 30.0
+        }
+        front_vals: list[float] = []
+        long_vals: list[float] = []
+        for tk_c, (d1, y1) in m_now.items():
+            old_rec = m_old.get(tk_c)
+            if old_rec is None:
+                continue
+            d0, y0 = old_rec
+            dy = y1 - y0
+            if abs(dy) > 4.0:
+                continue
+            d_avg = 0.5 * (d0 + d1) / 365.0
+            y_avg = 0.5 * (y0 + y1) / 100.0
+            dm = -(d_avg / (1.0 + y_avg)) * dy
+            if d1 < front_max_dur:
+                front_vals.append(dm)
+            elif d1 > long_min_dur:
+                long_vals.append(dm)
+        if len(front_vals) < min_per_bucket or len(long_vals) < min_per_bucket:
+            continue
+        spreads.append((sum(long_vals) / len(long_vals)) - (sum(front_vals) / len(front_vals)))
+    if len(spreads) < min_obs + 1:
+        return None
+    prev_vals = spreads[:-1]
+    cur_val = spreads[-1]
+    mu = sum(prev_vals) / len(prev_vals)
+    var = sum((x - mu) ** 2 for x in prev_vals) / len(prev_vals)
+    sd = math.sqrt(var)
+    if sd <= min_sd:
+        return None
+    return (cur_val - mu) / sd, cur_val
+
+
+def detect_bond_ofz_dmod15_lg_fr_z40_s1100_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect SU26* OFZ (120-1100d) LONG when long-end (>1800d) leads front-end (<900d) 15d ``-D_mod * dy`` (``Z40 >= +1.00``).
+
+    Reuses already-computed ``ofz_curve_by_date`` (zero extra HTTP / scanner edits, zero
+    ``ofz_coupons`` / ``peer_g4`` / ``peer_cmom60`` dependency, no candle absorption filter
+    required): computes ``mean(dm15[dur>1800d]) - mean(dm15[dur<900d])`` strictly lagged at
+    ``bars[-2].ts.date()`` and enters LONG when its causal 40-observation Z-score ``>= +1.00``.
+
+    Validated in Bond Pattern Lab Iteration 45 (Tracks I+III sovereign curve duration leadership,
+    60/40 walk-forward on clean SU26* TQOB 120-1100d, fee_bps=15.0 + NKD, next-open entry,
+    exact aligned RGBI 5d >= -0.60%, h=20): research ALL=300, TR=147 (+0.962%, WR=78.23%, PF=7.01,
+    m=9, mT=0.238, H1/H2=+0.815%/+1.107%), OOS=153 (WR=92.16%, +0.658%, PF=26.56, m=7, 7/7 pos,
+    mT=0.209, H1/H2=+0.741%/+0.577%); exact prod parity (jump guards): ALL=293, TR=147 (+0.962%,
+    WR=78.23%, PF=7.01), OOS=146 (WR=91.78%, +0.670%, PF=25.82, m=7, mT=0.205,
+    H1/H2=+0.798%/+0.542%). Beats CTR (+0.303%, pi=0.0005, pb=0.0005, pd=0.0010)
+    and OPP<=-1.00 (+0.363%, pi=0.0020, pb=0.0310, pd=0.0180). Exact held-window RGBI ladders:
+    EX1 SIG=+1.270% > CTR=+1.091% >> OPP=+0.094%; EX_DUR SIG=+0.909% > CTR=+0.667% >> OPP=+0.298%.
+    rg_held<0 SIG=123 (+0.571%) vs CTR=326 (+0.025%); >=0 SIG=30 (+1.014%) vs CTR=206 (+0.741%).
+    EX_ACTIVE TQOB 19/19 (100%), max MTM corr +0.669 (dmod_ret15_rank_s1100); 4/4 2x2 vs top-4
+    closest TQOB detectors PASS (pi<=0.0075, pb<=0.0125, pd<=0.0140). Plateau 47/48 (97.9%)
+    across L[10..25] x W[20..50] x thr[0.7..1.3]. Stress: +10/+20bps=+0.558%/+0.458% (PF=17.27/10.64),
+    h15=+0.536% (PF=23.10), d260=+0.658%, BT60/40 TE=120 WR=93.3% +0.609% PF=133.19,
+    dt5=+0.622%, dt2d=+0.620%, LOO=SU26232 (+0.618%), LOMO=2026-03 (+0.553%).
+    50-seed tie-break-free PORT58+: Sh 4.939->4.960 (+0.020), Ca 8.85->8.86, tot +7.75%->+7.78%,
+    OB+ +0.006, NO39 +0.000, F40 +0.001.
+    """
+    _ = (ofz_coupons, peer_g4_by_date, peer_cmom60_by_date)
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQOB") or not tk.startswith("SU26"):
+        return None
+    if len(bars) < 43 or not rgbi_bars or not ofz_curve_by_date:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon <= 0.0:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (120.0 <= dur <= 1100.0):
+        return None
+    if last.yield_close is None or not (5.0 <= last.yield_close <= 30.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    rgbi_by_date = {b.ts.date(): float(b.close) for b in rgbi_bars if b.close > 0.0}
+    rgbi_cur = rgbi_by_date.get(last.ts.date())
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.60:
+        return None
+
+    lf_stats = _compute_ofz_dmod_lg_fr_zscore(
+        ofz_curve_by_date,
+        prev.ts.date(),
+        lag=15,
+        window=40,
+        min_dur=120.0,
+        front_max_dur=900.0,
+        long_min_dur=1800.0,
+        min_per_bucket=2,
+        min_obs=25,
+        min_sd=1e-4,
+    )
+    if lf_stats is None or lf_stats[0] < 1.00:
+        return None
+    lf_z, lf_val = lf_stats
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"Лидерство длинного конца ОФЗ SU26* 15д (>1800д − <900д Z40 = {lf_z:+.2f} ≥ +1.00, спред {lf_val:+.3f}%)",
+        f"ОФЗ SU26*, дюрация {dur:.0f} дн., доходность {last.yield_close:.2f}%",
+        f"Оборот {last.value_rub / 1e6:.0f} млн ₽, RGBI 5д {rgbi_ret_5d:+.2f}%",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_OFZ_DMOD15_LG_FR_Z40_S1100_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=4,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
     detect_bond_corp_volshock_spread_absorb_long,
@@ -9177,6 +9375,7 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_cmom60_lskew_z20_absorb_long,
     detect_bond_corp_ofz_dmod15_lscale_z20_absorb_long,
     detect_bond_corp_ofz_dmod15_dw_ew_z20_absorb_long,
+    detect_bond_ofz_dmod15_lg_fr_z40_s1100_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -9238,6 +9437,7 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_CORP_CMOM60_LSKEW_Z20_ABSORB_SIGNAL,
         _BOND_CORP_OFZ_DMOD15_LSCALE_Z20_ABSORB_SIGNAL,
         _BOND_CORP_OFZ_DMOD15_DW_EW_Z20_ABSORB_SIGNAL,
+        _BOND_OFZ_DMOD15_LG_FR_Z40_S1100_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -9299,6 +9499,7 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_CORP_CMOM60_LSKEW_Z20_ABSORB_SIGNAL: "Всплеск L-перекоса 60д кредит. моментума LOIO (L3/L2 Z20 ≥ +1.00, выкуп, yld ≤ 20%)",
     _BOND_CORP_OFZ_DMOD15_LSCALE_Z20_ABSORB_SIGNAL: "Сжатие L-дисперсии ОФЗ SU26* 15д (−D_mod×Δy, L2 Z20 ≤ −1.00, выкуп, yld ≤ 20%)",
     _BOND_CORP_OFZ_DMOD15_DW_EW_Z20_ABSORB_SIGNAL: "Лидерство длинных ОФЗ SU26* 15д (DW−EW −D_mod×Δy Z20 ≥ +1.00, выкуп, yld ≤ 20%)",
+    _BOND_OFZ_DMOD15_LG_FR_Z40_S1100_SIGNAL: "Лидерство длинного конца ОФЗ SU26* 15д (>1800д − <900д Z40 ≥ +1.00, 120–1100 дн.)",
 }
 
 

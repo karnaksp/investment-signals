@@ -6318,3 +6318,114 @@ def test_bond_corp_ofz_dmod15_dw_ew_z20_absorb_long_detection_and_guards() -> No
     b_nc, r_nc, c_nc = _make_corp_ofz_dmod15_dw_ew_fixture(coupon_pct=None)
     assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, alias="ТЕСТ 001P-01", coupon_pct=None, ofz_curve_by_date=c_nc) is None
 
+
+def _make_ofz_dmod15_lg_fr_fixture(
+    *,
+    n_days: int = 70,
+    last_long_lead: float = 0.80,
+    cur_date_only_lead: bool = False,
+    n_long_peers: int = 3,
+    n_front_peers: int = 3,
+    last_yld: float = 15.0,
+    last_dur: float = 650.0,
+    last_val: float = 80_000_000.0,
+    coupon_pct: float | None = 8.5,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+) -> tuple[tuple[BondDailyBar, ...], tuple[DailyBar, ...], dict]:
+    from datetime import date as _date
+
+    base_d = _date(2026, 3, 1)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    ofz_curve: dict[_date, tuple[tuple[str, float, float], ...]] = {}
+    target_idx = n_days - 1 if cur_date_only_lead else n_days - 2
+    for i in range(n_days):
+        d = base_d + timedelta(days=i)
+        ts = datetime(d.year, d.month, d.day, 18, 0, tzinfo=UTC)
+        is_last = i == n_days - 1
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=95.0,
+                high=95.4,
+                low=94.8,
+                close=95.1,
+                volume=80_000.0,
+                value_rub=last_val if is_last else 80_000_000.0,
+                yield_close=last_yld if is_last else 15.0,
+                duration_days=last_dur if is_last else 650.0,
+                coupon_pct=coupon_pct,
+                days_to_maturity=700,
+            )
+        )
+        rg = 110.0 * (1.0 + (rgbi_last_drop_pct / 100.0 if is_last else 0.0))
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+
+        tilt = last_long_lead if i == target_idx else (0.06 if (i % 2 == 0) else -0.06)
+        pts: list[tuple[str, float, float]] = []
+        for j in range(n_front_peers):
+            dur_j = 400.0 + 100.0 * j
+            prev_y = 15.0 if i < 15 else ofz_curve[base_d + timedelta(days=i - 15)][j][2]
+            pts.append((f"SU2620{j}RMFS1", dur_j, prev_y + (0.0 if i < 15 else 0.5 * tilt)))
+        for j in range(n_long_peers):
+            dur_j = 2000.0 + 150.0 * j
+            prev_y = 15.0 if i < 15 else ofz_curve[base_d + timedelta(days=i - 15)][n_front_peers + j][2]
+            pts.append((f"SU2624{j}RMFS1", dur_j, prev_y - (0.0 if i < 15 else 0.5 * tilt)))
+        ofz_curve[d] = tuple(pts)
+    return tuple(bars), tuple(rgbi), ofz_curve
+
+
+def test_bond_ofz_dmod15_lg_fr_z40_s1100_long_detection_and_guards() -> None:
+    sig = "bond_ofz_dmod15_lg_fr_z40_s1100_long"
+    fn = bond_lab_patterns.detect_bond_ofz_dmod15_lg_fr_z40_s1100_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, ofz_curve = _make_ofz_dmod15_lg_fr_fixture(last_long_lead=0.80)
+    cands = detect_bond_lab_candidates(
+        "SU26207RMFS9",
+        "SU26207RMFS9_TQOB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ОФЗ 26207",
+        coupon_pct=8.5,
+        duration_days=650.0,
+        days_to_maturity=700,
+        ofz_curve_by_date=ofz_curve,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Opposite front-end leadership rejected
+    b_opp, r_opp, c_opp = _make_ofz_dmod15_lg_fr_fixture(last_long_lead=-0.80)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_opp, rgbi_bars=r_opp, alias="ОФЗ 26207", coupon_pct=8.5, ofz_curve_by_date=c_opp) is None
+    # Strictly causal lag at prev.ts.date() — leadership only on last bar ignored
+    b_lag, r_lag, c_lag = _make_ofz_dmod15_lg_fr_fixture(last_long_lead=0.80, cur_date_only_lead=True)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_lag, rgbi_bars=r_lag, alias="ОФЗ 26207", coupon_pct=8.5, ofz_curve_by_date=c_lag) is None
+    # Guards: missing curve, too few front/long peers, wrong board, non-SU26, CNY, dur>1100, low val, RGBI drop/misalign, coupon None
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ 26207", coupon_pct=8.5) is None
+    b_fl, r_fl, c_fl = _make_ofz_dmod15_lg_fr_fixture(n_long_peers=1)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_fl, rgbi_bars=r_fl, alias="ОФЗ 26207", coupon_pct=8.5, ofz_curve_by_date=c_fl) is None
+    b_ff, r_ff, c_ff = _make_ofz_dmod15_lg_fr_fixture(n_front_peers=1)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_ff, rgbi_bars=r_ff, alias="ОФЗ 26207", coupon_pct=8.5, ofz_curve_by_date=c_ff) is None
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQCB", bars, rgbi_bars=rgbi, alias="ОФЗ 26207", coupon_pct=8.5, ofz_curve_by_date=ofz_curve) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, alias="ТЕСТ", coupon_pct=8.5, ofz_curve_by_date=ofz_curve) is None
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ CNY", coupon_pct=8.5, ofz_curve_by_date=ofz_curve) is None
+    b_ld, r_ld, c_ld = _make_ofz_dmod15_lg_fr_fixture(last_dur=1300.0)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_ld, rgbi_bars=r_ld, alias="ОФЗ 26207", coupon_pct=8.5, ofz_curve_by_date=c_ld) is None
+    b_lv, r_lv, c_lv = _make_ofz_dmod15_lg_fr_fixture(last_val=30_000_000.0)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_lv, rgbi_bars=r_lv, alias="ОФЗ 26207", coupon_pct=8.5, ofz_curve_by_date=c_lv) is None
+    b_rg, r_rg, c_rg = _make_ofz_dmod15_lg_fr_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_rg, rgbi_bars=r_rg, alias="ОФЗ 26207", coupon_pct=8.5, ofz_curve_by_date=c_rg) is None
+    b_ms, r_ms, c_ms = _make_ofz_dmod15_lg_fr_fixture(shift_last_rgbi_days=1)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_ms, rgbi_bars=r_ms, alias="ОФЗ 26207", coupon_pct=8.5, ofz_curve_by_date=c_ms) is None
+    b_nc, r_nc, c_nc = _make_ofz_dmod15_lg_fr_fixture(coupon_pct=None)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_nc, rgbi_bars=r_nc, alias="ОФЗ 26207", coupon_pct=None, ofz_curve_by_date=c_nc) is None
+
