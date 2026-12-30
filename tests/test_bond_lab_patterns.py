@@ -5577,3 +5577,212 @@ def test_bond_corp_vmt_bf_shift_absorb_long_detection_and_guards() -> None:
     b_nc, r_nc = _make_corp_vmt_bf_shift_fixture(coupon_pct=None)
     assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None) is None
 
+
+def _make_corp_ofz_wvb4_chg10_fixture(
+    *,
+    wvb4_delta: float = 0.25,
+    green_absorb: bool = True,
+    last_yld: float = 16.5,
+    last_dur: float = 620.0,
+    last_val: float = 55_000_000.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    coupon_pct: float | None = 15.0,
+    add_future_shock: bool = False,
+):
+    from datetime import date as _date
+
+    base_d = _date(2026, 8, 1)
+    ofz_specs = (
+        ("SU26201RMFS1", 350.0, 7.0),
+        ("SU26202RMFS2", 520.0, 12.0),
+        ("SU26203RMFS3", 1050.0, 8.0),
+        ("SU26204RMFS4", 1320.0, 11.5),
+        ("SU26205RMFS5", 2050.0, 7.5),
+        ("SU26206RMFS6", 2450.0, 12.5),
+        ("SU26207RMFS7", 750.0, 9.0),
+        ("SU26208RMFS8", 1680.0, 10.0),
+        ("SU26209RMFS9", 2650.0, 8.5),
+        ("SU26210RMFS0", 420.0, 10.5),
+    )
+    ofz_coupons = {tk: cpn for tk, _d, cpn in ofz_specs}
+    curve = {}
+    bars = []
+    rgbi = []
+    for i in range(30):
+        d = base_d + timedelta(days=i)
+        ts = datetime(d.year, d.month, d.day, tzinfo=UTC)
+        is_last = i == 29
+        if is_last:
+            o_px, c_px = (96.0, 96.30) if green_absorb else (96.30, 95.95)
+            h_px, l_px = max(o_px, c_px) + 0.05, min(o_px, c_px) - 0.05
+            val_r = last_val
+        else:
+            o_px, h_px, l_px, c_px = 96.0, 96.2, 95.9, 96.1
+            val_r = 50_000_000.0
+        bars.append(
+            BondDailyBar(
+                ts=ts, open=o_px, high=h_px, low=l_px, close=c_px,
+                volume=50_000.0, value_rub=val_r, yield_close=last_yld,
+                duration_days=last_dur, coupon_pct=coupon_pct, days_to_maturity=700,
+            )
+        )
+        rg = 110.0 * (1.0 + (rgbi_last_drop_pct / 100.0 if is_last else 0.0))
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+        # Apply belly drop on lagged day (i == 28) relative to 10 days earlier (i == 18)
+        belly_shift = -wvb4_delta if i == 28 else 0.0
+        pts = []
+        for tk_o, dur_o, cpn_o in ofz_specs:
+            base_y = 14.0 + 0.05 * cpn_o + 0.3 * (dur_o / 1000.0)
+            if 900.0 <= dur_o <= 1500.0:
+                base_y += belly_shift
+            pts.append((tk_o, dur_o, base_y))
+        curve[d] = tuple(pts)
+    if add_future_shock:
+        fut_d = base_d + timedelta(days=30)
+        curve[fut_d] = tuple((tk_o, dur_o, 14.0 - (5.0 if 900.0 <= dur_o <= 1500.0 else 0.0)) for tk_o, dur_o, _ in ofz_specs)
+    return tuple(bars), tuple(rgbi), curve, ofz_coupons
+
+
+def test_bond_corp_ofz_wvb4_chg10_absorb_long_detection_and_guards() -> None:
+    sig = "bond_corp_ofz_wvb4_chg10_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_ofz_wvb4_chg10_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, curve, coupons = _make_corp_ofz_wvb4_chg10_fixture(wvb4_delta=0.25)
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi,
+        alias="ТЕСТ 001P-01", coupon_pct=15.0, duration_days=620.0,
+        days_to_maturity=700, ofz_curve_by_date=curve, ofz_coupons=coupons,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Opposite delta rejected & strictly causal wrt future dates
+    b_opp, r_opp, c_opp, cp_opp = _make_corp_ofz_wvb4_chg10_fixture(wvb4_delta=-0.25, add_future_shock=True)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_opp, rgbi_bars=r_opp, coupon_pct=15.0, ofz_curve_by_date=c_opp, ofz_coupons=cp_opp) is None
+    # Missing curve or coupons rejected
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, coupon_pct=15.0, ofz_curve_by_date=curve) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, coupon_pct=15.0, ofz_coupons=coupons) is None
+    # Non-absorption, board, CNY, HY, dur, low val, RGBI drop/misalign, coupon None
+    b_red, r_red, c_red, cp_red = _make_corp_ofz_wvb4_chg10_fixture(green_absorb=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_red, rgbi_bars=r_red, coupon_pct=15.0, ofz_curve_by_date=c_red, ofz_coupons=cp_red) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0, ofz_curve_by_date=curve, ofz_coupons=coupons) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="ТЕСТ CNY", coupon_pct=15.0, ofz_curve_by_date=curve, ofz_coupons=coupons) is None
+    b_hy, r_hy, c_hy, cp_hy = _make_corp_ofz_wvb4_chg10_fixture(last_yld=22.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_hy, rgbi_bars=r_hy, coupon_pct=15.0, ofz_curve_by_date=c_hy, ofz_coupons=cp_hy) is None
+    b_ld, r_ld, c_ld, cp_ld = _make_corp_ofz_wvb4_chg10_fixture(last_dur=1100.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ld, rgbi_bars=r_ld, coupon_pct=15.0, ofz_curve_by_date=c_ld, ofz_coupons=cp_ld) is None
+    b_lv, r_lv, c_lv, cp_lv = _make_corp_ofz_wvb4_chg10_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lv, rgbi_bars=r_lv, coupon_pct=15.0, ofz_curve_by_date=c_lv, ofz_coupons=cp_lv) is None
+    b_rg, r_rg, c_rg, cp_rg = _make_corp_ofz_wvb4_chg10_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_rg, rgbi_bars=r_rg, coupon_pct=15.0, ofz_curve_by_date=c_rg, ofz_coupons=cp_rg) is None
+    b_ms, r_ms, c_ms, cp_ms = _make_corp_ofz_wvb4_chg10_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ms, rgbi_bars=r_ms, coupon_pct=15.0, ofz_curve_by_date=c_ms, ofz_coupons=cp_ms) is None
+    b_nc, r_nc, c_nc, cp_nc = _make_corp_ofz_wvb4_chg10_fixture(coupon_pct=None)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None, ofz_curve_by_date=c_nc, ofz_coupons=cp_nc) is None
+
+
+def _make_corp_ofz_curve_skew_fixture(
+    *,
+    outlier_shift: float = -1.2,
+    green_absorb: bool = True,
+    last_yld: float = 16.5,
+    last_dur: float = 620.0,
+    last_val: float = 55_000_000.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    coupon_pct: float | None = 15.0,
+    cur_date_only_skew: bool = False,
+):
+    from datetime import date as _date
+
+    base_d = _date(2026, 8, 1)
+    durs = (220.0, 400.0, 620.0, 880.0, 1150.0, 1480.0, 1850.0, 2250.0, 2650.0, 3100.0)
+    bars = []
+    rgbi = []
+    curve = {}
+    for i in range(25):
+        d = base_d + timedelta(days=i)
+        ts = datetime(d.year, d.month, d.day, tzinfo=UTC)
+        is_last = i == 24
+        if is_last:
+            o_px, c_px = (96.0, 96.30) if green_absorb else (96.30, 95.95)
+            h_px, l_px = max(o_px, c_px) + 0.05, min(o_px, c_px) - 0.05
+            val_r = last_val
+        else:
+            o_px, h_px, l_px, c_px = 96.0, 96.2, 95.9, 96.1
+            val_r = 50_000_000.0
+        bars.append(
+            BondDailyBar(
+                ts=ts, open=o_px, high=h_px, low=l_px, close=c_px,
+                volume=50_000.0, value_rub=val_r, yield_close=last_yld,
+                duration_days=last_dur, coupon_pct=coupon_pct, days_to_maturity=700,
+            )
+        )
+        rg = 110.0 * (1.0 + (rgbi_last_drop_pct / 100.0 if is_last else 0.0))
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+        use_skew = (i == 24) if cur_date_only_skew else (i == 23)
+        pts = []
+        for idx_d, dur_o in enumerate(durs):
+            y_o = 14.5 + 0.25 * (dur_o / 1000.0)
+            if use_skew and idx_d == 4:
+                y_o += outlier_shift
+            pts.append((f"SU2620{idx_d}RMFS{idx_d}", dur_o, y_o))
+        curve[d] = tuple(pts)
+    return tuple(bars), tuple(rgbi), curve
+
+
+def test_bond_corp_ofz_curve_skew_absorb_long_detection_and_guards() -> None:
+    sig = "bond_corp_ofz_curve_skew_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_ofz_curve_skew_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, curve = _make_corp_ofz_curve_skew_fixture(outlier_shift=-1.2)
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi,
+        alias="ТЕСТ 001P-01", coupon_pct=15.0, duration_days=620.0,
+        days_to_maturity=700, ofz_curve_by_date=curve,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Opposite right skew rejected
+    b_opp, r_opp, c_opp = _make_corp_ofz_curve_skew_fixture(outlier_shift=1.2)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_opp, rgbi_bars=r_opp, coupon_pct=15.0, ofz_curve_by_date=c_opp) is None
+    # Strictly lagged at prev.ts.date() — skew only on last bar is ignored
+    b_lag, r_lag, c_lag = _make_corp_ofz_curve_skew_fixture(outlier_shift=-1.2, cur_date_only_skew=True)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lag, rgbi_bars=r_lag, coupon_pct=15.0, ofz_curve_by_date=c_lag) is None
+    # Missing curve, non-absorption, board, CNY, HY, dur, low val, RGBI drop/misalign, coupon None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    b_red, r_red, c_red = _make_corp_ofz_curve_skew_fixture(green_absorb=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_red, rgbi_bars=r_red, coupon_pct=15.0, ofz_curve_by_date=c_red) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0, ofz_curve_by_date=curve) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="ТЕСТ CNY", coupon_pct=15.0, ofz_curve_by_date=curve) is None
+    b_hy, r_hy, c_hy = _make_corp_ofz_curve_skew_fixture(last_yld=22.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_hy, rgbi_bars=r_hy, coupon_pct=15.0, ofz_curve_by_date=c_hy) is None
+    b_ld, r_ld, c_ld = _make_corp_ofz_curve_skew_fixture(last_dur=1100.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ld, rgbi_bars=r_ld, coupon_pct=15.0, ofz_curve_by_date=c_ld) is None
+    b_lv, r_lv, c_lv = _make_corp_ofz_curve_skew_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lv, rgbi_bars=r_lv, coupon_pct=15.0, ofz_curve_by_date=c_lv) is None
+    b_rg, r_rg, c_rg = _make_corp_ofz_curve_skew_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_rg, rgbi_bars=r_rg, coupon_pct=15.0, ofz_curve_by_date=c_rg) is None
+    b_ms, r_ms, c_ms = _make_corp_ofz_curve_skew_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ms, rgbi_bars=r_ms, coupon_pct=15.0, ofz_curve_by_date=c_ms) is None
+    b_nc, r_nc, c_nc = _make_corp_ofz_curve_skew_fixture(coupon_pct=None)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None, ofz_curve_by_date=c_nc) is None
+
