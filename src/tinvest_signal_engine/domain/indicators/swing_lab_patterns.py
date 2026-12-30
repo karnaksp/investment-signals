@@ -39482,6 +39482,178 @@ def _shrt_d2rf_132(bars: Sequence[DailyBar], window: int) -> float | None:
     return _d2_rough_132([_shrt_val_129(b) for b in bars[-window:]]) if len(bars) >= window else None
 
 
+def _hlmx_val_133(b: DailyBar) -> float:
+    r = b.high - b.low
+    if r <= 0.0:
+        return 0.0
+    up_reach = (b.high - min(b.open, b.close)) / r
+    dn_reach = (max(b.open, b.close) - b.low) / r
+    return math.log((up_reach + 0.05) / (dn_reach + 0.05))
+
+
+def _hlmx_d2rf_133(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _d2_rough_132([_hlmx_val_133(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def _dft_norm_powers_133(vals: Sequence[float]) -> list[float] | None:
+    n = len(vals)
+    if n < 4:
+        return None
+    mu = sum(vals) / n
+    xc = [x - mu for x in vals]
+    max_k = n // 2
+    if max_k < 2:
+        return None
+    two_pi_n = 2.0 * math.pi / n
+    powers: list[float] = []
+    for k in range(1, max_k + 1):
+        re = 0.0
+        im = 0.0
+        ang_k = two_pi_n * k
+        for t, x in enumerate(xc):
+            a = ang_k * t
+            re += x * math.cos(a)
+            im -= x * math.sin(a)
+        powers.append(re * re + im * im)
+    tot = sum(powers)
+    if tot <= 1e-12:
+        return None
+    return [p / tot for p in powers]
+
+
+def _spcv_133(vals: Sequence[float]) -> float | None:
+    """DFT spectral centroid velocity (half-shift): centroid(h2) - centroid(h1)."""
+    n = len(vals)
+    if n < 8:
+        return None
+    h = n // 2
+    p1 = _dft_norm_powers_133(vals[:h])
+    p2 = _dft_norm_powers_133(vals[n - h :])
+    if p1 is None or p2 is None:
+        return None
+    c1 = sum((k + 1) * p for k, p in enumerate(p1)) / len(p1)
+    c2 = sum((k + 1) * p for k, p in enumerate(p2)) / len(p2)
+    return c2 - c1
+
+
+def _bpr_spcv_133(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _spcv_133([_bpr_val_126(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def detect_swing_hlmx_d2rf_25_ge79_rc90_dry90_nr7_grn_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a quiet green NR7 under RC90, DRY90 & 2nd-diff roughness(hlmx, 25) >= +0.79 (TQBR).
+
+    Iter 133 (exact 573-AP CD5, hlmx x 2nd-diff roughness d2rf):
+    n=166(T=68, mo=39), WR=53.01%, +0.509%, PF=1.37, tr=+0.283, oo=+0.843(59.7%, PF=1.66),
+    H=(+0.32,+0.70), sh=0.036, psh=0.085, ovA=0.446, ovD=0.343, uqA=92/+0.113%, tCl=+0.87,
+    dSR=+0.019, dDD=+0.05pp, ctrl=3/4, PLAT=3(4)/27, all 4/4y>0 (23:+0.38, 24:+0.07, 25:+0.65,
+    26:+0.89), 6/8 stresses AP (CD3/CD7/HZ3/HZ7/730/T2T; fine grid 9/9 >= 0.00%).
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    rng = last.high - last.low
+    if rng <= 0.0 or last.close <= last.open:
+        return None
+    prev6 = [b.high - b.low for b in wb[-7:-1]]
+    if rng > min(prev6) + 1e-12:
+        return None
+    rc = _range_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if rc is None or rc > 0.90 or vr is None or vr > 0.90:
+        return None
+    fv = _hlmx_d2rf_133(wb, 25)
+    if fv is None or not math.isfinite(fv) or fv < 0.79:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_hlmx_d2rf_25_ge79_rc90_dry90_nr7_grn_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Шероховатость 2-й разности асимметрии верх/низ охвата 25д (hlmx_d2rf = {fv:+.2f} ≥ +0.79) и rc={rc:.2f} ≤ 0.90",
+            f"Тихий зелёный NR7 на объёме (vr={vr:.2f}× ≤ 0.90×, TQBR, лонг)",
+        ),
+    )
+
+
+def detect_swing_oi_lsp60_p100_bpr_spcv_20_lem135_2grn_red_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+    positioning_history: Sequence[FortsPositioningPoint],
+) -> SwingCandidate | None:
+    """Short red after 2 green bars under FUTOI lsp60 >= +1.00 & DFT centroid velocity(bpr, 20) <= -0.135 (SPBFUT).
+
+    Pure stdlib non-``dOI`` ``_SPBFUT`` SHORT setup with full-window 60d OI jump guard (0.4..2.5).
+    Iter 133 (FUTOI 3Y DUAL CD5, exact 573-AP, brand-new DFT spectral centroid velocity spcv, max|r|=0.073):
+    - SP2Y [AP]: n=83(T=13, mo=34), WR=60.24%, +0.395%, PF=1.48, oo=+0.465%(64.7%, PF=1.57),
+      H=(+0.13,+0.65), ctrl=4/4, PLAT=3(6)/27, LOSO=13/13(AP=11), 5/8 AP.
+    - SP_FRONT [AP]: n=20(T=11, mo=9), WR=75.00%, +1.206%, PF=2.64, oo=+0.931%(87.5%, PF=2.56),
+      H=(+1.67,+0.74), ovA=0.450, ovD=0.450, uqA=11/+0.499%, tCl=+1.75, ctrl=4/4,
+      PLAT=8(23)/27, FINE=2(7)/9 (all >=+0.53%), LOSO=11/11, 8/8 AP.
+    """
+    iu = instrument_id.upper()
+    if not bars or not positioning_history or not iu.endswith("_SPBFUT") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last, p1, p2 = wb[-1], wb[-2], wb[-3]
+    if last.high <= last.low or last.close >= last.open:
+        return None
+    if not (p2.close > p2.open and p1.close > p1.open):
+        return None
+    fv = _bpr_spcv_133(wb, 20)
+    if fv is None or not math.isfinite(fv) or fv > -0.135:
+        return None
+    lv = _causal_retail_and_jur_net_level_zscores(
+        positioning_history,
+        last.ts.date().isoformat(),
+        window=60,
+    )
+    if lv is None:
+        return None
+    lsp60 = lv[0] - lv[1]
+    if lsp60 < 1.00:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_oi_lsp60_p100_bpr_spcv_20_lem135_2grn_red_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Перекос физ./юр. MOEX FUTOI (Z₆₀ lsp = {lsp60:+.2f} ≥ +1.00, t−1)",
+            f"скорость спектр. центроида центра тела 20д (bpr_spcv = {fv:+.3f} ≤ −0.135) + красная после 2 зел. (SPBFUT, шорт)",
+        ),
+    )
+
+
 def detect_swing_shrt_ktcv_12_ge90_out_red_short(
     ticker: str,
     instrument_id: str,
@@ -40909,6 +41081,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_shrt_ktcv_12_ge90_out_red_short",
         "swing_clmd_lcv_12_le21_rc90_dry90_mstar_long",
         "swing_shrt_d2rf_8_le25_dry105_out_red_crypto_short",
+        "swing_hlmx_d2rf_25_ge79_rc90_dry90_nr7_grn_long",
+        "swing_oi_lsp60_p100_bpr_spcv_20_lem135_2grn_red_short",
     }
 )
 
@@ -41406,6 +41580,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_shrt_ktcv_12_ge90_out_red_short,
     detect_swing_clmd_lcv_12_le21_rc90_dry90_mstar_long,
     detect_swing_shrt_d2rf_8_le25_dry105_out_red_crypto_short,
+    detect_swing_hlmx_d2rf_25_ge79_rc90_dry90_nr7_grn_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
@@ -41494,6 +41669,7 @@ SWING_LAB_POSITIONING_DETECTORS: tuple[SwingLabPositioningDetectorFn, ...] = (
     detect_swing_oi_jn60_p075_clv_lam_20_le47_brk5_grn_long,
     detect_swing_oi_jn60_p075_clv_inc_15_le88_lo5_fail_grn_long,
     detect_swing_oi_rl60_p075_wrat_dcor_15_le36_shoot_short,
+    detect_swing_oi_lsp60_p100_bpr_spcv_20_lem135_2grn_red_short,
 )
 
 

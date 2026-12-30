@@ -737,6 +737,8 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_shrt_ktcv_12_ge90_out_red_short",
         "swing_clmd_lcv_12_le21_rc90_dry90_mstar_long",
         "swing_shrt_d2rf_8_le25_dry105_out_red_crypto_short",
+        "swing_hlmx_d2rf_25_ge79_rc90_dry90_nr7_grn_long",
+        "swing_oi_lsp60_p100_bpr_spcv_20_lem135_2grn_red_short",
     }
     | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
@@ -1354,6 +1356,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_shrt_ktcv_12_ge90_out_red_short": "Кривизна Кендалла–Тейла нижн. тени/тела (12д, ≥+0.90) + красный внешний бар (TQBR, шорт)",
     "swing_clmd_lcv_12_le21_rc90_dry90_mstar_long": "L-CV Хоскинга эксцентриситета закрытия (12д, ≤0.21) × RC90 + DRY90 + утренняя звезда (TQBR, лонг)",
     "swing_shrt_d2rf_8_le25_dry105_out_red_crypto_short": "Шероховатость 2-й разн. нижн. тени/тела (8д, ≤+0.25) + DRY105 + красный внешний бар, крипто (шорт)",
+    "swing_hlmx_d2rf_25_ge79_rc90_dry90_nr7_grn_long": "Шероховатость 2-й разн. асимметрии охвата верх/низ (25д, ≥+0.79) × RC90 + DRY90 + зелёный NR7 (TQBR, лонг)",
+    "swing_oi_lsp60_p100_bpr_spcv_20_lem135_2grn_red_short": "FUTOI перекос физ./юр. (Z₆₀ ≥ +1.00, t−1) × скорость центроида центра тела (20д, ≤−0.135) + красная после 2 зел. (SPBFUT, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
