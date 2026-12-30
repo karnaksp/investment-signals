@@ -39822,6 +39822,101 @@ def detect_swing_wker_tkrh_12_lem120_rc90_dry90_sweep10_grn_long(
     )
 
 
+def _trim_skew_137(seg: Sequence[float]) -> float | None:
+    m = len(seg)
+    if m < 6:
+        return None
+    sv = sorted(seg)
+    k = max(0, int(0.10 * m))
+    t = sv[k : m - k] if m - 2 * k >= 4 else sv
+    mt = len(t)
+    mu = sum(t) / mt
+    m2 = sum((x - mu) ** 2 for x in t) / mt
+    if m2 <= 1e-14:
+        return None
+    m3 = sum((x - mu) ** 3 for x in t) / mt
+    return max(-4.0, min(4.0, m3 / (m2**1.5)))
+
+
+def _ocmd_tskh_137(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Half-window shift (h2 - h1) of 10%-trimmed skewness of body-midpoint eccentricity."""
+    if len(bars) < window or window < 12:
+        return None
+    vals = [_ocmd_val_130(b) for b in bars[-window:]]
+    n = len(vals)
+    h = n // 2
+    s1 = _trim_skew_137(vals[:h])
+    s2 = _trim_skew_137(vals[n - h :])
+    return None if (s1 is None or s2 is None) else (s2 - s1)
+
+
+def detect_swing_ocmd_tskh_25_ge80_gc85_dry90_evstar_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a quiet Evening Star under GC85, DRY90 & tskh(ocmd, 25) >= +0.80 (TQBR).
+
+    Iter 137 GRAND SLAM (exact 579-AP CD5, smooth non-gap body-midpoint eccentricity x
+    10%-trimmed skewness half-shift tskh, max|r|=0.115 vs _rsdr_iqrr_127):
+    n=36(T=28, mo=24), WR=69.44%, +1.793%, PF=2.45, tr=+1.233, oo=+2.577(66.7%, PF=3.12),
+    H=(+1.09,+2.50), sh=0.056, psh=0.203, ovA=0.444, ovD=0.444, uqA=20/+1.315,
+    uqD=20/+1.315, tCl=+1.82, dSR=+0.0001, dDD=+0.00pp, ctrl=4/4 (no_feat=+0.395%,
+    opp_feat=+0.240%, no_gc85=+0.663%, no_dry90=+1.114%), PLAT=27(27)/27, FINE=8(9)/9
+    (all 9/9 +1.41..+2.18%), yrs={23:+2.35, 24:+0.60, 25:-0.39, 26:+4.81}, 7/8 AP
+    (all 8/8 AP/aP), WIN=730: aP (n=18, WR=66.67%, +2.500%, PF=3.19, oo=+5.093%, sh=0.111).
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last, p1, p2 = wb[-1], wb[-2], wb[-3]
+    if last.high <= last.low:
+        return None
+    p2_rng = p2.high - p2.low
+    p1_rng = p1.high - p1.low
+    p2_body = abs(p2.close - p2.open)
+    p1_body = abs(p1.close - p1.open)
+    p2_mid = 0.5 * (p2.open + p2.close)
+    if not (
+        p2.close > p2.open
+        and p2_rng > 0.0
+        and p2_body / p2_rng >= 0.45
+        and p1_rng > 0.0
+        and p1_body / p1_rng <= 0.35
+        and last.close < last.open
+        and last.close < p2_mid
+    ):
+        return None
+    gc = _gap_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if gc is None or gc > 0.85 or vr is None or vr > 0.90:
+        return None
+    fv = _ocmd_tskh_137(wb, 25)
+    if fv is None or not math.isfinite(fv) or fv < 0.80:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_ocmd_tskh_25_ge80_gc85_dry90_evstar_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сдвиг 10%-усечённой асимметрии эксцентриситета тела 25д (ocmd_tskh = {fv:+.2f} ≥ +0.80) и gc={gc:.2f} ≤ 0.85",
+            f"Тихая вечерняя звезда на объёме (vr={vr:.2f}× ≤ 0.90×, TQBR, шорт)",
+        ),
+    )
+
+
 def detect_swing_swk_racd_12_ge64_dry85_doji30_r5p_crypto_short(
     ticker: str,
     instrument_id: str,
@@ -41422,6 +41517,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_swk_racd_12_ge64_dry85_doji30_r5p_crypto_short",
         "swing_bf_racd_12_lem74_cc90_dry90_bear_eng_short",
         "swing_wker_tkrh_12_lem120_rc90_dry90_sweep10_grn_long",
+        "swing_ocmd_tskh_25_ge80_gc85_dry90_evstar_short",
     }
 )
 
@@ -41924,6 +42020,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_swk_racd_12_ge64_dry85_doji30_r5p_crypto_short,
     detect_swing_bf_racd_12_lem74_cc90_dry90_bear_eng_short,
     detect_swing_wker_tkrh_12_lem120_rc90_dry90_sweep10_grn_long,
+    detect_swing_ocmd_tskh_25_ge80_gc85_dry90_evstar_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

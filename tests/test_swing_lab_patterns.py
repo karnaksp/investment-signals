@@ -1113,11 +1113,12 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_swk_racd_12_ge64_dry85_doji30_r5p_crypto_short",
             "swing_bf_racd_12_lem74_cc90_dry90_bear_eng_short",
             "swing_wker_tkrh_12_lem120_rc90_dry90_sweep10_grn_long",
+            "swing_ocmd_tskh_25_ge80_gc85_dry90_evstar_short",
             "swing_g2_uwick40_vr08_s50_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 498
+    assert len(SWING_LAB_DETECTORS) == 499
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
     for sig in expected:
@@ -14882,7 +14883,7 @@ def test_iter121_detectors_registry_guards_and_parity() -> None:
     )
     from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
 
-    assert len(SWING_LAB_DETECTORS) == 498
+    assert len(SWING_LAB_DETECTORS) == 499
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
 
     start = datetime(2026, 1, 5, tzinfo=UTC)
@@ -14970,7 +14971,7 @@ def test_iter122_detectors_registry_guards_and_parity() -> None:
     )
     from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
 
-    assert len(SWING_LAB_DETECTORS) == 498
+    assert len(SWING_LAB_DETECTORS) == 499
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
 
     start = datetime(2026, 1, 5, tzinfo=UTC)
@@ -15061,7 +15062,7 @@ def test_iter123_detectors_registry_guards_and_parity() -> None:
     )
     from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
 
-    assert len(SWING_LAB_DETECTORS) == 498
+    assert len(SWING_LAB_DETECTORS) == 499
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
 
     start = datetime(2026, 1, 5, tzinfo=UTC)
@@ -15954,3 +15955,73 @@ def test_iter136_detector_registered_guarded_and_parity() -> None:
     assert fn("SBER", "SBER_TQBR", bars_wd + [wknd_bar]) is None
     assert fn("SBER", "SBER_TQBR", bars_wd[-120:]) == fn("SBER", "SBER_TQBR", bars_wd)
 
+
+
+def test_iter137_detector_registered_guarded_and_parity() -> None:
+    import math
+    from datetime import UTC, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
+        SWING_LAB_DETECTORS,
+        SWING_LAB_SHADOW_SIGNAL_TYPES,
+        _ocmd_tskh_137,
+        detect_swing_ocmd_tskh_25_ge80_gc85_dry90_evstar_short,
+    )
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+    from tinvest_signal_engine.domain.signal_horizon import (
+        SWING_SIGNAL_LABELS_RU,
+        SWING_SIGNAL_TYPES,
+    )
+
+    sig = "swing_ocmd_tskh_25_ge80_gc85_dry90_evstar_short"
+    fn = detect_swing_ocmd_tskh_25_ge80_gc85_dry90_evstar_short
+    assert fn in SWING_LAB_DETECTORS
+    assert sig in SWING_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_TYPES
+    assert sig in SWING_SIGNAL_LABELS_RU
+    assert _ocmd_tskh_137([], 25) is None
+    dummy = DailyBar(
+        ts=datetime(2026, 1, 1, tzinfo=UTC),
+        open=1.0,
+        high=2.0,
+        low=0.5,
+        close=1.5,
+        volume=10.0,
+    )
+    assert _ocmd_tskh_137([dummy] * 24, 25) is None
+
+    bars_wd: list[DailyBar] = []
+    cur = datetime(2026, 1, 1, tzinfo=UTC)
+    i = 0
+    while len(bars_wd) < 160:
+        if cur.weekday() < 5:
+            bars_wd.append(
+                DailyBar(
+                    ts=cur,
+                    open=100.0 + i * 0.1 + ((i % 7) - 3) * 0.6,
+                    high=103.0 + i * 0.1 + (i % 5) * 0.8,
+                    low=97.0 + i * 0.1 - (i % 4) * 0.7,
+                    close=100.4 + i * 0.1 + (((i * 3) % 7) - 3) * 0.5,
+                    volume=1000.0 + (i % 9) * 150.0,
+                )
+            )
+            i += 1
+        cur += timedelta(days=1)
+
+    val = _ocmd_tskh_137(bars_wd, 25)
+    assert val is not None
+    assert math.isfinite(val)
+    assert -8.0 <= val <= 8.0
+
+    wknd_bar = DailyBar(
+        ts=datetime(2026, 8, 15, tzinfo=UTC),
+        open=100.0,
+        high=105.0,
+        low=99.0,
+        close=104.0,
+        volume=500.0,
+    )
+    assert fn("MXH7", "MXH7_SPBFUT", bars_wd) is None
+    assert fn("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_wd) is None
+    assert fn("SBER", "SBER_TQBR", bars_wd + [wknd_bar]) is None
+    assert fn("SBER", "SBER_TQBR", bars_wd[-120:]) == fn("SBER", "SBER_TQBR", bars_wd)
