@@ -5786,3 +5786,99 @@ def test_bond_corp_ofz_curve_skew_absorb_long_detection_and_guards() -> None:
     b_nc, r_nc, c_nc = _make_corp_ofz_curve_skew_fixture(coupon_pct=None)
     assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None, ofz_curve_by_date=c_nc) is None
 
+
+def _make_ofz_dmod_ret15_rank_fixture(
+    *,
+    target_dy: float = 0.60,
+    peer_dy: float = 0.05,
+    last_dur: float = 650.0,
+    last_yld: float = 15.0,
+    last_val: float = 50_000_000.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    coupon_pct: float | None = 11.0,
+    cur_date_only_move: bool = False,
+    n_peers: int = 9,
+):
+    from datetime import date as _date
+
+    base_d = _date(2026, 7, 1)
+    bars = []
+    rgbi = []
+    curve = {}
+    tk = "SU26242RMFS6"
+    for i in range(44):
+        d = base_d + timedelta(days=i)
+        ts = datetime(d.year, d.month, d.day, tzinfo=UTC)
+        is_last = i == 43
+        val_r = last_val if is_last else 55_000_000.0
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=96.0,
+                high=96.15,
+                low=95.85,
+                close=96.0,
+                volume=50_000.0,
+                value_rub=val_r,
+                yield_close=last_yld,
+                duration_days=last_dur,
+                coupon_pct=coupon_pct,
+                days_to_maturity=800,
+            )
+        )
+        rg = 110.0 * (1.0 + (rgbi_last_drop_pct / 100.0 if is_last else 0.0))
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+        move_idx = 43 if cur_date_only_move else 42
+        pts = [(tk, last_dur, 14.5 + (target_dy if i >= move_idx else 0.0))]
+        for j in range(n_peers):
+            p_dur = 300.0 + 90.0 * j
+            pts.append((f"SU2620{j}RMFS{j}", p_dur, 14.5 + (peer_dy if i >= move_idx else 0.0)))
+        curve[d] = tuple(pts)
+    return tuple(bars), tuple(rgbi), curve
+
+
+def test_bond_ofz_dmod_ret15_rank_s1100_long_detection_and_guards() -> None:
+    sig = "bond_ofz_dmod_ret15_rank_s1100_long"
+    fn = bond_lab_patterns.detect_bond_ofz_dmod_ret15_rank_s1100_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, curve = _make_ofz_dmod_ret15_rank_fixture(target_dy=0.60, peer_dy=0.05)
+    cands = detect_bond_lab_candidates(
+        "SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi,
+        alias="ОФЗ 26242", coupon_pct=11.0, duration_days=650.0,
+        days_to_maturity=800, ofz_curve_by_date=curve,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Opposite winner (target rallied more than peers) rejected
+    b_opp, r_opp, c_opp = _make_ofz_dmod_ret15_rank_fixture(target_dy=-0.40, peer_dy=0.10)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_opp, rgbi_bars=r_opp, coupon_pct=11.0, ofz_curve_by_date=c_opp) is None
+    # Strictly causal lag at prev.ts.date() — move only on last bar ignored
+    b_lag, r_lag, c_lag = _make_ofz_dmod_ret15_rank_fixture(target_dy=0.60, peer_dy=0.05, cur_date_only_move=True)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_lag, rgbi_bars=r_lag, coupon_pct=11.0, ofz_curve_by_date=c_lag) is None
+    # Missing curve, non-SU26, wrong board, CNY, dur>1100, low val, too few peers, RGBI drop/misalign, coupon None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", bars, rgbi_bars=rgbi, coupon_pct=11.0) is None
+    assert fn("RU000A10DQA8", "RU000A10DQA8_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ 33 CNY", coupon_pct=11.0, ofz_curve_by_date=curve) is None
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQCB", bars, rgbi_bars=rgbi, coupon_pct=11.0, ofz_curve_by_date=curve) is None
+    b_ld, r_ld, c_ld = _make_ofz_dmod_ret15_rank_fixture(last_dur=1250.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_ld, rgbi_bars=r_ld, coupon_pct=11.0, ofz_curve_by_date=c_ld) is None
+    b_lv, r_lv, c_lv = _make_ofz_dmod_ret15_rank_fixture(last_val=30_000_000.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_lv, rgbi_bars=r_lv, coupon_pct=11.0, ofz_curve_by_date=c_lv) is None
+    b_fp, r_fp, c_fp = _make_ofz_dmod_ret15_rank_fixture(n_peers=5)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_fp, rgbi_bars=r_fp, coupon_pct=11.0, ofz_curve_by_date=c_fp) is None
+    b_rg, r_rg, c_rg = _make_ofz_dmod_ret15_rank_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_rg, rgbi_bars=r_rg, coupon_pct=11.0, ofz_curve_by_date=c_rg) is None
+    b_ms, r_ms, c_ms = _make_ofz_dmod_ret15_rank_fixture(shift_last_rgbi_days=1)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_ms, rgbi_bars=r_ms, coupon_pct=11.0, ofz_curve_by_date=c_ms) is None
+    b_nc, r_nc, c_nc = _make_ofz_dmod_ret15_rank_fixture(coupon_pct=None)
+    assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_nc, rgbi_bars=r_nc, coupon_pct=None, ofz_curve_by_date=c_nc) is None
+
