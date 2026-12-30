@@ -5351,3 +5351,229 @@ def test_bond_corp_vc_buyfrac_shift_absorb_long_detection_and_guards() -> None:
     b_nc, r_nc = _make_corp_vc_buyfrac_shift_fixture(coupon_pct=None)
     assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None) is None
 
+
+def _make_corp_ofz_wvb_fixture(
+    *,
+    last_belly_drop: float = 0.60,
+    min_per_bucket: int = 2,
+    green_absorb: bool = True,
+    last_yld: float = 16.5,
+    last_dur: float = 620.0,
+    last_val: float = 55_000_000.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    coupon_pct: float | None = 15.0,
+    add_future_shock: bool = False,
+):
+    from datetime import date as _date
+
+    base_d = _date(2026, 8, 1)
+    bars = []
+    rgbi = []
+    curve = {}
+    for i in range(45):
+        d = base_d + timedelta(days=i)
+        ts = datetime(d.year, d.month, d.day, tzinfo=UTC)
+        is_last = i == 44
+        is_prev = i == 43
+        if is_last:
+            o_px, c_px = (96.0, 96.30) if green_absorb else (96.30, 95.95)
+            h_px, l_px = max(o_px, c_px) + 0.05, min(o_px, c_px) - 0.05
+            val_r = last_val
+        else:
+            o_px, h_px, l_px, c_px = 96.0, 96.2, 95.9, 96.1
+            val_r = 50_000_000.0
+        bars.append(
+            BondDailyBar(
+                ts=ts, open=o_px, high=h_px, low=l_px, close=c_px,
+                volume=50_000.0, value_rub=val_r, yield_close=last_yld,
+                duration_days=last_dur, coupon_pct=coupon_pct,
+                days_to_maturity=700, num_trades=100,
+            )
+        )
+        rg = 110.0 * (1.0 + (rgbi_last_drop_pct / 100.0 if is_last else 0.0))
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+        jitter = 0.06 if (i % 2 == 0) else -0.06
+        belly_y = 14.5 + jitter - (last_belly_drop if is_prev else 0.0)
+        pts = [
+            ("SU26201", 350.0, 14.0),
+            ("SU26202", 1200.0, belly_y),
+            ("SU26203", 2200.0, 15.0),
+        ]
+        if min_per_bucket >= 2:
+            pts.extend([
+                ("SU26204", 500.0, 14.0),
+                ("SU26205", 1350.0, belly_y),
+                ("SU26206", 2400.0, 15.0),
+            ])
+        curve[d] = tuple(pts)
+    if add_future_shock:
+        for k in range(1, 5):
+            fd = base_d + timedelta(days=44 + k)
+            curve[fd] = (
+                ("SU26201", 350.0, 14.0), ("SU26204", 500.0, 14.0),
+                ("SU26202", 1200.0, 10.0), ("SU26205", 1350.0, 10.0),
+                ("SU26203", 2200.0, 15.0), ("SU26206", 2400.0, 15.0),
+            )
+    return tuple(bars), tuple(rgbi), curve
+
+
+def test_bond_corp_ofz_wings_belly_z30_absorb_long_detection_and_guards() -> None:
+    sig = "bond_corp_ofz_wings_belly_z30_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_ofz_wings_belly_z30_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+    assert len(bond_lab_patterns.BOND_LAB_DETECTORS) == len(bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES)
+    assert len(bond_lab_patterns.BOND_LAB_DETECTORS) == len(bond_lab_patterns.BOND_SIGNAL_LABELS_RU)
+
+    bars, rgbi, curve = _make_corp_ofz_wvb_fixture(last_belly_drop=0.60, min_per_bucket=2)
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi,
+        alias="ТЕСТ 001P-01", coupon_pct=15.0, duration_days=620.0,
+        days_to_maturity=700, ofz_curve_by_date=curve,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Opposite butterfly (rich wings / cheap belly) rejected & strictly causal wrt future dates
+    b_opp, r_opp, c_opp = _make_corp_ofz_wvb_fixture(last_belly_drop=-0.60, add_future_shock=True)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_opp, rgbi_bars=r_opp, coupon_pct=15.0, ofz_curve_by_date=c_opp) is None
+    # Fewer than 2 SU26* bonds per bucket rejected
+    b_1, r_1, c_1 = _make_corp_ofz_wvb_fixture(min_per_bucket=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_1, rgbi_bars=r_1, coupon_pct=15.0, ofz_curve_by_date=c_1) is None
+    # Missing curve, non-absorption, board, CNY, HY, dur, low val, RGBI drop/misalign, coupon None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    b_red, r_red, c_red = _make_corp_ofz_wvb_fixture(green_absorb=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_red, rgbi_bars=r_red, coupon_pct=15.0, ofz_curve_by_date=c_red) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0, ofz_curve_by_date=curve) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="ТЕСТ CNY", coupon_pct=15.0, ofz_curve_by_date=curve) is None
+    b_hy, r_hy, c_hy = _make_corp_ofz_wvb_fixture(last_yld=22.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_hy, rgbi_bars=r_hy, coupon_pct=15.0, ofz_curve_by_date=c_hy) is None
+    b_ld, r_ld, c_ld = _make_corp_ofz_wvb_fixture(last_dur=1100.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ld, rgbi_bars=r_ld, coupon_pct=15.0, ofz_curve_by_date=c_ld) is None
+    b_lv, r_lv, c_lv = _make_corp_ofz_wvb_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lv, rgbi_bars=r_lv, coupon_pct=15.0, ofz_curve_by_date=c_lv) is None
+    b_rg, r_rg, c_rg = _make_corp_ofz_wvb_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_rg, rgbi_bars=r_rg, coupon_pct=15.0, ofz_curve_by_date=c_rg) is None
+    b_ms, r_ms, c_ms = _make_corp_ofz_wvb_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ms, rgbi_bars=r_ms, coupon_pct=15.0, ofz_curve_by_date=c_ms) is None
+    b_nc, r_nc, c_nc = _make_corp_ofz_wvb_fixture(coupon_pct=None)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None, ofz_curve_by_date=c_nc) is None
+
+
+def _make_corp_vmt_bf_shift_fixture(
+    *,
+    inst_accum: bool = True,
+    zero_trades: bool = False,
+    green_absorb: bool = True,
+    last_yld: float = 16.5,
+    last_dur: float = 620.0,
+    last_val: float = 55_000_000.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    coupon_pct: float | None = 15.0,
+):
+    from datetime import date as _date
+
+    base_d = _date(2026, 8, 1)
+    bars = []
+    rgbi = []
+    for i in range(45):
+        d = base_d + timedelta(days=i)
+        ts = datetime(d.year, d.month, d.day, tzinfo=UTC)
+        is_last = i == 44
+        if is_last:
+            o_px, c_px = (96.0, 96.30) if green_absorb else (96.30, 95.95)
+            h_px, l_px = max(o_px, c_px) + 0.05, min(o_px, c_px) - 0.05
+            val_r = last_val
+            nt = 100
+        elif i < 24:
+            o_px, h_px, l_px, c_px = 96.0, 96.2, 95.9, 96.1
+            val_r = 50_000_000.0
+            nt = 100
+        else:
+            # Earlier half (24..33): retail bullish small-ticket vs institutional bearish block.
+            # Late half (34..43): institutional bullish block vs retail bearish small-ticket.
+            in_late = i >= 34
+            # High-value / low-trade days are bullish late (or early if reversed)
+            is_bull_block = in_late if inst_accum else (not in_late)
+            if is_bull_block:
+                # Alternate: bullish high-VALUE/low-NT day & bearish low-VALUE/high-NT day
+                if i % 2 == 0:
+                    o_px, h_px, l_px, c_px = 96.00, 96.40, 95.95, 96.38
+                    val_r, nt = 90_000_000.0, 40
+                else:
+                    o_px, h_px, l_px, c_px = 96.30, 96.40, 95.95, 95.97
+                    val_r, nt = 15_000_000.0, 400
+            else:
+                if i % 2 == 0:
+                    o_px, h_px, l_px, c_px = 96.30, 96.40, 95.95, 95.97
+                    val_r, nt = 90_000_000.0, 40
+                else:
+                    o_px, h_px, l_px, c_px = 96.00, 96.40, 95.95, 96.38
+                    val_r, nt = 15_000_000.0, 400
+        if zero_trades:
+            nt = 0
+        bars.append(
+            BondDailyBar(
+                ts=ts, open=o_px, high=h_px, low=l_px, close=c_px,
+                volume=50_000.0, value_rub=val_r, yield_close=last_yld,
+                duration_days=last_dur, coupon_pct=coupon_pct,
+                days_to_maturity=700, num_trades=nt,
+            )
+        )
+        rg = 110.0 * (1.0 + (rgbi_last_drop_pct / 100.0 if is_last else 0.0))
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_bond_corp_vmt_bf_shift_absorb_long_detection_and_guards() -> None:
+    sig = "bond_corp_vmt_bf_shift_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_vmt_bf_shift_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi = _make_corp_vmt_bf_shift_fixture(inst_accum=True)
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi,
+        alias="ТЕСТ 001P-01", coupon_pct=15.0, duration_days=620.0, days_to_maturity=700,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Reversed clock divergence (retail chasing vs institutional selling) rejected
+    b_opp, r_opp = _make_corp_vmt_bf_shift_fixture(inst_accum=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_opp, rgbi_bars=r_opp, coupon_pct=15.0) is None
+    # Missing NUMTRADES rejected
+    b_nt, r_nt = _make_corp_vmt_bf_shift_fixture(zero_trades=True)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nt, rgbi_bars=r_nt, coupon_pct=15.0) is None
+    # Non-absorption, board, CNY, HY, dur, low val, RGBI drop/misalign, coupon None
+    b_red, r_red = _make_corp_vmt_bf_shift_fixture(green_absorb=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_red, rgbi_bars=r_red, coupon_pct=15.0) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, coupon_pct=15.0) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="ТЕСТ CNY", coupon_pct=15.0) is None
+    b_hy, r_hy = _make_corp_vmt_bf_shift_fixture(last_yld=22.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_hy, rgbi_bars=r_hy, coupon_pct=15.0) is None
+    b_ld, r_ld = _make_corp_vmt_bf_shift_fixture(last_dur=1100.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ld, rgbi_bars=r_ld, coupon_pct=15.0) is None
+    b_lv, r_lv = _make_corp_vmt_bf_shift_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lv, rgbi_bars=r_lv, coupon_pct=15.0) is None
+    b_rg, r_rg = _make_corp_vmt_bf_shift_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_rg, rgbi_bars=r_rg, coupon_pct=15.0) is None
+    b_ms, r_ms = _make_corp_vmt_bf_shift_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ms, rgbi_bars=r_ms, coupon_pct=15.0) is None
+    b_nc, r_nc = _make_corp_vmt_bf_shift_fixture(coupon_pct=None)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None) is None
+
