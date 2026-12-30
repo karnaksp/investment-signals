@@ -744,6 +744,10 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_bf_racd_12_lem74_cc90_dry90_bear_eng_short",
         "swing_wker_tkrh_12_lem120_rc90_dry90_sweep10_grn_long",
         "swing_ocmd_tskh_25_ge80_gc85_dry90_evstar_short",
+        "swing_abdr_m3mh_20_lem380_dry85_maru_grn_long",
+        "swing_clmd_qskh_20_lem50_cc90_dry85_brk5_grn_long",
+        "swing_rsdr_qsks_12_lem60_dry95_maru_grn_crypto_long",
+        "swing_clmd_qsks_20_ge44_dry90_ib_red_crypto_short",
     }
     | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
@@ -1368,6 +1372,10 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_bf_racd_12_lem74_cc90_dry90_bear_eng_short": "Разность ранговых AC₁−AC₃ доли тела свечи (12д, ≤−0.74) × CC90 + DRY90 + медвежье поглощение (TQBR, шорт)",
     "swing_wker_tkrh_12_lem120_rc90_dry90_sweep10_grn_long": "Сдвиг 10%-усеч. эксцесса доли теней (12д, ≤−1.20) × RC90 + DRY90 + зелёный выкуп 10д мин. (TQBR, лонг)",
     "swing_ocmd_tskh_25_ge80_gc85_dry90_evstar_short": "Сдвиг 10%-усеч. асимметрии эксцентриситета тела (25д, ≥+0.80) × GC85 + DRY90 + вечерняя звезда (TQBR, шорт)",
+    "swing_abdr_m3mh_20_lem380_dry85_maru_grn_long": "Сдвиг медианно-центр. 3-го момента спреда Abdi–Ranaldo (20д, ≤−3.80) + DRY85 + зелёный марубозу (TQBR, лонг)",
+    "swing_clmd_qskh_20_lem50_cc90_dry85_brk5_grn_long": "Сдвиг квартильной асимметрии отклонения закрытия (20д, ≤−0.50) × CC90 + DRY85 + пробой 5д макс. (TQBR, лонг)",
+    "swing_rsdr_qsks_12_lem60_dry95_maru_grn_crypto_long": "Сдвиг квантильной хвостатости RS/диапазон (12д, ≤−0.60) + DRY95 + зелёный марубозу, крипто (лонг)",
+    "swing_clmd_qsks_20_ge44_dry90_ib_red_crypto_short": "Сдвиг квантильной хвостатости отклонения закрытия (20д, ≥+0.44) + DRY90 + красный внутр. бар, крипто (шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
