@@ -23,14 +23,55 @@ logger = logging.getLogger(__name__)
 OKX_BASE_URL = "https://www.okx.com/api/v5"
 
 OKX_TRACKED_INSTRUMENTS: tuple[tuple[str, str, str, tuple[str, ...], bool], ...] = (
+    # First 3 MUST stay BTC/ETH/SOL so OKX_FAST_CRYPTO_INSTRUMENTS has len == 3.
     ("BTC-USDT-SWAP", "crypto", "BTC (OKX)", ("BTCUSDperpA", "BTCUSDF"), True),
     ("ETH-USDT-SWAP", "crypto", "ETH (OKX)", ("ETHUSDperpA", "ETHUSDF"), True),
     ("SOL-USDT-SWAP", "crypto", "SOL (OKX)", ("SOLUSDperpA", "SOLUSDF"), True),
     ("XRP-USDT-SWAP", "crypto", "XRP (OKX)", ("XRPUSDperpA",), True),
     ("TRX-USDT-SWAP", "crypto", "TRX (OKX)", ("TRXUSDperpA",), True),
+    # 24/7 Commodity & Metal perpetuals
     ("XAU-USDT-SWAP", "metals", "Золото perp 24/7 (OKX)", ("GD", "PLZL"), True),
     ("XAG-USDT-SWAP", "metals", "Серебро perp 24/7 (OKX)", ("SV",), True),
     ("XAUT-USDT", "metals", "Золото XAUT 24/7 (OKX)", ("GD", "PLZL"), False),
+    ("CL-USDT-SWAP", "energy", "Нефть WTI perp 24/7 (OKX)", ("BR", "CL", "LKOH", "ROSN"), True),
+    ("NG-USDT-SWAP", "energy", "Газ Henry Hub perp 24/7 (OKX)", ("NG", "NVTK"), True),
+    ("XPT-USDT-SWAP", "metals", "Платина perp 24/7 (OKX)", ("PT",), True),
+    ("XPD-USDT-SWAP", "metals", "Палладий perp 24/7 (OKX)", ("PD", "GMKN"), True),
+    ("XCU-USDT-SWAP", "metals", "Медь perp 24/7 (OKX)", ("CE", "GMKN"), True),
+    # 24/7 US Equities & ETFs (note: SPX-USDT-SWAP is a meme token, intentionally excluded)
+    ("NVDA-USDT-SWAP", "us_equity", "NVIDIA perp 24/7 (OKX)", ("NVDAperpA",), True),
+    ("MU-USDT-SWAP", "us_equity", "Micron perp 24/7 (OKX)", ("MUperpA",), True),
+    ("MSTR-USDT-SWAP", "us_equity", "Strategy perp 24/7 (OKX)", ("MSTRperpA",), True),
+    ("QQQ-USDT-SWAP", "us_equity", "QQQ ETF perp 24/7 (OKX)", ("QQQF",), True),
+    ("GOOGL-USDT-SWAP", "us_equity", "Alphabet perp 24/7 (OKX)", ("GOOGLperpA",), True),
+    ("TSLA-USDT-SWAP", "us_equity", "Tesla perp 24/7 (OKX)", ("TSLAperpA",), True),
+    ("INTC-USDT-SWAP", "us_equity", "Intel perp 24/7 (OKX)", ("INTCperpA",), True),
+    ("AMD-USDT-SWAP", "us_equity", "AMD perp 24/7 (OKX)", ("AMDperpA",), True),
+    ("AAPL-USDT-SWAP", "us_equity", "Apple perp 24/7 (OKX)", ("AAPLperpA",), True),
+    ("SPY-USDT-SWAP", "us_equity", "SPY ETF perp 24/7 (OKX)", ("SP500F",), True),
+    ("COIN-USDT-SWAP", "us_equity", "Coinbase perp 24/7 (OKX)", ("COINperpA",), True),
+    ("HOOD-USDT-SWAP", "us_equity", "Robinhood perp 24/7 (OKX)", ("HOODperpA",), True),
+    ("AMZN-USDT-SWAP", "us_equity", "Amazon perp 24/7 (OKX)", ("AMZNperpA",), True),
+    ("NFLX-USDT-SWAP", "us_equity", "Netflix perp 24/7 (OKX)", ("NFLXperpA",), True),
+)
+
+OKX_DEEP_FLOW_INSTRUMENTS: frozenset[str] = frozenset(
+    {
+        "BTC-USDT-SWAP",
+        "ETH-USDT-SWAP",
+        "SOL-USDT-SWAP",
+        "XRP-USDT-SWAP",
+        "TRX-USDT-SWAP",
+        "XAU-USDT-SWAP",
+        "XAG-USDT-SWAP",
+        "XAUT-USDT",
+        "CL-USDT-SWAP",
+        "NG-USDT-SWAP",
+        "XPT-USDT-SWAP",
+        "NVDA-USDT-SWAP",
+        "MSTR-USDT-SWAP",
+        "QQQ-USDT-SWAP",
+    }
 )
 
 OKX_FAST_CRYPTO_INSTRUMENTS: tuple[tuple[str, str, str, tuple[str, ...], bool], ...] = OKX_TRACKED_INSTRUMENTS[:3]
@@ -207,13 +248,20 @@ class OkxPublicVenueAdapter:
             for item in self._get_data("/market/tickers", {"instType": "SWAP"})
             if isinstance(item, dict)
         }
+        oi_by_inst = {
+            str(item.get("instId") or ""): item
+            for item in self._get_data("/public/open-interest", {"instType": "SWAP"})
+            if isinstance(item, dict)
+        }
         results: list[ExternalVenueQuote] = []
 
         for inst_id, asset_group, label_ru, local_tickers, is_swap in OKX_TRACKED_INSTRUMENTS:
             tk = swap_tickers.get(inst_id)
-            if tk is None:
+            if tk is None and not is_swap:
                 spot_rows = self._get_data("/market/ticker", {"instId": inst_id})
                 tk = spot_rows[0] if spot_rows else {}
+            if not tk:
+                continue
             last = _safe_float(tk.get("last"))
             if last <= 0:
                 continue
@@ -221,25 +269,43 @@ class OkxPublicVenueAdapter:
             change_pct = round(((last - open24) / open24) * 100.0, 2) if open24 > 0 else None
             vol_24h = _safe_float(tk.get("volCcy24h")) or None
 
-            book_rows = self._get_data("/market/books", {"instId": inst_id, "sz": 20})
-            orderbook = _parse_okx_orderbook(book_rows[0] if book_rows else None)
-
-            trade_rows = self._get_data("/market/trades", {"instId": inst_id, "limit": 100})
-            tape = _parse_okx_tape(trade_rows)
-
-            candles_rows = self._get_data("/market/candles", {"instId": inst_id, "bar": "1m", "limit": 6})
-            chg1, chg5 = _parse_okx_candle_momentum(candles_rows)  # type: ignore[arg-type]
-
+            orderbook: ExternalOrderbookSummary | None = None
+            tape: ExternalTapeSummary | None = None
+            chg1: float | None = None
+            chg5: float | None = None
             funding_bps: float | None = None
             oi_usd: float | None = None
+
             if is_swap:
-                fr_rows = self._get_data("/public/funding-rate", {"instId": inst_id})
-                if fr_rows and fr_rows[0].get("fundingRate") is not None:
-                    funding_bps = round(_safe_float(fr_rows[0].get("fundingRate")) * 10_000.0, 3)
-                oi_rows = self._get_data("/public/open-interest", {"instType": "SWAP", "instId": inst_id})
-                if oi_rows and oi_rows[0].get("oiUsd") is not None:
-                    oi_val = _safe_float(oi_rows[0].get("oiUsd"))
+                oi_row = oi_by_inst.get(inst_id)
+                if oi_row is None:
+                    oi_rows = self._get_data(
+                        "/public/open-interest",
+                        {"instType": "SWAP", "instId": inst_id},
+                    )
+                    oi_row = oi_rows[0] if oi_rows else None
+                if oi_row and oi_row.get("oiUsd") is not None:
+                    oi_val = _safe_float(oi_row.get("oiUsd"))
                     oi_usd = round(oi_val, 0) if oi_val > 0 else None
+
+            if inst_id in OKX_DEEP_FLOW_INSTRUMENTS:
+                book_rows = self._get_data("/market/books", {"instId": inst_id, "sz": 20})
+                orderbook = _parse_okx_orderbook(book_rows[0] if book_rows else None)
+
+                trade_rows = self._get_data("/market/trades", {"instId": inst_id, "limit": 100})
+                tape = _parse_okx_tape(trade_rows)
+
+                candles_rows = self._get_data(
+                    "/market/candles", {"instId": inst_id, "bar": "1m", "limit": 6}
+                )
+                chg1, chg5 = _parse_okx_candle_momentum(candles_rows)  # type: ignore[arg-type]
+
+                if is_swap:
+                    fr_rows = self._get_data("/public/funding-rate", {"instId": inst_id})
+                    if fr_rows and fr_rows[0].get("fundingRate") is not None:
+                        funding_bps = round(
+                            _safe_float(fr_rows[0].get("fundingRate")) * 10_000.0, 3
+                        )
 
             results.append(
                 ExternalVenueQuote(

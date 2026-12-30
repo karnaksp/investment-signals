@@ -10,6 +10,7 @@ from tinvest_signal_engine.domain.global_venues import (
     CrossVenueSnapshot,
     ExternalVenueQuote,
     compute_cross_venue_snapshot,
+    merge_external_venue_quotes,
 )
 
 if TYPE_CHECKING:
@@ -48,7 +49,7 @@ class RefreshGlobalVenuesUseCase:
         basis_stats: Mapping[str, BasisHistoryStats] | None = None,
         updated_at: str = "",
     ) -> tuple[tuple[ExternalVenueQuote, ...], CrossVenueSnapshot]:
-        collected: list[ExternalVenueQuote] = []
+        collected: tuple[ExternalVenueQuote, ...] = ()
         for feed in self._feeds:
             try:
                 batch = feed.fetch_quotes()
@@ -59,9 +60,10 @@ class RefreshGlobalVenuesUseCase:
                     exc,
                 )
                 continue
-            collected.extend(batch)
+            if batch:
+                collected = merge_external_venue_quotes(collected, batch)
 
-        quotes = tuple(collected)
+        quotes = collected
         if quotes:
             self._store.save_quotes(quotes)
         else:

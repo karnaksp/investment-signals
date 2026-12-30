@@ -12,8 +12,15 @@ from zoneinfo import ZoneInfo
 from tinvest_signal_engine.adapters.clickhouse_global_venues import (
     ClickHouseGlobalVenueStore,
 )
+from tinvest_signal_engine.adapters.ctrader_venue_adapter import CTraderDemoVenueAdapter
+from tinvest_signal_engine.adapters.finnhub_venue_adapter import FinnhubVenueAdapter
+from tinvest_signal_engine.adapters.hyperliquid_venue_adapter import (
+    HyperliquidVenueAdapter,
+)
 from tinvest_signal_engine.adapters.okx_venue_adapter import OkxPublicVenueAdapter
+from tinvest_signal_engine.adapters.ostium_venue_adapter import OstiumVenueAdapter
 from tinvest_signal_engine.adapters.redis_global_venues import RedisGlobalVenueStore
+from tinvest_signal_engine.adapters.sina_shfe_venue_adapter import SinaShfeVenueAdapter
 from tinvest_signal_engine.adapters.tradingview_scanner_adapter import (
     TradingViewScannerAdapter,
 )
@@ -29,6 +36,23 @@ from tinvest_signal_engine.domain.global_venues import (
 logger = logging.getLogger(__name__)
 KEY_MOEX_PRICES = "market:moex:prices"
 _MSK_TZ = ZoneInfo("Europe/Moscow")
+
+_FINNHUB_SINGLETON: FinnhubVenueAdapter | None = None
+_CTRADER_SINGLETON: CTraderDemoVenueAdapter | None = None
+
+
+def _get_finnhub_adapter() -> FinnhubVenueAdapter:
+    global _FINNHUB_SINGLETON
+    if _FINNHUB_SINGLETON is None:
+        _FINNHUB_SINGLETON = FinnhubVenueAdapter()
+    return _FINNHUB_SINGLETON
+
+
+def _get_ctrader_adapter() -> CTraderDemoVenueAdapter:
+    global _CTRADER_SINGLETON
+    if _CTRADER_SINGLETON is None:
+        _CTRADER_SINGLETON = CTraderDemoVenueAdapter()
+    return _CTRADER_SINGLETON
 
 
 def _apply_oi_deltas(
@@ -113,14 +137,23 @@ def refresh_global_venues_once(
     *,
     persist_clickhouse: bool = True,
 ) -> tuple[tuple[ExternalVenueQuote, ...], CrossVenueSnapshot]:
-    """Fetch OKX + TradingView batches, persist in Redis/ClickHouse, and return them."""
-    okx = OkxPublicVenueAdapter()
+    """Fetch non-duplicate multi-venue feeds, merge in priority order, and persist."""
     tv = TradingViewScannerAdapter()
+    okx = OkxPublicVenueAdapter()
+    hyperliquid = HyperliquidVenueAdapter()
+    sina_shfe = SinaShfeVenueAdapter()
+    ostium = OstiumVenueAdapter()
+    finnhub = _get_finnhub_adapter()
+    ctrader = _get_ctrader_adapter()
     store = RedisGlobalVenueStore(rc)
     ch_store = ClickHouseGlobalVenueStore() if persist_clickhouse else None
     try:
         basis_stats = _resolve_basis_stats(store, ch_store)
-        use_case = RefreshGlobalVenuesUseCase(feeds=(okx, tv), store=store)
+        # Order matters: sina_shfe follows tv so 1s live SHFE upgrades delayed TV SHFE in-place.
+        use_case = RefreshGlobalVenuesUseCase(
+            feeds=(tv, okx, hyperliquid, sina_shfe, ostium, finnhub, ctrader),
+            store=store,
+        )
         now_utc = datetime.now(tz=UTC)
         quotes, snapshot = use_case.execute(
             moex_prices=_load_moex_prices(rc),
@@ -150,6 +183,9 @@ def refresh_global_venues_once(
     finally:
         okx.close()
         tv.close()
+        hyperliquid.close()
+        sina_shfe.close()
+        ostium.close()
 
 
 def refresh_okx_crypto_fast_once(

@@ -1154,16 +1154,66 @@ _MSK_TZ = ZoneInfo("Europe/Moscow")
 
 _CENTER_CONFIG: dict[str, tuple[str, tuple[str, ...]]] = {
     "ASIA": (
-        "Азия (Китай SHFE · Япония TOCOM/OSE · 24/7 OKX)",
-        ("SHFE", "TOCOM", "OSE", "OKX", "OANDA", "TVC", "COMEX", "NYMEX", "ICEEUR", "ICE", "LME"),
+        "Азия (Китай SHFE/INE · Япония TOCOM/OSE · 24/7 OKX/Hyperliquid)",
+        (
+            "SHFE",
+            "INE",
+            "TOCOM",
+            "OSE",
+            "OKX",
+            "HYPERLIQUID",
+            "OSTIUM",
+            "CTRADER",
+            "OANDA",
+            "TVC",
+            "COMEX",
+            "NYMEX",
+            "ICEEUR",
+            "ICE",
+            "LME",
+        ),
     ),
     "EUROPE": (
-        "Европа / Лондон (ICE · LME · SHFE · 24/7 OKX)",
-        ("ICEEUR", "ICE", "LME", "SHFE", "OKX", "OANDA", "TVC", "COMEX", "NYMEX", "TOCOM", "OSE"),
+        "Европа / Лондон (ICE · LME · Hyperliquid · Ostium · SHFE)",
+        (
+            "ICEEUR",
+            "ICE",
+            "LME",
+            "HYPERLIQUID",
+            "OSTIUM",
+            "CTRADER",
+            "SHFE",
+            "INE",
+            "OKX",
+            "OANDA",
+            "TVC",
+            "COMEX",
+            "NYMEX",
+            "TOCOM",
+            "OSE",
+        ),
     ),
     "US": (
-        "США (COMEX · NYMEX · CME · ICE · 24/7 OKX)",
-        ("COMEX", "NYMEX", "CME", "ICEEUR", "ICE", "OKX", "OANDA", "TVC", "SHFE", "TOCOM", "LME", "OSE"),
+        "США (COMEX · NYMEX · CME · Finnhub · Hyperliquid · OKX)",
+        (
+            "COMEX",
+            "NYMEX",
+            "CME",
+            "FINNHUB",
+            "HYPERLIQUID",
+            "OKX",
+            "ICEEUR",
+            "ICE",
+            "CTRADER",
+            "OSTIUM",
+            "OANDA",
+            "TVC",
+            "SHFE",
+            "INE",
+            "TOCOM",
+            "LME",
+            "OSE",
+        ),
     ),
 }
 
@@ -1316,7 +1366,7 @@ def format_global_venue_context_for_copilot(
                 local_hit is not None
                 and not _is_expiring_moex_future(local_hit[0])
                 and _is_comparable_usd_scale(local_hit[1], q.price)
-                and q.venue not in {"SHFE", "TOCOM", "OSE"}
+                and q.venue not in {"SHFE", "INE", "TOCOM", "OSE"}
             ):
                 bps = ((local_hit[1] - q.price) / q.price) * 10_000.0
                 bits.append(f"MOEX {local_hit[0]} Δ={_fmt_bps(bps)}")
@@ -1496,6 +1546,21 @@ _EXT_SPOT_LABELS: dict[str, str] = {
 _EXT_DISPLAY_VENUE: dict[str, str] = {
     "BINANCE_TV": "Binance",
     "OKX_TV": "OKX",
+    "HYPERLIQUID": "HL",
+    "FINNHUB": "Finnhub",
+    "CTRADER": "cTrader",
+    "OSTIUM": "Ostium",
+}
+
+_EXT_OKX_COMM_LABELS: dict[str, str] = {
+    "XAU-USDT-SWAP": "OKX XAU",
+    "XAG-USDT-SWAP": "OKX XAG",
+    "XAUT-USDT": "OKX XAUT",
+    "CL-USDT-SWAP": "OKX CL",
+    "NG-USDT-SWAP": "OKX NG",
+    "XPT-USDT-SWAP": "OKX XPT",
+    "XPD-USDT-SWAP": "OKX XPD",
+    "XCU-USDT-SWAP": "OKX XCU",
 }
 
 
@@ -1595,12 +1660,16 @@ def format_external_venues_badge_ru(
                 lbl = _EXT_SPOT_LABELS[q.symbol]
             elif q.venue.upper() in {"ICE", "ICEEUR"} and q.symbol in {"TVC:UKOIL", "ICEEUR:BRN1!"}:
                 lbl = "ICE Brent"
-            elif q.symbol == "XAU-USDT-SWAP":
-                lbl = "OKX XAU"
-            elif q.symbol == "XAG-USDT-SWAP":
-                lbl = "OKX XAG"
-            elif q.symbol == "XAUT-USDT":
-                lbl = "OKX XAUT"
+            elif q.venue.upper() == "OKX" and q.symbol in _EXT_OKX_COMM_LABELS:
+                lbl = _EXT_OKX_COMM_LABELS[q.symbol]
+            elif q.venue.upper() == "HYPERLIQUID":
+                lbl = f"HL {q.symbol.split(':', maxsplit=1)[-1]}"
+            elif q.venue.upper() == "INE" and q.symbol == "INE:SC1!":
+                lbl = "INE SC"
+            elif q.venue.upper() == "OSTIUM":
+                lbl = f"Ostium {q.symbol.split('/', maxsplit=1)[0]}"
+            elif q.venue.upper() == "CTRADER":
+                lbl = f"cTrader {q.symbol}"
             else:
                 lbl = f"{q.venue} {sym_short}"
             extras = []
@@ -1617,21 +1686,30 @@ def format_external_venues_badge_ru(
                 break
         return f"🌍 Площадки: {' · '.join(parts)}" if parts else ""
 
-    # US equities / indices: NASDAQ / AMEX / CME
+    # US equities / indices: Finnhub / NASDAQ / AMEX / Hyperliquid / OKX / CME
     us_quotes = [q for q in unique if q.asset_group in {"us_equity", "index"}]
     if us_quotes:
         ordered = sorted(
             us_quotes,
-            key=lambda q: {"NASDAQ": 0, "NYSE": 0, "AMEX": 1, "CME": 2}.get(q.venue.upper(), 9),
+            key=lambda q: {
+                "FINNHUB": 0,
+                "NASDAQ": 1,
+                "NYSE": 1,
+                "AMEX": 2,
+                "HYPERLIQUID": 3,
+                "OKX": 4,
+                "CME": 5,
+            }.get(q.venue.upper(), 9),
         )
         parts = []
         for q in ordered:
-            sym_short = q.symbol.split(":", maxsplit=1)[-1]
+            sym_short = q.symbol.split(":", maxsplit=1)[-1].replace("-USDT-SWAP", "")
             px = q.premarket_price or q.postmarket_price or q.price
             if px <= 0:
                 continue
+            v_lbl = _EXT_DISPLAY_VENUE.get(q.venue.upper(), q.venue)
             chg_part = f" ({_fmt_pct(q.change_pct)})" if q.change_pct is not None else ""
-            parts.append(f"{q.venue} {sym_short} {_fmt_price(px)}{chg_part}")
+            parts.append(f"{v_lbl} {sym_short} {_fmt_price(px)}{chg_part}")
             if len(parts) >= 2:
                 break
         return f"🌍 Площадки: {' · '.join(parts)}" if parts else ""
