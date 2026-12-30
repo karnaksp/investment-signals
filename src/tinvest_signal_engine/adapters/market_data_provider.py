@@ -27,6 +27,7 @@ from tinvest_signal_engine.domain.pivot_levels import compute_pivot_levels
 from tinvest_signal_engine.domain.trader_copilot import (
     InternetNewsItem,
     MarketContextSnapshot,
+    format_reply_card_freshness_ru,
 )
 
 logger = logging.getLogger(__name__)
@@ -548,9 +549,55 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
             logger.debug("Local NewsHub market overview lookup failed: %s", type(exc).__name__)
         return tuple(items)
 
+    def get_reply_card_freshness(
+        self,
+        chat_id: int | str,
+        message_id: int,
+        *,
+        now_utc: datetime | None = None,
+    ) -> str | None:
+        """Build a freshness/status banner for a replied Telegram signal card from Redis."""
+        rc = self._get_redis()
+        if rc is None:
+            return None
+        ref_now = now_utc or datetime.now(tz=UTC)
+        if ref_now.tzinfo is None:
+            ref_now = ref_now.replace(tzinfo=UTC)
+        lc = self._load_redis_dict(rc, f"lifecycle:msg:{chat_id}:{message_id}")
+        if lc:
+            opened_raw = str(lc.get("opened_at") or "").strip()
+            opened_dt: datetime | None = None
+            if opened_raw:
+                with contextlib.suppress(ValueError):
+                    opened_dt = datetime.fromisoformat(opened_raw.replace("Z", "+00:00"))
+            entry_px: float | None = None
+            with contextlib.suppress(TypeError, ValueError):
+                raw_ep = lc.get("entry_price")
+                if raw_ep is not None:
+                    entry_px = float(raw_ep)
+            note = format_reply_card_freshness_ru(
+                opened_at_utc=opened_dt,
+                now_utc=ref_now,
+                post_status=str(lc.get("post_status") or ""),
+                horizon=str(lc.get("horizon") or "INTRADAY"),
+                entry_price=entry_px,
+            )
+            if note:
+                return note
+        msg_rec = self._load_redis_dict(rc, f"copilot:msg:{chat_id}:{message_id}")
+        if msg_rec and msg_rec.get("ts") is not None:
+            with contextlib.suppress(TypeError, ValueError, OSError):
+                ts_dt = datetime.fromtimestamp(float(msg_rec["ts"]), tz=UTC)
+                return format_reply_card_freshness_ru(
+                    opened_at_utc=ts_dt,
+                    now_utc=ref_now,
+                )
+        return None
+
     def get_recent_signals(self, ticker: str, *, limit: int = 5) -> tuple[str, ...]:
         clean_ticker = ticker.upper().strip()
         results: list[str] = []
+        now_utc = datetime.now(tz=UTC)
 
         try:
             import psycopg
@@ -568,19 +615,26 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
                     "SELECT signal_type, detected_at, summary "
                     "FROM market_signals "
                     "WHERE ticker = %s "
-                    "AND detected_at >= now() - INTERVAL '72 hours' "
+                    "AND detected_at >= now() - INTERVAL '24 hours' "
                     "ORDER BY detected_at DESC LIMIT %s",
                     (clean_ticker, limit),
                 )
                 rows = cur.fetchall()
                 for sig_type, det_at, summary in rows:
+                    age_tag = ""
                     if isinstance(det_at, datetime):
                         det_utc = det_at.replace(tzinfo=UTC) if det_at.tzinfo is None else det_at.astimezone(UTC)
                         t_str = det_utc.astimezone(_MSK).strftime("%d.%m %H:%M МСК")
+                        age_min = max(0, int((now_utc - det_utc).total_seconds() // 60))
+                        if age_min <= 90:
+                            age_tag = f" [свежий, {age_min} мин назад]"
+                        else:
+                            age_h = max(1, round(age_min / 60))
+                            age_tag = f" [АРХИВ, {age_h} ч назад — НЕ текущий импульс]"
                     else:
                         t_str = str(det_at)
                     short_sum = (summary or "").split("\n")[0][:80]
-                    results.append(f"{t_str} · {sig_type}: {short_sum}")
+                    results.append(f"{t_str}{age_tag} · {sig_type}: {short_sum}")
         except Exception as ex:
             logger.debug("PostgreSQL recent signals lookup failed for %s: %s", clean_ticker, ex)
 

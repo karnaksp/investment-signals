@@ -246,6 +246,24 @@ class TraderCopilotUseCase:
                 logger.debug("Signal catalog context fetch failed: %s", type(exc).__name__)
                 signal_catalog_ctx = None
 
+        reply_card_freshness = query.reply_card_freshness_note
+        if (
+            reply_card_freshness is None
+            and query.chat_id is not None
+            and query.message_id is not None
+            and (query.reply_to_text or query.reply_rich_context)
+        ):
+            freshness_fn = getattr(self._market_data, "get_reply_card_freshness", None)
+            if callable(freshness_fn):
+                try:
+                    reply_card_freshness = freshness_fn(
+                        query.chat_id,
+                        query.message_id,
+                        now_utc=query.created_at,
+                    )
+                except Exception as exc:
+                    logger.debug("Reply card freshness lookup failed: %s", type(exc).__name__)
+
         effective_query = TraderDeskQuery(
             query_text=query.query_text,
             ticker=ticker,
@@ -258,6 +276,7 @@ class TraderCopilotUseCase:
             reply_meta_command=query.reply_meta_command,
             reply_meta_ticker=query.reply_meta_ticker,
             reply_rich_context=query.reply_rich_context,
+            reply_card_freshness_note=reply_card_freshness,
             command_docs_context=command_docs or query.command_docs_context,
             signal_catalog_context=signal_catalog_ctx or query.signal_catalog_context,
             market_overview_summary=market_overview_summary or query.market_overview_summary,

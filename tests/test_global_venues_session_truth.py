@@ -34,7 +34,10 @@ from tinvest_signal_engine.domain.signal_llm import (
 )
 from tinvest_signal_engine.domain.trader_copilot import (
     MarketContextSnapshot,
+    TraderCopilotResponse,
     TraderDeskQuery,
+    format_reply_card_freshness_ru,
+    format_trader_response_html,
 )
 
 
@@ -417,3 +420,82 @@ def test_global_truth_rule_injected_in_all_llm_system_instructions() -> None:
         sys_txt = payload["systemInstruction"]["parts"][0]["text"]
         assert "ЗАПРЕЩЕНО сравнивать текущую цену MOEX" in sys_txt
         assert "арбитражем" in sys_txt
+
+
+def test_stale_reply_card_and_stale_tick_freshness_guards() -> None:
+    # Reproduce NGF7 card #6577 opened 29.12 15:00 MSK, WORKED_OUT, queried at 30.12 02:03 MSK
+    opened = datetime(2026, 12, 29, 12, 0, 32, tzinfo=UTC)
+    now = datetime(2026, 12, 29, 23, 3, 36, tzinfo=UTC)
+    stale_note = format_reply_card_freshness_ru(
+        opened_at_utc=opened,
+        now_utc=now,
+        post_status="WORKED_OUT",
+        horizon="INTRADAY",
+        entry_price=2.79,
+    )
+    assert stale_note is not None
+    assert "УСТАРЕЛА / ЗАВЕРШЕНА" in stale_note
+    assert "29.12 15:00 МСК" in stale_note
+    assert "ОТРАБОТАЛА" in stale_note
+    assert "вход 2.79" in stale_note
+
+    # Fresh 10-min IN_PROGRESS card
+    fresh_note = format_reply_card_freshness_ru(
+        opened_at_utc=datetime(2026, 12, 29, 22, 53, 36, tzinfo=UTC),
+        now_utc=now,
+        post_status="IN_PROGRESS",
+        horizon="INTRADAY",
+    )
+    assert fresh_note is not None
+    assert "актуальна" in fresh_note
+    assert "УСТАРЕЛА" not in fresh_note
+
+    # Header shows tick timestamp ONLY when tick is > 20m older than captured_at
+    resp = TraderCopilotResponse(
+        ticker="NGF7",
+        market_stance="NEUTRAL",
+        thesis_title="Тест",
+        microstructure_analysis="",
+        news_drivers_analysis="",
+        direct_answer="Тест",
+    )
+    stale_ctx = MarketContextSnapshot(
+        ticker="NGF7",
+        instrument_id="NGF7_SPBFUT",
+        last_price=2.782,
+        last_tick_at=datetime(2026, 12, 29, 20, 49, tzinfo=UTC),  # 23:49 MSK
+        captured_at=now,
+    )
+    stale_html = format_trader_response_html(resp, market_context=stale_ctx)
+    assert "котировка от 29.12 23:49 МСК" in stale_html
+
+    fresh_ctx = MarketContextSnapshot(
+        ticker="NGF7",
+        instrument_id="NGF7_SPBFUT",
+        last_price=2.782,
+        last_tick_at=datetime(2026, 12, 29, 23, 0, tzinfo=UTC),
+        captured_at=now,
+    )
+    fresh_html = format_trader_response_html(resp, market_context=fresh_ctx)
+    assert "котировка от" not in fresh_html
+
+    # GeminiTraderCopilotAdapter replaces followup instruction with stale-card warning
+    payloads: list[dict[str, Any]] = []
+    with _mock_client('{"direct_answer": "ok"}', payloads) as client:
+        trader = GeminiTraderCopilotAdapter(api_key="test-key", client=client)
+        trader.consult_trader(
+            TraderDeskQuery(
+                query_text="Кратко разбери NGF7",
+                ticker="NGF7",
+                reply_to_text="Старая карточка NGF7",
+                reply_meta_command="sig:ask",
+                reply_card_freshness_note=stale_note,
+                created_at=now,
+            ),
+            market_context=stale_ctx,
+        )
+    user_txt = payloads[0]["contents"][0]["parts"][0]["text"]
+    assert "КАРТОЧКА УСТАРЕЛА / ЗАВЕРШЕНА" in user_txt
+    assert "НЕ повторяй её старый импульс" in user_txt
+    assert "поясни ответ строго в этом контексте" not in user_txt
+    assert "ВНИМАНИЕ: последняя сделка MOEX устарела" in user_txt

@@ -7,12 +7,79 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.futures_expiration import (
     _KNOWN_QUARTERLY_ROOTS,
     _MONTHLY_FORTS_ROOTS,
 )
 from tinvest_signal_engine.domain.number_format import signed_float
+
+_MSK = ZoneInfo("Europe/Moscow")
+_CARD_STATUS_LABELS_RU: dict[str, str] = {
+    "WORKED_OUT": "ОТРАБОТАЛА",
+    "STOPPED_OUT": "ВЫБИТА ПО СТОПУ",
+    "EXPIRED": "ИСТЕКЛА",
+    "CANCELLED": "ОТМЕНЕНА",
+    "INVALIDATED": "ОТМЕНЕНА",
+    "TARGET_HIT": "ДОСТИГЛА ЦЕЛИ",
+    "IN_PROGRESS": "В РАБОТЕ",
+}
+_TERMINAL_CARD_STATUSES: frozenset[str] = frozenset(
+    {"WORKED_OUT", "STOPPED_OUT", "EXPIRED", "CANCELLED", "INVALIDATED", "TARGET_HIT"}
+)
+
+
+def _format_age_ru(age_minutes: int) -> str:
+    if age_minutes < 60:
+        return f"{age_minutes} мин"
+    hours, mins = divmod(age_minutes, 60)
+    return f"{hours} ч {mins} мин" if mins else f"{hours} ч"
+
+
+def format_reply_card_freshness_ru(
+    *,
+    opened_at_utc: datetime | None,
+    now_utc: datetime,
+    post_status: str = "",
+    horizon: str = "INTRADAY",
+    entry_price: float | None = None,
+) -> str | None:
+    """Classify a replied signal card as fresh vs stale/completed for Copilot prompt grounding."""
+    if opened_at_utc is None:
+        return None
+    opened = (
+        opened_at_utc.replace(tzinfo=UTC)
+        if opened_at_utc.tzinfo is None
+        else opened_at_utc.astimezone(UTC)
+    )
+    now = now_utc.replace(tzinfo=UTC) if now_utc.tzinfo is None else now_utc.astimezone(UTC)
+    age_min = max(0, int((now - opened).total_seconds() // 60))
+    age_label = _format_age_ru(age_min)
+    opened_msk = opened.astimezone(_MSK).strftime("%d.%m %H:%M")
+    status_norm = str(post_status or "").strip().upper()
+    status_ru = _CARD_STATUS_LABELS_RU.get(status_norm, "")
+    status_part = f", статус: {status_ru}" if status_ru else ""
+    entry_part = f", вход {entry_price:g}" if (entry_price is not None and entry_price > 0) else ""
+    is_swing = str(horizon or "").strip().upper() == "SWING"
+    is_stale = (
+        status_norm in _TERMINAL_CARD_STATUSES
+        or (age_min > 72 * 60 if is_swing else age_min > 90)
+    )
+    if is_stale:
+        return (
+            f"⚠️ ВНИМАНИЕ: КАРТОЧКА УСТАРЕЛА / ЗАВЕРШЕНА "
+            f"(опубликована {opened_msk} МСК, прошло {age_label}{status_part}{entry_part}). "
+            "КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО описывать её импульс, уровни стопа/цели, дельту, "
+            "позиционирование или «раскорреляцию» в настоящем времени как текущую ситуацию! "
+            f"Сначала прямо предупреди пользователя, что эта карточка от {opened_msk} МСК "
+            "уже устарела/завершена, и дай разбор СТРОГО по АКТУАЛЬНЫМ текущим данным ниже "
+            "(а если торги сейчас закрыты — прямо укажи, что биржа закрыта)."
+        )
+    return (
+        f"Статус исходной карточки: актуальна "
+        f"(опубликована {opened_msk} МСК, {age_label} назад{status_part})."
+    )
 
 _USD_COMMODITY_ROOTS: frozenset[str] = frozenset({"BR", "BM", "NG", "GD", "SV", "PT", "PD"})
 _FORTS_MONTH_CODES: frozenset[str] = frozenset("FGHJKMNQUVXZ")
@@ -94,6 +161,7 @@ class TraderDeskQuery:
     reply_meta_command: str | None = None
     reply_meta_ticker: str | None = None
     reply_rich_context: str | None = None
+    reply_card_freshness_note: str | None = None
     command_docs_context: str | None = None
     signal_catalog_context: str | None = None
     market_overview_summary: str | None = None
@@ -115,6 +183,7 @@ class TraderDeskQuery:
             "reply_meta_command": self.reply_meta_command,
             "reply_meta_ticker": self.reply_meta_ticker,
             "reply_rich_context": self.reply_rich_context,
+            "reply_card_freshness_note": self.reply_card_freshness_note,
             "command_docs_context": self.command_docs_context,
             "signal_catalog_context": self.signal_catalog_context,
             "market_overview_summary": self.market_overview_summary,
@@ -257,6 +326,19 @@ def format_trader_response_html(
             price_str += f" ({signed_float(market_context.change_pct, 2)}%)"
         if market_context.spread_bps is not None and market_context.spread_bps > 0:
             price_str += f" (спред: {market_context.spread_bps:.1f} б.п.)"
+        if market_context.last_tick_at is not None:
+            tick_utc = (
+                market_context.last_tick_at.replace(tzinfo=UTC)
+                if market_context.last_tick_at.tzinfo is None
+                else market_context.last_tick_at.astimezone(UTC)
+            )
+            cap_utc = (
+                market_context.captured_at.replace(tzinfo=UTC)
+                if market_context.captured_at.tzinfo is None
+                else market_context.captured_at.astimezone(UTC)
+            )
+            if (cap_utc - tick_utc).total_seconds() > 1200:
+                price_str += f" · котировка от {tick_utc.astimezone(_MSK).strftime('%d.%m %H:%M МСК')}"
         lines.append(price_str)
         if market_context.positions_ratio_summary:
             lines.append(f"<b>Позиции:</b> {html.escape(market_context.positions_ratio_summary)}")
