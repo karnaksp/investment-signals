@@ -131,7 +131,7 @@ def render_swing_dashboard_png(report: SwingWeeklyDashboardReport) -> bytes:
     d = ImageDraw.Draw(canvas)
 
     if report.has_realized:
-        hero_label = f"РЕАЛИЗОВАННЫЙ ИТОГ · {report.closed_count} ЗАКР. СДЕЛОК"
+        hero_label = f"РЕАЛИЗОВАННЫЙ ИТОГ · ЗАКРЫТЫЕ СДЕЛКИ: {report.closed_count}"
         hero_val = report.realized_return_pct
         bar_pos = report.positive_count
         bar_tot = report.closed_count
@@ -140,7 +140,7 @@ def render_swing_dashboard_png(report: SwingWeeklyDashboardReport) -> bytes:
         right_bar_txt = f"В работе: {report.open_count}"
     else:
         hero_label = (
-            f"ТЕКУЩИЙ MTM · {report.open_mtm_priced_count} ОТКР. С КОТИРОВКОЙ"
+            f"ТЕКУЩИЙ MTM · ОТКРЫТЫЕ С КОТИРОВКОЙ: {report.open_mtm_priced_count}"
             if report.open_mtm_priced_count > 0
             else "ТЕКУЩИЙ MTM · НЕТ ЗАКРЫТЫХ СДЕЛОК"
         )
@@ -332,7 +332,10 @@ def render_swing_dashboard_png(report: SwingWeeklyDashboardReport) -> bytes:
                 font=f_row_b,
                 fill=r_col,
             )
-            r_sub = f"MFE {_fmt_pct(row.mfe_pct, 1)} · {_format_holding_short_ru(row.holding_hours)}"
+            if row.is_closed or row.mfe_pct != 0.0:
+                r_sub = f"MFE {_fmt_pct(row.mfe_pct, 1)} · {_format_holding_short_ru(row.holding_hours)}"
+            else:
+                r_sub = f"открыто {_format_holding_short_ru(row.holding_hours)}"
             d.text(
                 (width - margin - 28 * scale, ry + 46 * scale),
                 r_sub,
@@ -399,7 +402,7 @@ def render_swing_dashboard_png(report: SwingWeeklyDashboardReport) -> bytes:
                 dir_ru = "ЛОНГ" if row.direction == "long" else "ШОРТ"
                 d.text(
                     (margin + 28 * scale, ry + 14 * scale),
-                    f"{row.display_ticker} · {dir_ru} · {_truncate_text(row.label, 30)}",
+                    f"{row.display_ticker} · {dir_ru} · {_truncate_text(row.label, 38)}",
                     font=_font(23 * scale, bold=True),
                     fill=_INK,
                 )

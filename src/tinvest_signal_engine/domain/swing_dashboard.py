@@ -325,13 +325,14 @@ def build_swing_weekly_dashboard_report(
     # Active open MTM highlights (top 4)
     active_highlights = tuple(sorted(priced_open, key=lambda r: r.return_pct, reverse=True)[:4])
 
-    # Per-strategy rollup
+    # Per-strategy rollup (grouped by humanized label so distinct IDs never appear as duplicate rows)
     grouped: dict[str, list[SwingDashboardTradeRow]] = {}
     for row in rows:
-        grouped.setdefault(row.signal_type, []).append(row)
+        grouped.setdefault(row.label, []).append(row)
 
     strat_rows: list[SwingDashboardStrategyRow] = []
-    for sig_type, items in grouped.items():
+    for label, items in grouped.items():
+        sig_type = items[0].signal_type
         s_closed = [x for x in items if x.is_closed]
         s_open = [x for x in items if not x.is_closed]
         s_open_priced = [x for x in s_open if x.has_live_price]
@@ -366,7 +367,7 @@ def build_swing_weekly_dashboard_report(
         strat_rows.append(
             SwingDashboardStrategyRow(
                 signal_type=sig_type,
-                label=humanize_swing_label_ru(sig_type),
+                label=label,
                 total_count=len(items),
                 closed_count=len(s_closed),
                 open_count=len(s_open),
