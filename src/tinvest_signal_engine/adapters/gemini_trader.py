@@ -411,7 +411,10 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
             if market_context.global_venues_summary:
                 m_lines.append(f"МИРОВЫЕ ПЛОЩАДКИ (OI / ΔOI / ПОТОК ПО ТЕКУЩЕМУ ЦЕНТРУ):\n{market_context.global_venues_summary}")
             if market_context.recent_signals_summary:
-                m_lines.append("Последние алерты системы:")
+                m_lines.append(
+                    "Последние алерты системы (исторические события — НЕ объявляй их актуальными, "
+                    "если текущая цена/Δ5м/Δ30м противоречит):"
+                )
                 m_lines.extend(f"  • {s}" for s in market_context.recent_signals_summary)
             market_section = "\n".join(m_lines)
 

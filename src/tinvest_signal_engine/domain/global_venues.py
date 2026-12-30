@@ -739,6 +739,27 @@ def _compute_synthetic_rub_metal_comparisons(
     return out
 
 
+_PERP_24H_CHANGE_VENUES: frozenset[str] = frozenset(
+    {"OKX", "BINANCE", "BYBIT", "HYPERLIQUID", "OSTIUM"}
+)
+
+
+def _lookup_local_5m_change(
+    local_sym: str,
+    moex_prices: Mapping[str, Mapping[str, float]],
+) -> float | None:
+    clean = (local_sym or "").strip().upper()
+    if not clean or not moex_prices:
+        return None
+    for key in (f"{clean}_SPBFUT", f"{clean}_TQBR", clean):
+        rec = moex_prices.get(key)
+        if isinstance(rec, Mapping):
+            val = _opt_float(rec.get("change_5m_pct"))
+            if val is not None:
+                return val
+    return None
+
+
 def compute_cross_venue_snapshot(
     external_quotes: Sequence[ExternalVenueQuote],
     moex_prices: Mapping[str, Mapping[str, float]],
@@ -756,10 +777,14 @@ def compute_cross_venue_snapshot(
         if q.venue:
             venue_counts[q.venue] = venue_counts.get(q.venue, 0) + 1
 
-    # Index external anchors for multi-venue metal confirmation
+    # Index external anchors for multi-venue metal confirmation (exclude 24/7 rolling-24h perp baselines)
     metal_changes_by_target: dict[str, list[tuple[str, float]]] = {}
     for q in external_quotes:
-        if q.asset_group in {"metals", "energy"} and q.change_pct is not None:
+        if (
+            q.asset_group in {"metals", "energy"}
+            and q.change_pct is not None
+            and q.venue.upper() not in _PERP_24H_CHANGE_VENUES
+        ):
             for lt in q.local_tickers:
                 metal_changes_by_target.setdefault(lt.upper(), []).append((q.venue, q.change_pct))
 
@@ -980,12 +1005,19 @@ def compute_cross_venue_snapshot(
                             )
                         )
                 elif q.change_pct is not None and local_chg is not None:
+                    if q.venue.upper() in _PERP_24H_CHANGE_VENUES:
+                        continue
                     peers = metal_changes_by_target.get(lt.upper(), [])
                     same_dir = [chg for _, chg in peers if chg * q.change_pct > 0]
                     gap_pct = q.change_pct - local_chg
-                    confirmed_multi = len(same_dir) >= 2 and abs(gap_pct) >= 0.65
-                    single_strong = not is_shfe and abs(gap_pct) >= 0.85
+                    confirmed_multi = len(same_dir) >= 2 and abs(gap_pct) >= 0.70
+                    single_strong = not is_shfe and abs(gap_pct) >= 1.20
                     if confirmed_multi or single_strong:
+                        local_5m = _lookup_local_5m_change(local_sym, moex_prices)
+                        if gap_pct < 0 and local_5m is not None and local_5m >= 0.15:
+                            continue
+                        if gap_pct > 0 and local_5m is not None and local_5m <= -0.15:
+                            continue
                         gap_bps = round(gap_pct * 100.0, 1)
                         sig_type = (
                             "global_metal_anchor_divergence_long"
@@ -1179,7 +1211,11 @@ GLOBAL_CROSS_MARKET_TRUTH_RULE_RU = (
     "(OKX = скользящие 24ч, Hyperliquid = 00:00 UTC, COMEX/NYMEX = US settlement, MOEX = закрытие 23:50 МСК). "
     "КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО вычитать суточные % разных бирж и называть разницу «раскорреляцией» или «перекосом». "
     "Не путай отрицательный суточный/24ч % с текущим внутридневным движением: если импульс за 5м/30м/60м или живая дельта "
-    "ленты положительные, прямо говори, что актив сейчас растёт/отскакивает внутри дня на фоне отрицательной суточной базы."
+    "ленты положительные, прямо говори, что актив сейчас растёт/отскакивает внутри дня на фоне отрицательной суточной базы.\n"
+    "5. ПРОШЛЫЕ АЛЕРТЫ СИСТЕМЫ НЕ ЯВЛЯЮТСЯ ТЕКУЩИМ СИГНАЛОМ: любые записи в блоке «Последние алерты системы» "
+    "(включая global_metal_anchor_divergence_*) — это исторические факты на момент срабатывания. "
+    "Если прошло больше 15 минут или текущий импульс Δ5м/Δ30м/Δ60м либо живая дельта ленты уже идут в другую сторону, "
+    "КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО писать «расхождение всё ещё актуально», «сохраняется рассинхрон» или «MOEX неизбежно откатит»."
 )
 
 
@@ -1488,11 +1524,6 @@ def _format_oi_part(q: ExternalVenueQuote, *, include_usd: bool = True) -> str:
             oi_s += f" (Δ${_fmt_compact_num(q.open_interest_delta, signed=True)})"
         return oi_s
     return ""
-
-
-_PERP_24H_CHANGE_VENUES: frozenset[str] = frozenset(
-    {"OKX", "BINANCE", "BYBIT", "HYPERLIQUID", "OSTIUM"}
-)
 
 
 def format_global_venue_context_for_copilot(

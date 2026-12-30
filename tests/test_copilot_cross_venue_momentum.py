@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
-from unittest.mock import MagicMock
+from datetime import UTC, datetime, timedelta
+from unittest.mock import MagicMock, patch
 
 from tinvest_signal_engine.adapters.gemini_trader import GeminiTraderCopilotAdapter
 from tinvest_signal_engine.adapters.market_data_provider import CompositeMarketDataProvider
@@ -15,6 +15,7 @@ from tinvest_signal_engine.domain.copilot_intent import (
 from tinvest_signal_engine.domain.global_venues import (
     GLOBAL_CROSS_MARKET_TRUTH_RULE_RU,
     ExternalVenueQuote,
+    compute_cross_venue_snapshot,
     format_global_venue_context_for_copilot,
 )
 from tinvest_signal_engine.domain.trader_copilot import (
@@ -164,3 +165,91 @@ def test_non_reply_objection_preserves_recent_ticker_without_command_docs() -> N
     assert decision.needs_live_market_quote is True
     assert decision.needs_command_docs is False
     assert decision.allow_trade_setup_sections is False
+
+
+def test_cross_venue_snapshot_vetoes_false_svh7_divergence() -> None:
+    now = datetime(2026, 12, 30, 14, 10, tzinfo=UTC)
+    quotes = (
+        ExternalVenueQuote(
+            venue="COMEX",
+            symbol="COMEX:SI1!",
+            label_ru="Серебро COMEX",
+            asset_group="metals",
+            price=41.20,
+            change_pct=-0.40,
+            local_tickers=("SVH7",),
+            captured_at=now.isoformat(),
+        ),
+        ExternalVenueQuote(
+            venue="OKX",
+            symbol="XAG-USDT-SWAP",
+            label_ru="Серебро OKX",
+            asset_group="metals",
+            price=41.20,
+            change_pct=-2.39,
+            local_tickers=("SVH7",),
+            captured_at=now.isoformat(),
+        ),
+        ExternalVenueQuote(
+            venue="HYPERLIQUID",
+            symbol="xyz:SILVER",
+            label_ru="Серебро Hyperliquid",
+            asset_group="metals",
+            price=41.20,
+            change_pct=-2.39,
+            local_tickers=("SVH7",),
+            captured_at=now.isoformat(),
+        ),
+    )
+    moex_prices = {
+        "SVH7_SPBFUT": {"last": 42.38, "change_pct": 0.72, "change_5m_pct": 0.40},
+    }
+    snap = compute_cross_venue_snapshot(quotes, moex_prices)
+    assert all(s.signal_type != "global_metal_anchor_divergence_short" for s in snap.signals)
+
+    # Strong single-venue drop (-1.30%) is also vetoed when MOEX 5m momentum is strongly positive (+0.25%)
+    strong_quotes = (
+        ExternalVenueQuote(
+            venue="COMEX",
+            symbol="COMEX:SI1!",
+            label_ru="Серебро COMEX",
+            asset_group="metals",
+            price=41.00,
+            change_pct=-1.30,
+            local_tickers=("SVH7",),
+            captured_at=now.isoformat(),
+        ),
+    )
+    snap2 = compute_cross_venue_snapshot(
+        strong_quotes,
+        {"SVH7_SPBFUT": {"last": 42.38, "change_pct": 0.72, "change_5m_pct": 0.25}},
+    )
+    assert all(s.signal_type != "global_metal_anchor_divergence_short" for s in snap2.signals)
+    assert "ПРОШЛЫЕ АЛЕРТЫ СИСТЕМЫ" in GLOBAL_CROSS_MARKET_TRUTH_RULE_RU
+
+
+def test_recent_signals_freshness_tags_15m_vs_35m_vs_archive() -> None:
+    now = datetime.now(tz=UTC)
+    rows = [
+        ("spread_widening", now - timedelta(minutes=10), "Расширение спреда"),
+        ("global_metal_anchor_divergence_short", now - timedelta(minutes=35), "Расхождение металла"),
+        ("bear_trap_long", now - timedelta(minutes=180), "Ложный пробой"),
+    ]
+    fake_cur = MagicMock()
+    fake_cur.fetchall.return_value = rows
+    fake_cur.__enter__ = lambda self: fake_cur
+    fake_cur.__exit__ = lambda self, *a: False
+    fake_conn = MagicMock()
+    fake_conn.cursor.return_value = fake_cur
+    fake_conn.__enter__ = lambda self: fake_conn
+    fake_conn.__exit__ = lambda self, *a: False
+
+    provider = CompositeMarketDataProvider(clickhouse_url="http://127.0.0.1:1", redis_client=MagicMock(), timeout_seconds=0.1)
+    with patch("psycopg.connect", return_value=fake_conn):
+        sigs = provider.get_recent_signals("SVH7", limit=5)
+
+    assert len(sigs) == 3
+    assert "[свежий, " in sigs[0]
+    assert "[устаревающий, " in sigs[1]
+    assert "НЕ считать актуальным" in sigs[1]
+    assert "[АРХИВ, " in sigs[2]

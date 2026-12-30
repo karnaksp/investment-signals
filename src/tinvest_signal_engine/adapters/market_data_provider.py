@@ -640,8 +640,13 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
                         det_utc = det_at.replace(tzinfo=UTC) if det_at.tzinfo is None else det_at.astimezone(UTC)
                         t_str = det_utc.astimezone(_MSK).strftime("%d.%m %H:%M МСК")
                         age_min = max(0, int((now_utc - det_utc).total_seconds() // 60))
-                        if age_min <= 90:
+                        if age_min <= 15:
                             age_tag = f" [свежий, {age_min} мин назад]"
+                        elif age_min <= 90:
+                            age_tag = (
+                                f" [устаревающий, {age_min} мин назад — "
+                                "НЕ считать актуальным без подтверждения текущей ценой/Δ5м]"
+                            )
                         else:
                             age_h = max(1, round(age_min / 60))
                             age_tag = f" [АРХИВ, {age_h} ч назад — НЕ текущий импульс]"
