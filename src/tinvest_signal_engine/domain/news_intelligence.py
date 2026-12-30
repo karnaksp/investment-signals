@@ -1020,6 +1020,10 @@ def match_tickers(text: str) -> tuple[str, ...]:
     return tuple(found)
 
 
+_TV_DIGEST_URL_RE = re.compile(r"/tv/\d{2}/\d{2}/\d{4}/", re.IGNORECASE)
+_HOURLY_ROUNDUP_RE = re.compile(r"главн[а-яё]*\s+(?:на|к)\s+\d{1,2}[:.]\d{2}", re.IGNORECASE)
+
+
 def classify_news_item(
     *,
     title: str,
@@ -1042,7 +1046,11 @@ def classify_news_item(
     fp = normalize_headline_fingerprint(clean_title)
     init_source_urls = ((source, url.strip()),) if (source and is_safe_http_url(url)) else ()
     init_source_items = ((source.strip(), clean_title, item_summary),) if (source.strip() or clean_title) else ()
-    if any(nk in combined for nk in _NOISE_KEYWORDS):
+    if (
+        any(nk in combined for nk in _NOISE_KEYWORDS)
+        or _TV_DIGEST_URL_RE.search(url or "")
+        or _HOURLY_ROUNDUP_RE.search(clean_title)
+    ):
         return NewsCluster(
             cluster_id=fp,
             title=clean_title,
@@ -1337,6 +1345,14 @@ _DIGEST_REPRINT_MARKERS: tuple[str, ...] = (
     "прогноз на неделю",
     "что произошло за неделю",
     "итоги дня",
+    "главное на ",
+    "главное к ",
+    "выпуск новостей",
+    "главные новости к ",
+    "главные новости на ",
+    "главное за час",
+    "итоги торгов",
+    "картина дня",
     "утренний обзор",
     "вечерний обзор",
     "напомним,",
@@ -1360,10 +1376,14 @@ def has_tier1_source(sources: Sequence[str]) -> bool:
     return any((s or "").strip().lower() in TIER1_NEWS_SOURCES for s in sources)
 
 
-def is_digest_or_reprint(title: str, summary: str = "") -> bool:
-    """Return True when a title or summary looks like a digest, review, or retrospective reprint."""
+def is_digest_or_reprint(title: str, summary: str = "", url: str = "") -> bool:
+    """Return True when a title, summary, or URL looks like a digest, TV roundup, or reprint."""
+    if _TV_DIGEST_URL_RE.search(url or ""):
+        return True
     blob = " ".join(f"{title or ''} {summary or ''}".lower().split())
-    return any(marker in blob for marker in _DIGEST_REPRINT_MARKERS)
+    return any(marker in blob for marker in _DIGEST_REPRINT_MARKERS) or bool(
+        _HOURLY_ROUNDUP_RE.search(blob)
+    )
 
 
 _TARGETED_RETAIL_NOISE_MARKERS: tuple[str, ...] = (
@@ -1453,7 +1473,7 @@ def is_targeted_search_news_relevant(ticker: str, title: str, summary: str = "")
     if not clean_title:
         return False
     combined = " ".join(f"{clean_title} {summary or ''}".lower().split())
-    if any(nk in combined for nk in _NOISE_KEYWORDS):
+    if any(nk in combined for nk in _NOISE_KEYWORDS) or _HOURLY_ROUNDUP_RE.search(clean_title):
         return False
     if any(marker in combined for marker in _TARGETED_RETAIL_NOISE_MARKERS):
         return False

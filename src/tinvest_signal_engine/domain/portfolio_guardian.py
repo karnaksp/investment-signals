@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
@@ -10,8 +11,10 @@ from tinvest_signal_engine.domain.futures_expiration import (
     third_thursday,
 )
 from tinvest_signal_engine.domain.news_intelligence import (
+    are_similar_headlines,
     expand_news_ticker_tags,
     format_cluster_sources_html,
+    is_digest_or_reprint,
 )
 from tinvest_signal_engine.domain.number_format import signed_float
 from tinvest_signal_engine.domain.text_utils import truncate_text_ellipsis
@@ -59,6 +62,84 @@ def build_personal_signal_dm_html(
         f"• Сигнал по <b>{html.escape(signal_ticker)}</b>{px_line}: {html.escape(align)}\n"
         f"• {html.escape(truncate_text_ellipsis(signal_headline_ru, 220))}"
     )
+
+
+_GUARDIAN_OPINION_PREFIXES: tuple[str, ...] = (
+    "мнение:",
+    "комментарий:",
+    "интервью:",
+    "эксперты оценили",
+    "аналитики оценили",
+)
+_GUARDIAN_TOPIC_STEMS: tuple[str, ...] = (
+    "санац",
+    "дивиденд",
+    "отчет",
+    "выручк",
+    "прибыл",
+    "убыт",
+    "собрани",
+    "допэмисс",
+    "облигац",
+    "дефолт",
+    "банкрот",
+    "байбэк",
+    "выкуп",
+    "делистинг",
+    "санкц",
+    "арест",
+    "обыск",
+    "штраф",
+    "пожар",
+    "авари",
+    "поглощен",
+    "реструктуриз",
+    "купон",
+    "кредитор",
+    "листинг",
+    "ipo",
+    "spo",
+)
+_SHORT_GUARDIAN_STEMS: frozenset[str] = frozenset({"ipo", "spo"})
+
+
+def _extract_guardian_topic_stems(text: str) -> set[str]:
+    low = (text or "").lower()
+    stems: set[str] = set()
+    for stem in _GUARDIAN_TOPIC_STEMS:
+        if stem in _SHORT_GUARDIAN_STEMS:
+            if re.search(rf"(?<!\w){re.escape(stem)}(?!\w)", low):
+                stems.add(stem)
+        elif stem in low:
+            stems.add(stem)
+    return stems
+
+
+def is_guardian_news_duplicate_or_low_value(
+    cluster: NewsCluster,
+    *,
+    recent_titles: Sequence[str] = (),
+) -> bool:
+    """Return True if a cluster is a TV roundup/digest, opinion piece, or rehash of a recent alert."""
+    if is_digest_or_reprint(cluster.title, cluster.summary, url=cluster.url):
+        return True
+    title_low = " ".join((cluster.title or "").lower().split())
+    if any(title_low.startswith(prefix) for prefix in _GUARDIAN_OPINION_PREFIXES):
+        return True
+    cur_stems = _extract_guardian_topic_stems(cluster.title)
+    for prev in recent_titles:
+        if not prev:
+            continue
+        if are_similar_headlines(
+            cluster.title,
+            prev,
+            tickers_a=cluster.tickers,
+            tickers_b=cluster.tickers,
+        ):
+            return True
+        if cur_stems and (cur_stems & _extract_guardian_topic_stems(prev)):
+            return True
+    return False
 
 
 def build_personal_news_dm_html(

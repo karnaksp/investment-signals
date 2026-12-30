@@ -31,6 +31,7 @@ from tinvest_signal_engine.domain.portfolio_guardian import (
     build_personal_news_dm_html,
     build_personal_signal_dm_html,
     find_portfolio_upcoming_events,
+    is_guardian_news_duplicate_or_low_value,
     position_matches_ticker,
 )
 from tinvest_signal_engine.domain.portfolio_riskmap import (
@@ -66,6 +67,37 @@ def _set_nx_cooldown(rc: Any, key: str, ttl_seconds: int) -> bool:
         return True
     except Exception:
         return False
+
+
+_GUARDIAN_TITLES_TTL_SECONDS = 43_200  # 12h
+_GUARDIAN_TICKER_COOLDOWN_SECONDS = 7_200  # 2h
+_GUARDIAN_MAX_RECENT_TITLES = 12
+
+
+def _load_recent_guardian_titles(rc: Any, uid: int | str, ticker: str) -> list[str]:
+    key = f"guardian:news:titles:{uid}:{ticker.upper()}"
+    try:
+        raw = rc.get(key)
+        if not raw:
+            return []
+        txt = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+        data = json.loads(txt)
+        if isinstance(data, list):
+            return [str(x) for x in data if x]
+    except Exception:
+        pass
+    return []
+
+
+def _record_guardian_title(rc: Any, uid: int | str, ticker: str, title: str) -> None:
+    key = f"guardian:news:titles:{uid}:{ticker.upper()}"
+    titles = _load_recent_guardian_titles(rc, uid, ticker)
+    titles.append(title)
+    capped = titles[-_GUARDIAN_MAX_RECENT_TITLES:]
+    try:
+        rc.set(key, json.dumps(capped, ensure_ascii=False), ex=_GUARDIAN_TITLES_TTL_SECONDS)
+    except Exception as exc:
+        logger.debug("Ignored recoverable error: %s", type(exc).__name__)
 
 
 def notify_portfolio_holders_of_signal(
@@ -174,6 +206,17 @@ def check_portfolio_guardian_once(
             )
             if matched_pos is None:
                 continue
+            ticker_up = matched_pos.ticker.upper()
+            recent_titles = _load_recent_guardian_titles(rc, uid, ticker_up)
+            if is_guardian_news_duplicate_or_low_value(c, recent_titles=recent_titles):
+                continue
+            ticker_cd_key = f"guardian:news:ticker:{uid}:{ticker_up}"
+            try:
+                ticker_on_cooldown = bool(rc.get(ticker_cd_key))
+            except Exception:
+                ticker_on_cooldown = False
+            if ticker_on_cooldown and c.impact_score < 85:
+                continue
             if not _set_nx_cooldown(rc, f"guardian:news:{uid}:{c.cluster_id}", 86_400):
                 continue
             msg = build_personal_news_dm_html(position=matched_pos, cluster=c)
@@ -183,8 +226,10 @@ def check_portfolio_guardian_once(
                 try:
                     rc.incr(hourly_key)
                     rc.expire(hourly_key, 7200)
+                    rc.set(ticker_cd_key, "1", ex=_GUARDIAN_TICKER_COOLDOWN_SECONDS)
                 except Exception as exc:
                     logger.debug("Ignored recoverable error: %s", type(exc).__name__)
+                _record_guardian_title(rc, uid, ticker_up, c.title)
 
         # 2) Once per day after 09:30 MSK: dividend ex-dates & FORTS expirations in <= 3 days
         if (msk_now.hour, msk_now.minute) >= (9, 30):
