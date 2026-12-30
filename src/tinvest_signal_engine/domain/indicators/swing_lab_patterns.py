@@ -39667,6 +39667,69 @@ def detect_swing_bpr_blsr_12_ge59_dry80_mstar_long(
     )
 
 
+def _bf_racd_135(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _racd_134([_bf_val_125(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def detect_swing_bf_racd_12_lem74_cc90_dry90_bear_eng_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a quiet bearish engulfing under CC90, DRY90 & rank-AC diff(bf, 12) <= -0.74 (TQBR).
+
+    Iter 135 (exact 577-AP CD5, body-fill x Spearman rank-AC diff racd = AC1-AC3):
+    n=64(T=41, mo=31), WR=57.81%, +1.044%, PF=1.81, tr=+0.841, oo=+1.341(61.5%, PF=1.93),
+    H=(+0.62,+1.46), sh=0.062, psh=0.139, ovA=0.375, ovD=0.375, uqA=40/+0.086, uqD=40/+0.086,
+    tCl=+1.71, ctrl=3/4, PLAT=18(23)/27, FINE=3(4)/9 (all 9/9 +0.22..+1.17%),
+    7/8 AP (all 8/8 AP/aP: CD3/CD7/HZ7/HZ10/730/T2T/T2D:AP, HZ3:aP)
+    (caveats: 2023=-0.622%, 2024..2026=+0.68..+1.61%, dSR=-0.006, feat max|r|=0.701 vs
+    _abs_body_logvol_autocorr though actual trade ovA=0.375 vs 326 TQBR AP).
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last, p1 = wb[-1], wb[-2]
+    if last.high <= last.low or p1.high <= p1.low:
+        return None
+    p1_grn = p1.close > p1.open
+    red = last.close < last.open
+    body = abs(last.close - last.open)
+    p1_body = abs(p1.close - p1.open)
+    if not (p1_grn and red and last.close <= p1.open and last.open >= p1.close and body > p1_body):
+        return None
+    vr = _vol_ratio_20(wb)
+    if vr is None or vr > 0.90:
+        return None
+    cc = _clv_coil_5_20(wb)
+    if cc is None or cc > 0.90:
+        return None
+    fv = _bf_racd_135(wb, 12)
+    if fv is None or not math.isfinite(fv) or fv > -0.74:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_bf_racd_12_lem74_cc90_dry90_bear_eng_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Разность ранговых автокорреляций AC₁−AC₃ доли тела свечи 12д (bf_racd = {fv:+.2f} ≤ −0.74) и cc={cc:.2f} ≤ 0.90",
+            f"Тихое медвежье поглощение на объёме (vr={vr:.2f}× ≤ 0.90×, TQBR, шорт)",
+        ),
+    )
+
+
 def detect_swing_swk_racd_12_ge64_dry85_doji30_r5p_crypto_short(
     ticker: str,
     instrument_id: str,
@@ -41265,6 +41328,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_oi_lsp60_p100_bpr_spcv_20_lem135_2grn_red_short",
         "swing_bpr_blsr_12_ge59_dry80_mstar_long",
         "swing_swk_racd_12_ge64_dry85_doji30_r5p_crypto_short",
+        "swing_bf_racd_12_lem74_cc90_dry90_bear_eng_short",
     }
 )
 
@@ -41765,6 +41829,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_hlmx_d2rf_25_ge79_rc90_dry90_nr7_grn_long,
     detect_swing_bpr_blsr_12_ge59_dry80_mstar_long,
     detect_swing_swk_racd_12_ge64_dry85_doji30_r5p_crypto_short,
+    detect_swing_bf_racd_12_lem74_cc90_dry90_bear_eng_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
