@@ -39730,6 +39730,98 @@ def detect_swing_bf_racd_12_lem74_cc90_dry90_bear_eng_short(
     )
 
 
+def _trim_kurt_136(seg: Sequence[float]) -> float | None:
+    m = len(seg)
+    if m < 6:
+        return None
+    sv = sorted(seg)
+    k = max(0, int(0.10 * m))
+    t = sv[k : m - k] if m - 2 * k >= 4 else sv
+    mt = len(t)
+    mu = sum(t) / mt
+    m2 = sum((x - mu) ** 2 for x in t) / mt
+    if m2 <= 1e-14:
+        return None
+    m4 = sum((x - mu) ** 4 for x in t) / mt
+    return max(-3.0, min(10.0, (m4 / (m2 * m2)) - 3.0))
+
+
+def _wker_tkrh_136(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Half-window shift (h2 - h1) of 10%-trimmed excess kurtosis of wick-energy ratio."""
+    if len(bars) < window or window < 12:
+        return None
+    vals: list[float] = []
+    for b in bars[-window:]:
+        r = b.high - b.low
+        if r <= 0.0:
+            vals.append(0.0)
+        else:
+            u = (b.high - max(b.open, b.close)) / r
+            lo = (min(b.open, b.close) - b.low) / r
+            f = abs(b.close - b.open) / r
+            e = u * u + lo * lo
+            vals.append(e / (f * f + e + 0.01))
+    n = len(vals)
+    h = n // 2
+    k1 = _trim_kurt_136(vals[:h])
+    k2 = _trim_kurt_136(vals[n - h :])
+    return None if (k1 is None or k2 is None) else (k2 - k1)
+
+
+def detect_swing_wker_tkrh_12_lem120_rc90_dry90_sweep10_grn_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a quiet green 10d-low sweep under RC90, DRY90 & tkrh(wker, 12) <= -1.20 (TQBR).
+
+    Iter 136 (exact 578-AP CD5, wick-energy ratio x 10%-trimmed kurtosis half-shift tkrh,
+    max|r|=0.196 vs _bf_mood_shift): n=35(T=30, mo=21), WR=68.57%, +1.460%, PF=2.57,
+    tr=+1.623, oo=+1.217(64.3%, PF=2.14), H=(+1.73,+1.21), sh=0.086, psh=0.186,
+    ovA=0.429, ovD=0.400, uqA=20/+0.329, uqD=21/+0.443, tCl=+1.97, dSR=+0.005,
+    dDD=+0.00pp, ctrl=4/4 (no_feat=-0.325%, opp_feat=-0.532%, no_rc90=-0.225%,
+    no_dry90=+1.164%), PLAT=10(10)/27, 4/4y>=+1.223% (23:+1.51, 24:+1.96, 25:+1.22,
+    26:+1.46), 7/8 AP (all 8/8 AP/aP), WIN=730: AP (n=27, WR=70.37%, +1.330%, PF=2.46)
+    (caveat: symmetric 6+6 halves at w=12; w=11 returns None, w=13 +0.053%, w=14 -0.050%,
+    though all 7/7 thresholds on w=12 [-1.45..-1.00] are AP +0.99..+2.31%).
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    lo10 = min(b.low for b in wb[-11:-1])
+    if last.close <= last.open or not (last.low < lo10 and last.close > lo10):
+        return None
+    rc = _range_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if rc is None or rc > 0.90 or vr is None or vr > 0.90:
+        return None
+    fv = _wker_tkrh_136(wb, 12)
+    if fv is None or not math.isfinite(fv) or fv > -1.20:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_wker_tkrh_12_lem120_rc90_dry90_sweep10_grn_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сдвиг 10%-усечённого эксцесса доли теней 12д (wker_tkrh = {fv:+.2f} ≤ −1.20) и rc={rc:.2f} ≤ 0.90",
+            f"Тихий зелёный выкуп 10д мин. на объёме (vr={vr:.2f}× ≤ 0.90×, TQBR, лонг)",
+        ),
+    )
+
+
 def detect_swing_swk_racd_12_ge64_dry85_doji30_r5p_crypto_short(
     ticker: str,
     instrument_id: str,
@@ -41329,6 +41421,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_bpr_blsr_12_ge59_dry80_mstar_long",
         "swing_swk_racd_12_ge64_dry85_doji30_r5p_crypto_short",
         "swing_bf_racd_12_lem74_cc90_dry90_bear_eng_short",
+        "swing_wker_tkrh_12_lem120_rc90_dry90_sweep10_grn_long",
     }
 )
 
@@ -41830,6 +41923,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_bpr_blsr_12_ge59_dry80_mstar_long,
     detect_swing_swk_racd_12_ge64_dry85_doji30_r5p_crypto_short,
     detect_swing_bf_racd_12_lem74_cc90_dry90_bear_eng_short,
+    detect_swing_wker_tkrh_12_lem120_rc90_dry90_sweep10_grn_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
