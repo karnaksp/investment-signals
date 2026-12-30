@@ -331,10 +331,10 @@ def evaluate_autonomous_shadow_cycle(
 
 
 _CYRILLIC_RE = re.compile(r"[а-яёА-ЯЁ]")
-_FORMULA_EXPR_RE = re.compile(r"[A-Za-zА-Яа-яЁё0-9_−-]+\s*[≤≥<>∈=]\s*[^\s,)]+")
+_FORMULA_EXPR_RE = re.compile(r"[A-Za-z][A-Za-z0-9_−-]*\s*[≤≥<>∈=]\s*[^\s,)]+")
 _DIR_SUFFIX_RE = re.compile(r"\s*\(([^)]*?(?:лонг|шорт)[^)]*?)\)\s*$", re.IGNORECASE)
 _INTERNAL_TOKEN_RE = re.compile(
-    r"\b(?:SDN|SUP|ALLB|NOFX4|BNS|RSJ|LPS|KER|BPQ|CUSUM|prev_day|prev-CLV|prev)\b",
+    r"\b(?:SDN|SUP|ALLB|NOFX4|BNS|RSJ|LPS|KER|BPQ|CUSUM|ECF|AREP\d*|prev_day|prev-CLV|prev)\b",
     re.IGNORECASE,
 )
 
@@ -381,6 +381,7 @@ def _humanize_rotation_label_ru(raw_label: str, signal_type: str) -> str:
     body = re.sub(r"×\s*LPS[^(\n]*", "", body, flags=re.IGNORECASE)
     body = _FORMULA_EXPR_RE.sub("", body)
     body = _INTERNAL_TOKEN_RE.sub("", body)
+    body = re.sub(r"\bпо\s+(?=\d{1,2}:\d{2})", "", body, flags=re.IGNORECASE)
     body = re.sub(r"\b\d+\s*→\s*\d+\b", "", body)
     body = re.sub(r"\bМСК\b", "", body)
     body = re.sub(r"\bутр\.\s*широта\b", "утренняя широта", body, flags=re.IGNORECASE)
