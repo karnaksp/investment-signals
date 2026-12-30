@@ -1156,8 +1156,8 @@ def run_autonomous_shadow_lifecycle_cycle(
         format_shadow_rotation_alert_html,
     )
     from tinvest_signal_engine.domain.shadow_evaluation import ShadowDetectorVerdict
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
     from tinvest_signal_engine.services.shadow_evaluator import _load_manual_overrides
-    from tinvest_signal_engine.signal_locale import signal_type_ru
 
     redis_client = rc if rc is not None else build_redis_client()
     lc_store = RedisShadowLifecycleStore(redis_client)
@@ -1259,7 +1259,7 @@ def run_autonomous_shadow_lifecycle_cycle(
             decision.transitions,
             effective_modes=decision.effective_modes,
             audited_at_msk=audited_msk,
-            label_fn=signal_type_ru,
+            label_fn=signal_type_label_ru,
         )
         if alert_html:
             if notify_fn is not None:

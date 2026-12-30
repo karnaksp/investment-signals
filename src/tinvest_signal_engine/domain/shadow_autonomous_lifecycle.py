@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import html
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from tinvest_signal_engine.domain.number_format import signed_float
+from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
 from tinvest_signal_engine.domain.shadow_evaluation import (
     ShadowDetectorVerdict,
     resolve_effective_shadow_mode,
@@ -262,14 +264,17 @@ def evaluate_autonomous_shadow_cycle(
                     else f"Изменение режима: {prev_mode} → {final_mode}"
                 )
                 if final_mode == "LIVE":
+                    is_manual_promo = ov_map.get(st) == "LIVE" and (
+                        verdict is None or verdict.gate_status != "AUTO_PROMOTED"
+                    )
                     transitions.append(
                         ShadowLifecycleTransition(
                             signal_type=st,
                             previous_mode=prev_mode,
                             new_mode="LIVE",
                             action="PROMOTED_TO_LIVE",
-                            trigger_source="auto_audit",
-                            reason_ru=v_reason,
+                            trigger_source="manual_override" if is_manual_promo else "auto_audit",
+                            reason_ru="Включён вручную" if is_manual_promo else v_reason,
                             at_iso=at_iso,
                             n=v_n,
                             win_rate_pct=v_wr,
@@ -325,6 +330,114 @@ def evaluate_autonomous_shadow_cycle(
     )
 
 
+_CYRILLIC_RE = re.compile(r"[а-яёА-ЯЁ]")
+_FORMULA_EXPR_RE = re.compile(r"[A-Za-zА-Яа-яЁё0-9_−-]+\s*[≤≥<>∈=]\s*[^\s,)]+")
+_DIR_SUFFIX_RE = re.compile(r"\s*\(([^)]*?(?:лонг|шорт)[^)]*?)\)\s*$", re.IGNORECASE)
+_INTERNAL_TOKEN_RE = re.compile(
+    r"\b(?:SDN|SUP|ALLB|NOFX4|BNS|RSJ|LPS|KER|BPQ|CUSUM|prev_day|prev-CLV|prev)\b",
+    re.IGNORECASE,
+)
+
+
+def _humanize_rotation_label_ru(raw_label: str, signal_type: str) -> str:
+    """Turn technical detector labels/slugs into concise, readable Russian titles."""
+    st_low = (signal_type or "").strip().lower()
+    raw = (raw_label or "").strip()
+
+    # Fallback when no Russian mapping exists (raw snake_case / ASCII slug)
+    if not raw or "_" in raw or not _CYRILLIC_RE.search(raw):
+        direction_ru = (
+            " (лонг)" if st_low.endswith("_long") else (" (шорт)" if st_low.endswith("_short") else "")
+        )
+        if any(k in st_low for k in ("okx", "basis")):
+            base = "OKX ↔ MOEX: базис"
+        elif "gap" in st_low:
+            base = "Утренний гэп"
+        elif "fade" in st_low:
+            base = "Откат"
+        elif "trap" in st_low:
+            base = "Ловушка"
+        elif "catchup" in st_low or "lag" in st_low:
+            base = "Догоняющее движение"
+        elif "cont" in st_low or "mom" in st_low or "impulse" in st_low:
+            base = "Импульс"
+        else:
+            base = "Стратегия Shadow Lab"
+        return f"{base}{direction_ru}"
+
+    dir_match = _DIR_SUFFIX_RE.search(raw)
+    dir_suffix = f" ({dir_match.group(1).strip()})" if dir_match else ""
+    body = raw[: dir_match.start()].strip() if dir_match else raw
+
+    # Clean known quant jargon into plain Russian
+    body = re.sub(r"^ML:\s*CUSUM-импульс\s*\+\s*режим/RSJ$", "Импульс по режиму рынка", body, flags=re.IGNORECASE)
+    body = re.sub(r"^ML:\s*", "", body, flags=re.IGNORECASE)
+    body = body.replace("CORE-25", "Акции")
+    body = body.replace("GD/SV", "золото/серебро")
+    body = body.replace("OKX↔MOEX", "OKX ↔ MOEX")
+    body = re.sub(r"\bФейд\b", "Откат", body)
+    body = re.sub(r"\bидио-ралли\b", "отрывного роста", body, flags=re.IGNORECASE)
+    body = re.sub(r"×\s*BPQ[^(\n]*", "", body, flags=re.IGNORECASE)
+    body = re.sub(r"×\s*LPS[^(\n]*", "", body, flags=re.IGNORECASE)
+    body = _FORMULA_EXPR_RE.sub("", body)
+    body = _INTERNAL_TOKEN_RE.sub("", body)
+    body = re.sub(r"\b\d+\s*→\s*\d+\b", "", body)
+    body = re.sub(r"\bМСК\b", "", body)
+    body = re.sub(r"\bутр\.\s*широта\b", "утренняя широта", body, flags=re.IGNORECASE)
+    body = re.sub(r"[×+/:·,\s]+$", "", body)
+    body = re.sub(r"\s{2,}", " ", body).strip(" -·,:;")
+    body = body.replace(" ,", ",").replace(" :", ":")
+    if not body or not _CYRILLIC_RE.search(body):
+        return _humanize_rotation_label_ru("", signal_type)
+    # Capitalize first letter cleanly
+    body = body[0].upper() + body[1:]
+    # Avoid duplicating direction word already inside body
+    if dir_suffix and dir_suffix.strip(" ()").lower() in body.lower():
+        return body
+    return f"{body}{dir_suffix}"
+
+
+def _format_transition_meta_ru(t: ShadowLifecycleTransition) -> str:
+    """Format uniform second line for a transition without raw jargon or contradictory text."""
+    reason = (t.reason_ru or "").strip()
+    if t.action == "PROMOTED_TO_LIVE":
+        is_manual = (
+            t.trigger_source == "manual_override"
+            or any(
+                marker in reason
+                for marker in ("Включён вручную", "Накопление", "ниже порога", "Shadow-проверка")
+            )
+        )
+        tag = "Включён вручную" if is_manual else "Авто-отбор"
+    elif t.action == "DEMOTED_TO_SHADOW":
+        tag = "Просадка в эфире" if t.trigger_source == "live_drift_guard" else "Пауза по аудиту"
+    elif t.action == "DISABLED_NEGATIVE":
+        tag = "Устойчивый минус"
+    else:
+        tag = reason or "Обновление"
+
+    bits: list[str] = [html.escape(tag)]
+    if t.net_avg_bps is not None:
+        bits.append(f"<code>{html.escape(signed_float(t.net_avg_bps, 1))} б.п.</code>")
+    if t.win_rate_pct is not None:
+        bits.append(f"WR <code>{t.win_rate_pct:.0f}%</code>")
+    if t.n > 0:
+        bits.append(f"<code>n={t.n}</code>")
+
+    if len(bits) == 1 and reason and reason != tag and not is_manual_reason_skip(tag, reason):
+        short_reason = re.sub(r"\s+", " ", reason).strip()
+        if len(short_reason) > 90:
+            short_reason = short_reason[:89].rstrip() + "…"
+        bits.append(html.escape(short_reason))
+    return " · ".join(bits)
+
+
+def is_manual_reason_skip(tag: str, reason: str) -> bool:
+    return tag == "Включён вручную" and any(
+        marker in reason for marker in ("Накопление", "ниже порога", "Shadow-проверка")
+    )
+
+
 def format_shadow_rotation_alert_html(
     transitions: Sequence[ShadowLifecycleTransition],
     *,
@@ -332,45 +445,42 @@ def format_shadow_rotation_alert_html(
     audited_at_msk: str,
     label_fn: Callable[[str], str] | None = None,
 ) -> str:
-    """Format concise Telegram HTML alert announcing Shadow ↔ LIVE transitions (empty if none)."""
+    """Format clean, user-friendly Telegram HTML alert announcing Shadow ↔ LIVE transitions."""
     actionable = [t for t in transitions if t.action in _ACTIONABLE_TRANSITIONS]
     if not actionable:
         return ""
-    lbl = label_fn or (lambda s: s)
+    lbl = label_fn or signal_type_label_ru
     promoted = [t for t in actionable if t.action == "PROMOTED_TO_LIVE"]
     demoted = [t for t in actionable if t.action == "DEMOTED_TO_SHADOW"]
     disabled = [t for t in actionable if t.action == "DISABLED_NEGATIVE"]
 
     lines = [f"<b>🔁 Ротация сигналов Shadow Lab · {html.escape(audited_at_msk)}</b>"]
-    if promoted:
+    sections = (
+        (f"🟢 <b>Добавлены в канал (LIVE)</b> ({len(promoted)})", promoted),
+        (f"🟡 <b>Возвращены в Shadow</b> ({len(demoted)})", demoted),
+        (f"🔴 <b>Отключены</b> ({len(disabled)})", disabled),
+    )
+    for title, items in sections:
+        if not items:
+            continue
         lines.append("")
-        lines.append("🟢 <b>Добавлены в канал (LIVE):</b>")
-        for t in promoted[:10]:
-            name = html.escape(lbl(t.signal_type))
-            lines.append(f"• <b>{name}</b> (<code>{html.escape(t.signal_type)}</code>) — {html.escape(t.reason_ru)}")
-    if demoted:
-        lines.append("")
-        lines.append("🟡 <b>Возвращены в Shadow (пауза):</b>")
-        for t in demoted[:10]:
-            name = html.escape(lbl(t.signal_type))
-            src_tag = " [live]" if t.trigger_source == "live_drift_guard" else ""
-            lines.append(
-                f"• <b>{name}</b> (<code>{html.escape(t.signal_type)}</code>){src_tag} — {html.escape(t.reason_ru)}"
-            )
-    if disabled:
-        lines.append("")
-        lines.append("🔴 <b>Отключены (устойчивый минус):</b>")
-        for t in disabled[:10]:
-            name = html.escape(lbl(t.signal_type))
-            lines.append(f"• <b>{name}</b> (<code>{html.escape(t.signal_type)}</code>) — {html.escape(t.reason_ru)}")
+        lines.append(title)
+        for t in items[:10]:
+            name = html.escape(_humanize_rotation_label_ru(lbl(t.signal_type), t.signal_type))
+            meta = _format_transition_meta_ru(t)
+            lines.append("")
+            lines.append(f"• <b>{name}</b>\n  {meta}")
+        if len(items) > 10:
+            lines.append("")
+            lines.append(f"<i>… и ещё {len(items) - 10}</i>")
 
     live_n = sum(1 for m in effective_modes.values() if m == "LIVE")
     shadow_n = sum(1 for m in effective_modes.values() if m == "SHADOW")
     off_n = sum(1 for m in effective_modes.values() if m == "OFF")
     lines.append("")
     lines.append(
-        f"<i>В эфире: {live_n} · Shadow: {shadow_n} · Откл.: {off_n}. "
-        "После ручной перекалибровки вернуть можно в Cockpit или /shadow.</i>"
+        f"<i>В эфире: {live_n} · Shadow: {shadow_n} · Откл.: {off_n}\n"
+        "Управление: Cockpit или /shadow</i>"
     )
     return "\n".join(lines)
 
@@ -384,7 +494,7 @@ def format_recent_shadow_transitions_html(
     """Compact recent rotation history block appended to /shadow."""
     if not transitions:
         return ""
-    lbl = label_fn or (lambda s: s)
+    lbl = label_fn or signal_type_label_ru
     lines = ["<b>🔁 Последние переводы (авто-цикл и калибровки)</b>"]
     icon_map = {
         "PROMOTED_TO_LIVE": "🟢",
@@ -395,8 +505,10 @@ def format_recent_shadow_transitions_html(
     for t in list(transitions)[:limit]:
         icon = icon_map.get(t.action, "•")
         day_str = t.at_iso[:10] if len(t.at_iso) >= 10 else ""
+        name = html.escape(_humanize_rotation_label_ru(lbl(t.signal_type), t.signal_type))
+        meta = _format_transition_meta_ru(t)
         lines.append(
-            f"{icon} <code>{html.escape(day_str)}</code> <b>{html.escape(lbl(t.signal_type))}</b> "
-            f"({html.escape(t.previous_mode)} → {html.escape(t.new_mode)}) — {html.escape(t.reason_ru)}"
+            f"{icon} <code>{html.escape(day_str)}</code> <b>{name}</b> "
+            f"({html.escape(t.previous_mode)} → {html.escape(t.new_mode)})\n  {meta}"
         )
     return "\n".join(lines)

@@ -306,7 +306,12 @@ def test_run_autonomous_shadow_lifecycle_cycle_end_to_end() -> None:
     assert res["transitions_count"] == 2
     assert rc.hget("shadow:manual:overrides", "bad_manual") is None
     assert len(sent_alerts) == 1
-    assert "alpha_one" in sent_alerts[0] and "bad_manual" in sent_alerts[0]
+    assert "Добавлены в канал (LIVE)" in sent_alerts[0]
+    assert "Возвращены в Shadow" in sent_alerts[0]
+    assert "+28.0 б.п." in sent_alerts[0]
+    assert "n=15" in sent_alerts[0]
+    assert "alpha_one" not in sent_alerts[0]
+    assert "bad_manual" not in sent_alerts[0]
 
     # Re-running with no changes sends 0 notifications
     sent_alerts.clear()
@@ -324,3 +329,66 @@ def test_run_autonomous_shadow_lifecycle_cycle_end_to_end() -> None:
     assert res2["transitions_count"] == 0
     assert res2["notification_sent"] is False
     assert sent_alerts == []
+
+
+def test_rotation_alert_humanizes_slugs_and_manual_override_reasons() -> None:
+    transitions = (
+        ShadowLifecycleTransition(
+            signal_type="bpv_j_lo05_gdsv_1600_fade_short",
+            previous_mode="SHADOW",
+            new_mode="LIVE",
+            action="PROMOTED_TO_LIVE",
+            trigger_source="auto_audit",
+            reason_ru="Накопление данных (17/20)",
+            at_iso="2026-12-29T20:56:00+00:00",
+            n=17,
+        ),
+        ShadowLifecycleTransition(
+            signal_type="pdfhv25lv25_rsj30_allb_sdn_eq_1500_resdn100_cont_short",
+            previous_mode="SHADOW",
+            new_mode="LIVE",
+            action="PROMOTED_TO_LIVE",
+            trigger_source="manual_override",
+            reason_ru="Включён вручную",
+            at_iso="2026-12-29T20:56:00+00:00",
+        ),
+        ShadowLifecycleTransition(
+            signal_type="clearing_trap_rebound_short",
+            previous_mode="SHADOW",
+            new_mode="OFF",
+            action="DISABLED_NEGATIVE",
+            trigger_source="auto_audit",
+            reason_ru="Авто-отключён: net -19.7 б.п. после издержек (n=20)",
+            at_iso="2026-12-29T20:56:00+00:00",
+            n=20,
+            net_avg_bps=-19.7,
+        ),
+    )
+    msg = format_shadow_rotation_alert_html(
+        transitions,
+        effective_modes={"a": "LIVE", "b": "SHADOW", "c": "OFF"},
+        audited_at_msk="29.12 23:56 МСК",
+    )
+    assert "bpv_j_lo05_gdsv_1600_fade_short" not in msg
+    assert "pdfhv25lv25_rsj30_allb_sdn_eq_1500_resdn100_cont_short" not in msg
+    assert "clearing_trap_rebound_short" not in msg
+    assert "Включён вручную" in msg
+    assert "Накопление данных" not in msg
+    assert "золото/серебро" in msg
+    assert "Ловушка у клиринга (шорт)" in msg
+    assert "-19.7 б.п." in msg
+    assert "n=20" in msg
+    assert "\n\n• " in msg
+
+    # Evaluate cycle tags manual LIVE overrides accurately when not AUTO_PROMOTED
+    now = datetime(2026, 12, 29, 20, 56, tzinfo=UTC)
+    dec = evaluate_autonomous_shadow_cycle(
+        prev_effective_modes={"gap_sbn_fade_long": "SHADOW"},
+        new_policy={"auto_promoted": [], "shadow": ["gap_sbn_fade_long"], "disabled": []},
+        verdicts=[_verdict("gap_sbn_fade_long", "SHADOW", n=17, wr=58.0, net_bps=12.0)],
+        manual_overrides={"gap_sbn_fade_long": "LIVE"},
+        now=now,
+    )
+    assert len(dec.transitions) == 1
+    assert dec.transitions[0].trigger_source == "manual_override"
+    assert dec.transitions[0].reason_ru == "Включён вручную"
