@@ -144,6 +144,7 @@ class MarketContextSnapshot:
     prev_close: float | None = None
     pivot_summary: str | None = None
     positions_ratio_summary: str | None = None
+    global_venues_summary: str | None = None
     recent_signals_summary: tuple[str, ...] = ()
     last_tick_at: datetime | None = None
     captured_at: datetime = field(default_factory=lambda: datetime.now(tz=UTC))
@@ -165,6 +166,7 @@ class MarketContextSnapshot:
             "prev_close": self.prev_close,
             "pivot_summary": self.pivot_summary,
             "positions_ratio_summary": self.positions_ratio_summary,
+            "global_venues_summary": self.global_venues_summary,
             "recent_signals_summary": list(self.recent_signals_summary),
             "last_tick_at": self.last_tick_at.isoformat() if self.last_tick_at else None,
             "captured_at": self.captured_at.isoformat(),

@@ -22,18 +22,30 @@ TV_GLOBAL_META: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
     "OANDA:XAGUSD": ("OANDA", "metals", "Серебро спот (OANDA)", ("SV",)),
     "TVC:PLATINUM": ("TVC", "metals", "Платина спот (TVC)", ("PT",)),
     "TVC:PALLADIUM": ("TVC", "metals", "Палладий спот (TVC)", ("PD", "GMKN")),
-    "OANDA:XCUUSD": ("OANDA", "metals", "Медь спот (OANDA)", ("GMKN",)),
+    "OANDA:XCUUSD": ("OANDA", "metals", "Медь спот (OANDA)", ("CE", "GMKN")),
     "TVC:UKOIL": ("ICE", "energy", "Brent (ICE)", ("BR", "LKOH", "ROSN")),
     "OANDA:NATGASUSD": ("OANDA", "energy", "Газ спот (OANDA)", ("NG", "NVTK")),
-    # Reference futures (COMEX/NYMEX/SHFE)
+    # Reference futures: Asia (China SHFE / Japan TOCOM & OSE), Europe (ICE/LME), US (COMEX/NYMEX/CME)
     "COMEX:GC1!": ("COMEX", "metals", "Золото (COMEX)", ("GD", "PLZL")),
     "COMEX:SI1!": ("COMEX", "metals", "Серебро (COMEX)", ("SV",)),
     "NYMEX:PL1!": ("NYMEX", "metals", "Платина (NYMEX)", ("PT",)),
     "NYMEX:PA1!": ("NYMEX", "metals", "Палладий (NYMEX)", ("PD", "GMKN")),
-    "COMEX:HG1!": ("COMEX", "metals", "Медь (COMEX)", ("GMKN",)),
+    "COMEX:HG1!": ("COMEX", "metals", "Медь (COMEX)", ("CE", "GMKN")),
     "NYMEX:NG1!": ("NYMEX", "energy", "Газ Henry Hub (NYMEX)", ("NG", "NVTK")),
+    "NYMEX:CL1!": ("NYMEX", "energy", "Нефть WTI (NYMEX)", ("BR", "CL", "LKOH", "ROSN")),
+    "ICEEUR:BRN1!": ("ICEEUR", "energy", "Brent фьючерс (ICE Europe)", ("BR", "LKOH", "ROSN")),
+    "ICEUS:DX1!": ("ICEUS", "index", "Индекс доллара DXY (ICE)", ()),
+    "LME:CA1!": ("LME", "metals", "Медь (LME)", ("CE", "GMKN")),
+    "LME:NI1!": ("LME", "metals", "Никель (LME)", ("GMKN",)),
     "SHFE:AU1!": ("SHFE", "metals", "Золото Китай (SHFE)", ("GD", "PLZL")),
     "SHFE:AG1!": ("SHFE", "metals", "Серебро Китай (SHFE)", ("SV",)),
+    "SHFE:CU1!": ("SHFE", "metals", "Медь Китай (SHFE)", ("CE", "GMKN")),
+    "SHFE:NI1!": ("SHFE", "metals", "Никель Китай (SHFE)", ("GMKN",)),
+    "SHFE:AL1!": ("SHFE", "metals", "Алюминий Китай (SHFE)", ("RUAL",)),
+    "TOCOM:TGD1!": ("TOCOM", "metals", "Золото Япония (TOCOM)", ("GD", "PLZL")),
+    "TOCOM:TPL1!": ("TOCOM", "metals", "Платина Япония (TOCOM)", ("PT",)),
+    "TOCOM:TCL1!": ("TOCOM", "energy", "Нефть Dubai Япония (TOCOM)", ("BR", "LKOH", "ROSN")),
+    "OSE:NK2251!": ("OSE", "index", "Nikkei 225 fut (OSE)", ()),
     "CME_MINI:ES1!": ("CME", "index", "S&P 500 fut (CME)", ("SP500F",)),
     "CME_MINI:NQ1!": ("CME", "index", "Nasdaq 100 fut (CME)", ("QQQF",)),
     "XETR:DAX": ("XETR", "index", "DAX 40 (EU)", ()),
@@ -73,6 +85,8 @@ TV_GLOBAL_COLUMNS: tuple[str, ...] = (
     "RSI",
     "change|1",
     "change|5",
+    "open_interest",
+    "relative_volume_10d_calc",
 )
 
 TV_AMERICA_COLUMNS: tuple[str, ...] = (
@@ -177,8 +191,14 @@ def _parse_tv_scan_rows(
             pre_vol = None
             pre_chg = None
             update_mode = ""
+            oi_contracts = _opt_num(vals[7] if len(vals) > 7 else None)
+            rel_vol = _opt_num(vals[8] if len(vals) > 8 else None)
             official_close = close_px
             live_px = close_px
+
+        if include_ext_hours:
+            oi_contracts = None
+            rel_vol = None
 
         parsed.append(
             ExternalVenueQuote(
@@ -204,6 +224,12 @@ def _parse_tv_scan_rows(
                 premarket_volume=pre_vol if (pre_vol is not None and pre_vol >= 0) else None,
                 premarket_change_pct=round(pre_chg, 3) if pre_chg is not None else None,
                 update_mode=update_mode,
+                open_interest_contracts=(
+                    oi_contracts if (oi_contracts is not None and oi_contracts > 0) else None
+                ),
+                relative_volume_10d=(
+                    round(rel_vol, 2) if (rel_vol is not None and rel_vol > 0) else None
+                ),
             )
         )
     return parsed

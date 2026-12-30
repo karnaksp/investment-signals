@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.adapters.clickhouse_global_venues import (
     ClickHouseGlobalVenueStore,
@@ -26,6 +28,46 @@ from tinvest_signal_engine.domain.global_venues import (
 
 logger = logging.getLogger(__name__)
 KEY_MOEX_PRICES = "market:moex:prices"
+_MSK_TZ = ZoneInfo("Europe/Moscow")
+
+
+def _apply_oi_deltas(
+    quotes: tuple[ExternalVenueQuote, ...],
+    store: RedisGlobalVenueStore,
+    *,
+    now_utc: datetime,
+) -> tuple[ExternalVenueQuote, ...]:
+    if not quotes:
+        return quotes
+    day_msk = now_utc.astimezone(_MSK_TZ).strftime("%Y-%m-%d")
+    baselines = store.load_oi_baselines()
+    changed = False
+    enriched: list[ExternalVenueQuote] = []
+    for q in quotes:
+        cur_oi = (
+            q.open_interest_contracts
+            if (q.open_interest_contracts is not None and q.open_interest_contracts > 0)
+            else (
+                q.open_interest_usd
+                if (q.open_interest_usd is not None and q.open_interest_usd > 0)
+                else None
+            )
+        )
+        if cur_oi is None:
+            enriched.append(q)
+            continue
+        key = f"{q.venue.upper()}:{q.symbol.upper()}"
+        prev = baselines.get(key)
+        if prev is None or prev[0] != day_msk or prev[1] <= 0:
+            baselines[key] = (day_msk, cur_oi)
+            changed = True
+            enriched.append(replace(q, open_interest_delta=0.0))
+        else:
+            delta = round(cur_oi - prev[1], 2)
+            enriched.append(replace(q, open_interest_delta=delta))
+    if changed:
+        store.save_oi_baselines(baselines)
+    return tuple(enriched)
 
 
 def _load_moex_prices(rc: Any) -> dict[str, dict[str, Any]]:
@@ -79,11 +121,15 @@ def refresh_global_venues_once(
     try:
         basis_stats = _resolve_basis_stats(store, ch_store)
         use_case = RefreshGlobalVenuesUseCase(feeds=(okx, tv), store=store)
+        now_utc = datetime.now(tz=UTC)
         quotes, snapshot = use_case.execute(
             moex_prices=_load_moex_prices(rc),
             basis_stats=basis_stats,
-            updated_at=datetime.now(tz=UTC).isoformat(),
+            updated_at=now_utc.isoformat(),
         )
+        if quotes:
+            quotes = _apply_oi_deltas(quotes, store, now_utc=now_utc)
+            store.save_quotes(quotes)
         if snapshot.comparisons:
             store.append_basis_samples(snapshot.comparisons)
             if not basis_stats:

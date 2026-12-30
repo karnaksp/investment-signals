@@ -207,6 +207,8 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
         pdl: float | None = None
         prev_close: float | None = None
         pivot_summary: str | None = None
+        positions_ratio_summary: str | None = None
+        global_venues_summary: str | None = None
 
         # 1. Fetch latest reference tick from ClickHouse
         auth = (self._ch_user, self._ch_pass) if self._ch_user and self._ch_pass else None
@@ -308,6 +310,74 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
                             f"S1 {piv.s1:.2f} · S2 {piv.s2:.2f} · Зона: {piv.zone_label_ru}"
                         )
 
+            pos_parts: list[str] = []
+            try:
+                from tinvest_signal_engine.adapters.moex_forts_positioning import (
+                    RedisFortsPositioningStore,
+                )
+                from tinvest_signal_engine.domain.moex_forts_positioning import (
+                    format_positioning_badge_ru,
+                    resolve_positioning_for_ticker,
+                    resolve_positioning_zscores_for_ticker,
+                )
+
+                f_snap = RedisFortsPositioningStore(rc).load()
+                if f_snap is not None:
+                    f_pos = resolve_positioning_for_ticker(f_snap, clean_ticker)
+                    if f_pos is not None:
+                        f_z = resolve_positioning_zscores_for_ticker(f_snap, clean_ticker)
+                        f_badge = format_positioning_badge_ru(
+                            f_pos,
+                            requested_ticker=clean_ticker,
+                            z_scores=f_z,
+                        )
+                        if f_badge:
+                            pos_parts.append(f"{f_badge} (локальный контур MOEX, вторичен для мирового сырья)")
+            except Exception as ex:
+                logger.debug("MOEX FORTS positioning lookup failed for %s: %s", clean_ticker, ex)
+
+            try:
+                from tinvest_signal_engine.adapters.redis_commodity_positions import (
+                    RedisCommodityPositionsStore,
+                )
+                from tinvest_signal_engine.domain.commodity_positions import (
+                    format_global_commodity_positioning_badge_ru,
+                )
+
+                cp_payload = RedisCommodityPositionsStore(rc).load_payload()
+                if cp_payload is not None:
+                    gp_badge = format_global_commodity_positioning_badge_ru(
+                        clean_ticker,
+                        cp_payload,
+                    )
+                    if gp_badge:
+                        pos_parts.append(gp_badge)
+            except Exception as ex:
+                logger.debug("Global commodity positioning lookup failed for %s: %s", clean_ticker, ex)
+
+            if pos_parts:
+                positions_ratio_summary = "\n".join(pos_parts)
+
+            try:
+                from tinvest_signal_engine.adapters.redis_global_venues import (
+                    RedisGlobalVenueStore,
+                )
+                from tinvest_signal_engine.domain.global_venues import (
+                    format_global_venue_context_for_copilot,
+                )
+
+                gv_quotes = RedisGlobalVenueStore(rc).load_quotes()
+                if gv_quotes:
+                    gv_text = format_global_venue_context_for_copilot(
+                        gv_quotes,
+                        moex_prices,
+                        ticker=clean_ticker,
+                    )
+                    if gv_text:
+                        global_venues_summary = gv_text
+            except Exception as ex:
+                logger.debug("Global venues lookup failed for %s: %s", clean_ticker, ex)
+
         # 3. Fetch recent signals
         signals = self.get_recent_signals(clean_ticker, limit=4)
 
@@ -326,6 +396,8 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
             pdl=pdl,
             prev_close=prev_close,
             pivot_summary=pivot_summary,
+            positions_ratio_summary=positions_ratio_summary,
+            global_venues_summary=global_venues_summary,
             recent_signals_summary=signals,
             last_tick_at=last_tick_at,
             captured_at=datetime.now(tz=UTC),
@@ -386,6 +458,21 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
                 lines.append(f"Лидеры роста: {gainers}")
             if losers:
                 lines.append(f"Лидеры снижения: {losers}")
+        try:
+            from tinvest_signal_engine.adapters.redis_global_venues import (
+                RedisGlobalVenueStore,
+            )
+            from tinvest_signal_engine.domain.global_venues import (
+                format_global_venue_context_for_copilot,
+            )
+
+            gv_quotes = RedisGlobalVenueStore(rc).load_quotes()
+            if gv_quotes:
+                gv_ov = format_global_venue_context_for_copilot(gv_quotes, moex_prices)
+                if gv_ov:
+                    lines.append(gv_ov)
+        except Exception as exc:
+            logger.debug("Global venues overview lookup failed: %s", type(exc).__name__)
         return "\n".join(lines).strip() or None
 
     def get_ticker_news(

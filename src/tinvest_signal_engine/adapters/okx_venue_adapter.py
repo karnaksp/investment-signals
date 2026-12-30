@@ -28,6 +28,8 @@ OKX_TRACKED_INSTRUMENTS: tuple[tuple[str, str, str, tuple[str, ...], bool], ...]
     ("SOL-USDT-SWAP", "crypto", "SOL (OKX)", ("SOLUSDperpA", "SOLUSDF"), True),
     ("XRP-USDT-SWAP", "crypto", "XRP (OKX)", ("XRPUSDperpA",), True),
     ("TRX-USDT-SWAP", "crypto", "TRX (OKX)", ("TRXUSDperpA",), True),
+    ("XAU-USDT-SWAP", "metals", "Золото perp 24/7 (OKX)", ("GD", "PLZL"), True),
+    ("XAG-USDT-SWAP", "metals", "Серебро perp 24/7 (OKX)", ("SV",), True),
     ("XAUT-USDT", "metals", "Золото XAUT 24/7 (OKX)", ("GD", "PLZL"), False),
 )
 

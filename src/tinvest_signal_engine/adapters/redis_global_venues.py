@@ -24,8 +24,10 @@ KEY_GLOBAL_VENUES = "market:global:venues:v1"
 KEY_GLOBAL_VENUE_SNAPSHOT = "market:global:venues:snapshot:v1"
 KEY_GLOBAL_BASIS_STATS = "market:global:basis_stats:v1"
 KEY_GLOBAL_BASIS_RING_PREFIX = "market:global:basis_ring:"
+KEY_GLOBAL_OI_BASELINE = "market:global:venues:oi_baseline:v1"
 DEFAULT_GLOBAL_VENUES_TTL_SECONDS = 900
 DEFAULT_BASIS_STATS_TTL_SECONDS = 360
+DEFAULT_OI_BASELINE_TTL_SECONDS = 129_600  # 36h
 DEFAULT_BASIS_RING_MAX_SAMPLES = 240
 DEFAULT_BASIS_RING_TTL_SECONDS = 259_200
 
@@ -168,3 +170,52 @@ class RedisGlobalVenueStore:
         except Exception as exc:
             logger.debug("Failed loading global basis stats: %s", exc)
             return {}
+
+    def load_oi_baselines(self) -> dict[str, tuple[str, float]]:
+        if self._client is None:
+            return {}
+        try:
+            raw = self._client.get(KEY_GLOBAL_OI_BASELINE)
+            if not raw:
+                return {}
+            text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+            parsed = json.loads(text)
+            if not isinstance(parsed, Mapping):
+                return {}
+            out: dict[str, tuple[str, float]] = {}
+            for k, v in parsed.items():
+                if not isinstance(v, Mapping):
+                    continue
+                day_msk = str(v.get("day_msk") or "").strip()
+                try:
+                    oi = float(v.get("oi") or 0.0)
+                except (TypeError, ValueError):
+                    continue
+                if day_msk and oi > 0:
+                    out[str(k)] = (day_msk, oi)
+            return out
+        except Exception as exc:
+            logger.debug("Failed loading global OI baselines: %s", exc)
+            return {}
+
+    def save_oi_baselines(
+        self,
+        baselines: Mapping[str, tuple[str, float]],
+        *,
+        ttl_seconds: int = DEFAULT_OI_BASELINE_TTL_SECONDS,
+    ) -> None:
+        if self._client is None:
+            return
+        try:
+            payload = {
+                str(k): {"day_msk": str(day_msk), "oi": round(float(oi), 2)}
+                for k, (day_msk, oi) in baselines.items()
+                if day_msk and oi > 0
+            }
+            self._client.set(
+                KEY_GLOBAL_OI_BASELINE,
+                json.dumps(payload, ensure_ascii=False),
+                ex=ttl_seconds,
+            )
+        except Exception as exc:
+            logger.debug("Failed saving global OI baselines: %s", exc)

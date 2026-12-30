@@ -11,7 +11,9 @@ import html
 import statistics
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 from tinvest_signal_engine.domain.futures_expiration import (
     resolve_front_month_instrument,
@@ -166,6 +168,9 @@ class ExternalVenueQuote:
     premarket_volume: float | None = None
     premarket_change_pct: float | None = None
     update_mode: str = ""
+    open_interest_contracts: float | None = None
+    open_interest_delta: float | None = None
+    relative_volume_10d: float | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -195,6 +200,9 @@ class ExternalVenueQuote:
             "premarket_volume": self.premarket_volume,
             "premarket_change_pct": self.premarket_change_pct,
             "update_mode": self.update_mode,
+            "open_interest_contracts": self.open_interest_contracts,
+            "open_interest_delta": self.open_interest_delta,
+            "relative_volume_10d": self.relative_volume_10d,
         }
 
     @classmethod
@@ -242,6 +250,9 @@ class ExternalVenueQuote:
             premarket_volume=_opt_float(data.get("premarket_volume")),
             premarket_change_pct=_opt_float(data.get("premarket_change_pct")),
             update_mode=str(data.get("update_mode") or ""),
+            open_interest_contracts=_opt_float(data.get("open_interest_contracts")),
+            open_interest_delta=_opt_float(data.get("open_interest_delta")),
+            relative_volume_10d=_opt_float(data.get("relative_volume_10d")),
         )
 
 
@@ -377,6 +388,21 @@ def merge_external_venue_quotes(
                     else prev.premarket_change_pct
                 ),
                 update_mode=fq.update_mode or prev.update_mode,
+                open_interest_contracts=(
+                    fq.open_interest_contracts
+                    if fq.open_interest_contracts is not None
+                    else prev.open_interest_contracts
+                ),
+                open_interest_delta=(
+                    fq.open_interest_delta
+                    if fq.open_interest_delta is not None
+                    else prev.open_interest_delta
+                ),
+                relative_volume_10d=(
+                    fq.relative_volume_10d
+                    if fq.relative_volume_10d is not None
+                    else prev.relative_volume_10d
+                ),
             )
         else:
             merged_fresh[key] = fq
@@ -1124,40 +1150,140 @@ def format_metals_global_anchors_html(quotes: Sequence[ExternalVenueQuote]) -> s
     return "\n".join(lines)
 
 
+_MSK_TZ = ZoneInfo("Europe/Moscow")
+
+_CENTER_CONFIG: dict[str, tuple[str, tuple[str, ...]]] = {
+    "ASIA": (
+        "Азия (Китай SHFE · Япония TOCOM/OSE · 24/7 OKX)",
+        ("SHFE", "TOCOM", "OSE", "OKX", "OANDA", "TVC", "COMEX", "NYMEX", "ICEEUR", "ICE", "LME"),
+    ),
+    "EUROPE": (
+        "Европа / Лондон (ICE · LME · SHFE · 24/7 OKX)",
+        ("ICEEUR", "ICE", "LME", "SHFE", "OKX", "OANDA", "TVC", "COMEX", "NYMEX", "TOCOM", "OSE"),
+    ),
+    "US": (
+        "США (COMEX · NYMEX · CME · ICE · 24/7 OKX)",
+        ("COMEX", "NYMEX", "CME", "ICEEUR", "ICE", "OKX", "OANDA", "TVC", "SHFE", "TOCOM", "LME", "OSE"),
+    ),
+}
+
+
+def resolve_active_global_center_ru(
+    now_utc: datetime | None = None,
+) -> tuple[str, str, tuple[str, ...]]:
+    """Return ``(center_code, center_label_ru, venue_priority)`` for the current MSK hour."""
+    ref = now_utc or datetime.now(tz=UTC)
+    if ref.tzinfo is None:
+        ref = ref.replace(tzinfo=UTC)
+    msk = ref.astimezone(_MSK_TZ)
+    mins = msk.hour * 60 + msk.minute
+    if mins < 10 * 60:
+        code = "ASIA"
+    elif mins < 15 * 60 + 30:
+        code = "EUROPE"
+    else:
+        code = "US"
+    label_ru, priority = _CENTER_CONFIG[code]
+    return code, label_ru, priority
+
+
+def _fmt_compact_num(val: float, *, signed: bool = False) -> str:
+    av = abs(val)
+    if av >= 1_000_000_000:
+        return f"{val / 1_000_000_000:+.2f}B" if signed else f"{val / 1_000_000_000:.2f}B"
+    if av >= 1_000_000:
+        return f"{val / 1_000_000:+.1f}M" if signed else f"{val / 1_000_000:.1f}M"
+    if av >= 1_000:
+        return f"{val / 1_000:+.1f}k" if signed else f"{val / 1_000:.1f}k"
+    return f"{val:+.0f}" if signed else f"{val:.0f}"
+
+
+def _format_oi_part(q: ExternalVenueQuote, *, include_usd: bool = True) -> str:
+    if q.open_interest_contracts is not None and q.open_interest_contracts > 0:
+        oi_s = f"OI {_fmt_compact_num(q.open_interest_contracts)}"
+        if q.open_interest_delta is not None and abs(q.open_interest_delta) >= 1:
+            oi_s += f" (Δ{_fmt_compact_num(q.open_interest_delta, signed=True)})"
+        return oi_s
+    if include_usd and q.open_interest_usd is not None and q.open_interest_usd > 0:
+        oi_s = f"OI ${_fmt_compact_num(q.open_interest_usd)}"
+        if q.open_interest_delta is not None and abs(q.open_interest_delta) >= 1000:
+            oi_s += f" (Δ${_fmt_compact_num(q.open_interest_delta, signed=True)})"
+        return oi_s
+    return ""
+
+
 def format_global_venue_context_for_copilot(
     quotes: Sequence[ExternalVenueQuote],
     moex_prices: Mapping[str, Mapping[str, float]],
     *,
     ticker: str = "",
+    now_utc: datetime | None = None,
 ) -> str:
-    """Compact context string (<= 700 chars) for AI Copilot /ask and signal replies."""
+    """Compact context string (<= 1400 chars) for AI Copilot /ask and signal replies."""
     if not quotes:
         return ""
-    target = (ticker or "").strip().upper()
+    center_code, center_label, venue_prio_tuple = resolve_active_global_center_ru(now_utc)
+    venue_prio = {v: i for i, v in enumerate(venue_prio_tuple)}
+
+    target_clean, target_root = _normalize_signal_root(ticker)
+    mapped_root = _EXT_VENUE_ROOT_ALIASES.get(
+        target_clean, _EXT_VENUE_ROOT_ALIASES.get(target_root, target_root)
+    )
+    match_keys = {target_clean, target_root, mapped_root}
+    match_keys.discard("")
+
     matched = (
         [
             q
             for q in quotes
-            if any(lt.upper() == target or target.startswith(lt.upper()) for lt in q.local_tickers)
-            or target in q.symbol.upper()
+            if q.price > 0
+            and (
+                any(lt.strip().upper() in match_keys for lt in q.local_tickers)
+                or (target_clean and target_clean in q.symbol.upper())
+            )
         ]
-        if target
+        if target_clean
         else []
     )
     if matched:
-        # Prioritize 0-delay spot venues (OANDA/TVC/ICE) over 10m-delayed COMEX/NYMEX
-        _prio = {"OANDA": 0, "TVC": 0, "ICE": 0, "OKX": 1, "NASDAQ": 1, "AMEX": 1, "SHFE": 2}
-        matched.sort(key=lambda q: _prio.get(q.venue, 3))
-
-    chosen = matched[:4] if matched else [
-        q
-        for q in quotes
-        if q.symbol in {"BTC-USDT-SWAP", "ETH-USDT-SWAP", "OANDA:XAUUSD", "XAUT-USDT", "TVC:UKOIL", "COMEX:GC1!", "SHFE:AU1!", "NASDAQ:NVDA", "AMEX:SPY"}
-    ][:5]
+        matched.sort(key=lambda q: (venue_prio.get(q.venue.upper(), 99), 0 if q.open_interest_contracts or q.open_interest_usd else 1))
+        chosen = matched[:6]
+    else:
+        default_syms = (
+            {
+                "SHFE:AU1!",
+                "SHFE:AG1!",
+                "TOCOM:TGD1!",
+                "XAU-USDT-SWAP",
+                "XAG-USDT-SWAP",
+                "ICEEUR:BRN1!",
+                "COMEX:GC1!",
+                "NYMEX:NG1!",
+                "BTC-USDT-SWAP",
+            }
+            if center_code == "ASIA"
+            else {
+                "ICEEUR:BRN1!",
+                "LME:CA1!",
+                "SHFE:AU1!",
+                "COMEX:GC1!",
+                "NYMEX:NG1!",
+                "XAU-USDT-SWAP",
+                "BTC-USDT-SWAP",
+            }
+        )
+        chosen = sorted(
+            [q for q in quotes if q.symbol in default_syms and q.price > 0],
+            key=lambda q: venue_prio.get(q.venue.upper(), 99),
+        )[:7]
     if not chosen:
         return ""
 
-    parts: list[str] = ["Внешние площадки:"]
+    parts: list[str] = [
+        f"Ведущий мировой центр сейчас: {center_label}. "
+        "Сырьевые фьючерсы MOEX следуют за ведущими зарубежными площадками; OI на MOEX вторичен.",
+        "Мировые площадки (цена / OI / ΔOI / поток):",
+    ]
     for q in chosen:
         bits = [f"{q.venue} {q.symbol}={_fmt_price(q.price)}"]
         if q.change_pct is not None:
@@ -1168,19 +1294,29 @@ def format_global_venue_context_for_copilot(
             bits.append(f"Pre={_fmt_price(q.premarket_price)}")
         if q.vwap:
             bits.append(f"VWAP={_fmt_price(q.vwap)}")
+        oi_bit = _format_oi_part(q)
+        if oi_bit:
+            bits.append(oi_bit)
+        if q.volume_24h is not None and q.volume_24h > 0:
+            vol_s = f"vol={_fmt_compact_num(q.volume_24h)}"
+            if q.relative_volume_10d is not None and q.relative_volume_10d > 0:
+                vol_s += f" ({q.relative_volume_10d:.2f}x 10д)"
+            bits.append(vol_s)
         if q.orderbook is not None:
             bits.append(f"OBI={signed_float(q.orderbook.obi_top5, 2)}")
         if q.tape is not None:
-            bits.append(f"buy={q.tape.buy_ratio_pct:.0f}%")
+            bits.append(f"покупки={q.tape.buy_ratio_pct:.0f}%")
+            if abs(q.tape.net_delta_notional) >= 1:
+                bits.append(f"дельта=${_fmt_compact_num(q.tape.net_delta_notional, signed=True)}")
         if q.funding_rate_bps is not None:
-            bits.append(f"fund={_fmt_bps(q.funding_rate_bps)}")
+            bits.append(f"фанд={_fmt_bps(q.funding_rate_bps)}")
         if q.local_tickers:
             local_hit = lookup_local_price(q.local_tickers[0], moex_prices)
             if (
                 local_hit is not None
                 and not _is_expiring_moex_future(local_hit[0])
                 and _is_comparable_usd_scale(local_hit[1], q.price)
-                and q.venue != "SHFE"
+                and q.venue not in {"SHFE", "TOCOM", "OSE"}
             ):
                 bps = ((local_hit[1] - q.price) / q.price) * 10_000.0
                 bits.append(f"MOEX {local_hit[0]} Δ={_fmt_bps(bps)}")
@@ -1190,7 +1326,7 @@ def format_global_venue_context_for_copilot(
         parts.append("• " + " ".join(bits))
 
     text = "\n".join(parts)
-    return truncate_multiline_ellipsis(text, 700)
+    return truncate_multiline_ellipsis(text, 1400)
 
 
 def _normalize_signal_root(ticker: str) -> tuple[str, str]:
@@ -1368,8 +1504,9 @@ def format_external_venues_badge_ru(
     quotes: Sequence[ExternalVenueQuote],
     *,
     local_price: float | None = None,
+    now_utc: datetime | None = None,
 ) -> str:
-    """Format up to 3 concise live external-venue quotes for Telegram cards & LLM context."""
+    """Format up to 3 concise live external-venue quotes ordered by active global center."""
     clean, root = _normalize_signal_root(ticker)
     if not clean or not quotes:
         return ""
@@ -1430,19 +1567,19 @@ def format_external_venues_badge_ru(
                 break
         return f"🌍 Площадки: {' · '.join(parts)}" if parts else ""
 
-    # Commodities (energy / metals): exchange futures first, then live spot
+    # Commodities (energy / metals): order by active global economic center (Asia -> Europe -> US)
     comm_quotes = [q for q in unique if q.asset_group in {"metals", "energy"}]
     if comm_quotes:
-        priority = {
-            "NYMEX": 0,
-            "COMEX": 0,
-            "ICE": 0,
-            "SHFE": 1,
-            "OANDA": 2,
-            "TVC": 2,
-            "OKX": 3,
-        }
-        ordered = sorted(comm_quotes, key=lambda q: priority.get(q.venue.upper(), 9))
+        _center_code, _center_label, prio_tuple = resolve_active_global_center_ru(now_utc)
+        priority = {v: i for i, v in enumerate(prio_tuple)}
+        ordered = sorted(
+            comm_quotes,
+            key=lambda q: (
+                priority.get(q.venue.upper(), 99),
+                0 if q.symbol.endswith("-SWAP") else 1,
+                0 if (q.open_interest_contracts or q.open_interest_usd) else 1,
+            ),
+        )
         parts = []
         seen_cats: set[str] = set()
         for q in ordered:
@@ -1456,14 +1593,26 @@ def format_external_venues_badge_ru(
             seen_cats.add(cat_key)
             if is_spot and q.symbol in _EXT_SPOT_LABELS:
                 lbl = _EXT_SPOT_LABELS[q.symbol]
-            elif q.venue.upper() == "ICE" and q.symbol == "TVC:UKOIL":
+            elif q.venue.upper() in {"ICE", "ICEEUR"} and q.symbol in {"TVC:UKOIL", "ICEEUR:BRN1!"}:
                 lbl = "ICE Brent"
+            elif q.symbol == "XAU-USDT-SWAP":
+                lbl = "OKX XAU"
+            elif q.symbol == "XAG-USDT-SWAP":
+                lbl = "OKX XAG"
             elif q.symbol == "XAUT-USDT":
                 lbl = "OKX XAUT"
             else:
                 lbl = f"{q.venue} {sym_short}"
-            chg_part = f" ({_fmt_pct(q.change_pct)})" if q.change_pct is not None else ""
-            parts.append(f"{lbl} {_fmt_price(q.price)}{chg_part}")
+            extras = []
+            if q.change_pct is not None:
+                extras.append(_fmt_pct(q.change_pct))
+            oi_bit = _format_oi_part(q)
+            if oi_bit:
+                extras.append(oi_bit)
+            if q.venue.upper() == "OKX" and q.tape is not None:
+                extras.append(f"покупки {q.tape.buy_ratio_pct:.0f}%")
+            suffix = f" ({', '.join(extras)})" if extras else ""
+            parts.append(f"{lbl} {_fmt_price(q.price)}{suffix}")
             if len(parts) >= 3:
                 break
         return f"🌍 Площадки: {' · '.join(parts)}" if parts else ""
