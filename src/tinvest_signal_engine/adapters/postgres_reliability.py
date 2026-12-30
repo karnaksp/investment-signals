@@ -1059,10 +1059,11 @@ class PostgresObservationPublicationQueue:
                 purgeable AS MATERIALIZED (
                     SELECT inbox.ctid
                     FROM processed_events AS inbox
-                    LEFT JOIN snapshot_events AS snapshot
-                      ON snapshot.source_event_id = inbox.event_id
                     WHERE inbox.processed_at < %s
-                      AND snapshot.source_event_id IS NULL
+                      AND inbox.event_id NOT IN (
+                          SELECT source_event_id
+                          FROM snapshot_events
+                      )
                       AND NOT EXISTS (
                           SELECT 1
                           FROM detector_observation_outbox AS outbox

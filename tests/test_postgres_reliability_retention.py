@@ -48,10 +48,12 @@ def test_processed_event_purge_uses_bounded_physical_row_deletes() -> None:
     assert connection.last_cursor is not None
     sql = connection.last_cursor.statement
     assert "snapshot_events AS MATERIALIZED" in sql
+    assert "WHERE source_event_id IS NOT NULL" in sql
     assert "purgeable AS MATERIALIZED" in sql
     assert "SELECT inbox.ctid" in sql
-    assert "LEFT JOIN snapshot_events AS snapshot" in sql
-    assert "snapshot.source_event_id IS NULL" in sql
+    assert "inbox.event_id NOT IN" in sql
+    assert "SELECT source_event_id" in sql
+    assert "FROM snapshot_events" in sql
     assert "ORDER BY inbox.processed_at" in sql
     assert "target.ctid = purgeable.ctid" in sql
     assert "OFFSET 0" not in sql
