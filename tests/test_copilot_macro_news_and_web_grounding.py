@@ -227,6 +227,7 @@ def test_gemini_trader_web_grounding_and_honest_rules() -> None:
     first_payload = client_g.post.call_args_list[0].kwargs["json"]
     second_payload = client_g.post.call_args_list[1].kwargs["json"]
     assert first_payload["tools"] == [{"google_search": {}}]
+    assert first_payload["generationConfig"]["maxOutputTokens"] >= 1024
     user_prompt = second_payload["contents"][0]["parts"][0]["text"]
     sys_prompt = second_payload["systemInstruction"]["parts"][0]["text"]
     assert "ПРОВЕРКА В ИНТЕРНЕТЕ (GOOGLE SEARCH, АКТУАЛЬНО НА СЕГОДНЯ):" in user_prompt

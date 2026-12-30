@@ -225,7 +225,7 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
             "tools": [{"google_search": {}}],
             "generationConfig": {
                 "temperature": 0.1,
-                "maxOutputTokens": 350,
+                "maxOutputTokens": 1200,
             },
         }
         headers = {"x-goog-api-key": self._api_key}
