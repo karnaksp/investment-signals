@@ -45,10 +45,13 @@ def test_orchestration_defs_registers_all_futures_jobs_and_schedules() -> None:
     for sched_def in futures_orchestration_defs.defs.schedules:
         assert sched_def.name in main_scheds, f"Missing schedule in orchestration_defs: {sched_def.name}"
 
-    for name in ("evening_recap", "post_open_check", "pre_us_check", "stack_health_watchdog"):
+    for name in ("evening_recap", "pre_us_check", "stack_health_watchdog"):
         sched = main_scheds[name]
         assert sched.default_status is DefaultScheduleStatus.RUNNING
         assert sched.execution_timezone == "Europe/Moscow"
+
+    assert main_scheds["post_open_check"].default_status is DefaultScheduleStatus.STOPPED
+    assert main_scheds["post_open_check"].execution_timezone == "Europe/Moscow"
 
 
 def test_stack_health_watchdog_records_enriched_snapshot() -> None:

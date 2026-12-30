@@ -308,7 +308,7 @@ post_open_check_schedule = ScheduleDefinition(
     job=post_open_check_job,
     cron_schedule="15 10 * * 1-5",
     execution_timezone="Europe/Moscow",
-    default_status=DefaultScheduleStatus.RUNNING,
+    default_status=DefaultScheduleStatus.STOPPED,
 )
 
 
