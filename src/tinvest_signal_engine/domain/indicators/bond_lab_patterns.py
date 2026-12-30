@@ -179,6 +179,7 @@ _BOND_CORP_VMT_BF_SHIFT_ABSORB_SIGNAL = "bond_corp_vmt_bf_shift_absorb_long"
 _BOND_CORP_OFZ_WVB4_CHG10_ABSORB_SIGNAL = "bond_corp_ofz_wvb4_chg10_absorb_long"
 _BOND_CORP_OFZ_CURVE_SKEW_ABSORB_SIGNAL = "bond_corp_ofz_curve_skew_absorb_long"
 _BOND_OFZ_DMOD_RET15_RANK_S1100_SIGNAL = "bond_ofz_dmod_ret15_rank_s1100_long"
+_BOND_CORP_CMOM60_SKEW_Z30_ABSORB_SIGNAL = "bond_corp_cmom60_skew_z30_absorb_long"
 _CS_K = 3.0 - 2.0 * math.sqrt(2.0)
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
@@ -8336,6 +8337,182 @@ def detect_bond_ofz_dmod_ret15_rank_s1100_long(
     )
 
 
+def _compute_loio_cmom60_skew_zscore(
+    peer_cmom60_by_date: PeerCmom60ByDate,
+    own_issuer: str,
+    prev_date: date,
+    *,
+    window: int = 30,
+    min_peers: int = 8,
+    min_obs: int = 25,
+    min_sd: float = 0.02,
+) -> tuple[float, float] | None:
+    """Compute strictly causal LOIO ``mean - median`` skewness Z-score of peer ``cmom60`` on ``prev_date``.
+
+    Returns ``(zscore, cur_skew)`` or ``None`` if history/peers are insufficient.
+    """
+    causal_dates = sorted(dt for dt in peer_cmom60_by_date if dt <= prev_date)
+    if len(causal_dates) <= window or causal_dates[-1] != prev_date:
+        return None
+    skews: list[float] = []
+    for dt in causal_dates[-(window + 1) :]:
+        day_map = peer_cmom60_by_date.get(dt)
+        if not day_map:
+            continue
+        peer_vals = [val for iss, val in day_map.values() if iss != own_issuer]
+        if len(peer_vals) < min_peers:
+            continue
+        mean_v = sum(peer_vals) / len(peer_vals)
+        med_v = float(statistics.median(peer_vals))
+        skews.append(mean_v - med_v)
+    if len(skews) < min_obs:
+        return None
+    prev_skews = skews[:-1]
+    cur_skew = skews[-1]
+    mu = sum(prev_skews) / len(prev_skews)
+    var = sum((x - mu) ** 2 for x in prev_skews) / len(prev_skews)
+    sd = math.sqrt(var)
+    if sd <= min_sd:
+        return None
+    return (cur_skew - mu) / sd, cur_skew
+
+
+def detect_bond_corp_cmom60_skew_z30_absorb_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect TQCB absorption when LOIO peer ``cmom60`` cross-sectional skewness spikes (``Z30 >= +0.80``).
+
+    Reuses already-computed ``peer_cmom60_by_date`` (zero extra HTTP / scanner changes): computes the
+    strictly lagged (``bars[-2].ts.date()``) leave-one-issuer-out skewness ``mean(cmom60) - median(cmom60)``
+    across quality corporate bond peers and its trailing 30-date Z-score (population std over prior dates).
+    When credit-momentum dispersion turns sharply right-skewed (leaders breaking out ahead of the median),
+    absorbed quality TQCB issues (``yld 10-20%``, ``dur 150-950d``, ``value >= 40M``) catch up over 20d.
+
+    Validated in Bond Pattern Lab Iteration 41 (Tracks II+VII credit-momentum cross-sectional skewness,
+    60/40 walk-forward, fee_bps=25.0 + NKD, next-open entry, exact aligned RGBI 5d >= -0.60%, h=20):
+    ALL=154, TR=35 (+0.713%, WR=74.3%, PF=3.95, m=5, mT=0.26), OOS=119 (WR=76.47%, +0.645%, PF=5.74,
+    m=10/10, mT=0.126, H1/H2=+0.780/+0.513). Prod parity: ALL=153, TR=35 (+0.713%), OOS=118
+    (WR=76.27%, +0.627%, PF=5.57, m=10/10, mT=0.119, H1/H2=+0.694%/+0.559%). Beats CTR (+0.278%, pi=0.0010, pb=0.0015, p_date=0.0155)
+    and OPP<=-0.8 (+0.412%, pi=0.0190, pb=0.0535; NA pb=0.0480). 35/35 ex-active PASS; 25/25 (100%)
+    LOIO plateau W in [20..40] x thr in [0.5..1.2]; robust in both falling/rising RGBI (rg_r20<0:
+    +0.644% vs +0.139% pb=0.003; rg_r20>=0: +0.647% EX=+0.931% vs +0.459%). BT60=+0.549% PF=4.69,
+    d260=+0.653% PF=5.93, h15=+0.490%, nc=+0.693% WR=78.2%, stress +10/+20=+0.545%/+0.445%,
+    dt5=+0.574%, dt2d=+0.622%, ALLCAP=+0.570%, FILT40=+0.641%, exSBER=+0.613%, sec8=+0.616%,
+    LOO_tk=RU000A1082Y8 (+0.569%), LOO_iss=STM (+0.569%), LOMO=2026-07 (+0.572%), maxCorr=+0.595.
+    20-seed tie-break-free PORT54+ Sh 4.935->5.011 (+0.075), CB35->36 +0.093, F40 +0.064, NL4 +0.100.
+    Caveat: OPP coincided with deeper RGBI drawdowns (-1.02% vs -0.24%), so EX_RGBI OPP (+0.828%) > SIG (+0.740%) > CTR (+0.643%).
+    """
+    _ = (ofz_curve_by_date, ofz_coupons, peer_g4_by_date)
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQCB"):
+        return None
+    if len(bars) < 22 or not rgbi_bars or not peer_cmom60_by_date:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon < 5.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (150.0 <= dur <= 950.0):
+        return None
+    if last.yield_close is None or not (10.0 <= last.yield_close <= 20.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    bar_rng = last.high - last.low
+    if bar_rng <= 1e-6:
+        return None
+    close_pos = (last.close - last.low) / bar_rng
+    lower_wick = (min(last.open, last.close) - last.low) / bar_rng
+    is_green = last.close > last.open
+    if close_pos < 0.50 or not (lower_wick >= 0.35 or is_green):
+        return None
+
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    rgbi_cur = rgbi_by_date.get(last.ts.date())
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.60:
+        return None
+
+    own_issuer = _bond_issuer_key(alias, tk)
+    sk_stats = _compute_loio_cmom60_skew_zscore(
+        peer_cmom60_by_date,
+        own_issuer,
+        prev.ts.date(),
+        window=30,
+        min_peers=8,
+        min_obs=25,
+        min_sd=0.02,
+    )
+    if sk_stats is None or sk_stats[0] < 0.80:
+        return None
+    sk_z, sk_val = sk_stats
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"Перекос 60д кредит. моментума LOIO (Z30 = {sk_z:+.2f} ≥ +0.80, skew = {sk_val:+.3f}%)",
+        f"Выкуп внутри дня (закр. {close_pos * 100:.0f}%, ниж. тень {lower_wick * 100:.0f}%)",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., RGBI 5д {rgbi_ret_5d:+.2f}%",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_CORP_CMOM60_SKEW_Z30_ABSORB_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=4,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
     detect_bond_corp_volshock_spread_absorb_long,
@@ -8391,6 +8568,7 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_ofz_wvb4_chg10_absorb_long,
     detect_bond_corp_ofz_curve_skew_absorb_long,
     detect_bond_ofz_dmod_ret15_rank_s1100_long,
+    detect_bond_corp_cmom60_skew_z30_absorb_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -8448,6 +8626,7 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_CORP_OFZ_WVB4_CHG10_ABSORB_SIGNAL,
         _BOND_CORP_OFZ_CURVE_SKEW_ABSORB_SIGNAL,
         _BOND_OFZ_DMOD_RET15_RANK_S1100_SIGNAL,
+        _BOND_CORP_CMOM60_SKEW_Z30_ABSORB_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -8505,6 +8684,7 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_CORP_OFZ_WVB4_CHG10_ABSORB_SIGNAL: "Расширение бабочки ОФЗ NS4 (купон-скорр. Δ10д ≥ +0.10 п.п., выкуп, yld ≤ 20%)",
     _BOND_CORP_OFZ_CURVE_SKEW_ABSORB_SIGNAL: "Перекос остатков кривой ОФЗ NS3 на корп. облигации (лаг ≤ −0.04 п.п., выкуп, yld ≤ 20%)",
     _BOND_OFZ_DMOD_RET15_RANK_S1100_SIGNAL: "Относительный откат ОФЗ SU26* 15д (−D_mod×Δy, ранг ≤ 25%, 120–1100 дн.)",
+    _BOND_CORP_CMOM60_SKEW_Z30_ABSORB_SIGNAL: "Всплеск правого перекоса 60д кредит. моментума LOIO (Z30 ≥ +0.80, выкуп, yld ≤ 20%)",
 }
 
 
