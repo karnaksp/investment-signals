@@ -5882,3 +5882,126 @@ def test_bond_ofz_dmod_ret15_rank_s1100_long_detection_and_guards() -> None:
     b_nc, r_nc, c_nc = _make_ofz_dmod_ret15_rank_fixture(coupon_pct=None)
     assert fn("SU26242RMFS6", "SU26242RMFS6_TQOB", b_nc, rgbi_bars=r_nc, coupon_pct=None, ofz_curve_by_date=c_nc) is None
 
+
+def _make_corp_cmom60_skew_z30_fixture(
+    *,
+    outlier_shift: float = 2.0,
+    green_absorb: bool = True,
+    last_yld: float = 16.5,
+    last_dur: float = 620.0,
+    last_val: float = 55_000_000.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    coupon_pct: float | None = 15.0,
+    cur_date_only_spike: bool = False,
+    own_issuer_only_spike: bool = False,
+    n_peers: int = 9,
+):
+    from datetime import date as _date
+
+    base_d = _date(2026, 7, 1)
+    bars = []
+    rgbi = []
+    peer_cmom: dict = {}
+    for i in range(34):
+        d = base_d + timedelta(days=i)
+        ts = datetime(d.year, d.month, d.day, tzinfo=UTC)
+        is_last = i == 33
+        if is_last:
+            o_px, c_px = (96.0, 96.30) if green_absorb else (96.30, 95.95)
+            h_px, l_px = max(o_px, c_px) + 0.05, min(o_px, c_px) - 0.05
+            val_r = last_val
+        else:
+            o_px, h_px, l_px, c_px = 96.0, 96.2, 95.9, 96.1
+            val_r = 50_000_000.0
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=o_px,
+                high=h_px,
+                low=l_px,
+                close=c_px,
+                volume=50_000.0,
+                value_rub=val_r,
+                yield_close=last_yld,
+                duration_days=last_dur,
+                coupon_pct=coupon_pct,
+                days_to_maturity=700,
+            )
+        )
+        rg = 110.0 * (1.0 + (rgbi_last_drop_pct / 100.0 if is_last else 0.0))
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+        spike_idx = 33 if cur_date_only_spike else 32
+        day_map: dict[str, tuple[str, float]] = {}
+        for j in range(n_peers):
+            val = 1.0 + (0.02 * (j - n_peers / 2))
+            if j == 0:
+                val += 0.45 if i % 2 == 1 else -0.45
+            if i == spike_idx and j == 0 and not own_issuer_only_spike:
+                val += outlier_shift
+            day_map[f"RU000A10P{j:02d}"] = (f"PEER{j}", val)
+        # Target's own issuer has a huge spike to verify LOIO exclusion
+        own_val = 1.0 + (outlier_shift * 2.0 if (i == spike_idx and own_issuer_only_spike) else 0.0)
+        own_iss = bond_lab_patterns._bond_issuer_key("ТЕСТ 001P-01", "RU000A10TEST")
+        day_map["RU000A10TEST"] = (own_iss, own_val)
+        peer_cmom[d] = day_map
+    return tuple(bars), tuple(rgbi), peer_cmom
+
+
+def test_bond_corp_cmom60_skew_z30_absorb_long_detection_and_guards() -> None:
+    sig = "bond_corp_cmom60_skew_z30_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_cmom60_skew_z30_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, peer_cmom = _make_corp_cmom60_skew_z30_fixture(outlier_shift=2.0)
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST",
+        "RU000A10TEST_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ТЕСТ 001P-01",
+        coupon_pct=15.0,
+        duration_days=620.0,
+        days_to_maturity=700,
+        peer_cmom60_by_date=peer_cmom,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Opposite left skew rejected
+    b_opp, r_opp, p_opp = _make_corp_cmom60_skew_z30_fixture(outlier_shift=-2.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_opp, rgbi_bars=r_opp, alias="ТЕСТ 001P-01", coupon_pct=15.0, peer_cmom60_by_date=p_opp) is None
+    # Strictly causal lag at prev.ts.date() — spike only on last bar ignored
+    b_lag, r_lag, p_lag = _make_corp_cmom60_skew_z30_fixture(outlier_shift=2.0, cur_date_only_spike=True)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lag, rgbi_bars=r_lag, alias="ТЕСТ 001P-01", coupon_pct=15.0, peer_cmom60_by_date=p_lag) is None
+    # LOIO excludes own issuer spike
+    b_own, r_own, p_own = _make_corp_cmom60_skew_z30_fixture(outlier_shift=2.0, own_issuer_only_spike=True)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_own, rgbi_bars=r_own, alias="ТЕСТ 001P-01", coupon_pct=15.0, peer_cmom60_by_date=p_own) is None
+    # Guards: missing peers, too few peers, non-absorption, wrong board, CNY, HY, dur, low val, RGBI drop/misalign, coupon None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="ТЕСТ 001P-01", coupon_pct=15.0) is None
+    b_fp, r_fp, p_fp = _make_corp_cmom60_skew_z30_fixture(n_peers=5)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_fp, rgbi_bars=r_fp, alias="ТЕСТ 001P-01", coupon_pct=15.0, peer_cmom60_by_date=p_fp) is None
+    b_red, r_red, p_red = _make_corp_cmom60_skew_z30_fixture(green_absorb=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_red, rgbi_bars=r_red, alias="ТЕСТ 001P-01", coupon_pct=15.0, peer_cmom60_by_date=p_red) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, alias="ТЕСТ 001P-01", coupon_pct=15.0, peer_cmom60_by_date=peer_cmom) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="ТЕСТ CNY", coupon_pct=15.0, peer_cmom60_by_date=peer_cmom) is None
+    b_hy, r_hy, p_hy = _make_corp_cmom60_skew_z30_fixture(last_yld=22.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_hy, rgbi_bars=r_hy, alias="ТЕСТ 001P-01", coupon_pct=15.0, peer_cmom60_by_date=p_hy) is None
+    b_ld, r_ld, p_ld = _make_corp_cmom60_skew_z30_fixture(last_dur=1100.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ld, rgbi_bars=r_ld, alias="ТЕСТ 001P-01", coupon_pct=15.0, peer_cmom60_by_date=p_ld) is None
+    b_lv, r_lv, p_lv = _make_corp_cmom60_skew_z30_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lv, rgbi_bars=r_lv, alias="ТЕСТ 001P-01", coupon_pct=15.0, peer_cmom60_by_date=p_lv) is None
+    b_rg, r_rg, p_rg = _make_corp_cmom60_skew_z30_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_rg, rgbi_bars=r_rg, alias="ТЕСТ 001P-01", coupon_pct=15.0, peer_cmom60_by_date=p_rg) is None
+    b_ms, r_ms, p_ms = _make_corp_cmom60_skew_z30_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ms, rgbi_bars=r_ms, alias="ТЕСТ 001P-01", coupon_pct=15.0, peer_cmom60_by_date=p_ms) is None
+    b_nc, r_nc, p_nc = _make_corp_cmom60_skew_z30_fixture(coupon_pct=None)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, alias="ТЕСТ 001P-01", coupon_pct=None, peer_cmom60_by_date=p_nc) is None
+
