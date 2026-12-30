@@ -6661,3 +6661,117 @@ def test_bond_corp_same_issuer_cmom60_disp_absorb_long_detection_and_guards() ->
     b_nc, r_nc, p_nc = _make_same_issuer_cmom60_disp_fixture(coupon_pct=None)
     assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, alias="РЖД 1Р-TEST", coupon_pct=None, peer_cmom60_by_date=p_nc) is None
 
+
+def _make_tkt_cv20_fixture(
+    *,
+    n_days: int = 25,
+    high_cv: bool = True,
+    cur_bar_only_spike: bool = False,
+    green_absorb: bool = True,
+    zero_trades_count: int = 0,
+    last_yld: float = 17.0,
+    last_dur: float = 650.0,
+    last_val: float = 50_000_000.0,
+    coupon_pct: float | None = 15.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+) -> tuple[tuple[BondDailyBar, ...], tuple[DailyBar, ...]]:
+    from datetime import date as _date
+
+    base_d = _date(2026, 6, 1)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    for i in range(n_days):
+        d = base_d + timedelta(days=i)
+        ts = datetime(d.year, d.month, d.day, 18, 0, tzinfo=UTC)
+        is_last = i == n_days - 1
+        # Ticket dispersion across bars[-21:-1]: mix of small odd-lots & huge institutional block
+        if is_last and cur_bar_only_spike:
+            nt = 1
+            val = 500_000_000.0
+        elif i < zero_trades_count:
+            nt = 0
+            val = 50_000_000.0
+        elif high_cv and not cur_bar_only_spike and i == n_days - 3:
+            nt = 2
+            val = 200_000_000.0  # ticket = 100M vs ~500k baseline -> CV >> 1.10
+        else:
+            nt = 100
+            val = last_val if is_last else 50_000_000.0
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=98.0 if (not is_last or green_absorb) else 98.4,
+                high=98.5,
+                low=97.9,
+                close=98.4 if (not is_last or green_absorb) else 98.0,
+                volume=50_000.0,
+                value_rub=val,
+                num_trades=nt,
+                yield_close=last_yld if is_last else 17.0,
+                duration_days=last_dur if is_last else 650.0,
+                coupon_pct=coupon_pct,
+                days_to_maturity=700,
+            )
+        )
+        rg = 110.0 * (1.0 + (rgbi_last_drop_pct / 100.0 if is_last else 0.0))
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_bond_corp_tkt_cv20_absorb_long_detection_and_guards() -> None:
+    sig = "bond_corp_tkt_cv20_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_tkt_cv20_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    # High CV (mixed blocks + odd-lots) triggers with zero peer/curve dependencies
+    bars, rgbi = _make_tkt_cv20_fixture(high_cv=True)
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST",
+        "RU000A10TEST_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="МГНТ БО 01",
+        coupon_pct=15.0,
+        duration_days=650.0,
+        days_to_maturity=700,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+    assert "CV=" in hits[0].confluence_reasons_ru[0]
+
+    # Uniform ticket size (low CV) rejected
+    b_lo, r_lo = _make_tkt_cv20_fixture(high_cv=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lo, rgbi_bars=r_lo, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    # Strictly causal bars[-21:-1]: spike only on current bar ignored
+    b_cur, r_cur = _make_tkt_cv20_fixture(cur_bar_only_spike=True)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_cur, rgbi_bars=r_cur, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    # Fewer than 12 valid ticket bars in bars[-21:-1] rejected
+    b_zt, r_zt = _make_tkt_cv20_fixture(zero_trades_count=15)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_zt, rgbi_bars=r_zt, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    # Guards: short bars, non-absorption, wrong board, CNY, HY, dur, low val, RGBI drop/misalign, coupon None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars[:20], rgbi_bars=rgbi, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    b_red, r_red = _make_tkt_cv20_fixture(green_absorb=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_red, rgbi_bars=r_red, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="МГНТ CNY", coupon_pct=15.0) is None
+    b_hy, r_hy = _make_tkt_cv20_fixture(last_yld=22.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_hy, rgbi_bars=r_hy, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    b_ld, r_ld = _make_tkt_cv20_fixture(last_dur=1100.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ld, rgbi_bars=r_ld, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    b_lv, r_lv = _make_tkt_cv20_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lv, rgbi_bars=r_lv, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    b_rg, r_rg = _make_tkt_cv20_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_rg, rgbi_bars=r_rg, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    b_ms, r_ms = _make_tkt_cv20_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ms, rgbi_bars=r_ms, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    b_nc, r_nc = _make_tkt_cv20_fixture(coupon_pct=None)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, alias="МГНТ БО 01", coupon_pct=None) is None
+
