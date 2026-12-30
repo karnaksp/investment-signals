@@ -97,10 +97,21 @@ def parse_sina_shfe_response(
 
         orderbook: ExternalOrderbookSummary | None = None
         if bid1 is not None and ask1 is not None and bid1 > 0 and ask1 >= bid1:
+            bids_l5: list[tuple[float, float]] = [(bid1, max(bid1_vol, 0.0))]
+            asks_l5: list[tuple[float, float]] = [(ask1, max(ask1_vol, 0.0))]
+            if len(fields) >= 44:
+                for idx in range(28, 36, 2):
+                    bp, bv = _opt_float(fields[idx]), _opt_float(fields[idx + 1])
+                    if bp is not None and bv is not None and bp > 0 and bv >= 0:
+                        bids_l5.append((bp, bv))
+                for idx in range(36, 44, 2):
+                    ap, av = _opt_float(fields[idx]), _opt_float(fields[idx + 1])
+                    if ap is not None and av is not None and ap > 0 and av >= 0:
+                        asks_l5.append((ap, av))
             mid = (bid1 + ask1) * 0.5
             spread_bps = ((ask1 - bid1) / mid) * 10_000.0 if mid > 0 else 0.0
-            bid_n = bid1 * max(bid1_vol, 0.0)
-            ask_n = ask1 * max(ask1_vol, 0.0)
+            bid_n = sum(p * v for p, v in bids_l5[:5])
+            ask_n = sum(p * v for p, v in asks_l5[:5])
             tot = bid_n + ask_n
             obi = ((bid_n - ask_n) / tot) if tot > 0 else 0.0
             orderbook = ExternalOrderbookSummary(
@@ -115,6 +126,7 @@ def parse_sina_shfe_response(
                 obi_top20=round(obi, 4),
             )
 
+        vwap = _opt_float(fields[27]) if len(fields) > 27 else None
         ts_iso = _parse_shanghai_timestamp(fields[1], fields[17], fallback_iso)
         results.append(
             ExternalVenueQuote(
@@ -125,6 +137,7 @@ def parse_sina_shfe_response(
                 label_ru=label_ru,
                 price=last,
                 official_close=prev_settle if (prev_settle is not None and prev_settle > 0) else None,
+                vwap=vwap if (vwap is not None and vwap > 0) else None,
                 change_pct=change_pct,
                 volume_24h=vol if (vol is not None and vol > 0) else None,
                 open_interest_contracts=oi if (oi is not None and oi > 0) else None,
@@ -142,7 +155,7 @@ class SinaShfeVenueAdapter:
     def __init__(
         self,
         *,
-        timeout_seconds: float = 5.0,
+        timeout_seconds: float = 8.0,
         client: httpx.Client | None = None,
     ) -> None:
         self._client = client or httpx.Client(

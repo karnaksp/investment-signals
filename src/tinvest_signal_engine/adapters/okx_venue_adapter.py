@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -241,6 +242,38 @@ class OkxPublicVenueAdapter:
             logger.debug("OKX %s error: %s", path, exc)
             return []
 
+    def _fetch_deep_flow(
+        self,
+        inst_id: str,
+        *,
+        is_swap: bool,
+    ) -> tuple[
+        ExternalOrderbookSummary | None,
+        ExternalTapeSummary | None,
+        float | None,
+        float | None,
+        float | None,
+    ]:
+        book_rows = self._get_data("/market/books", {"instId": inst_id, "sz": 20})
+        orderbook = _parse_okx_orderbook(book_rows[0] if book_rows else None)
+
+        trade_rows = self._get_data("/market/trades", {"instId": inst_id, "limit": 100})
+        tape = _parse_okx_tape(trade_rows)
+
+        candles_rows = self._get_data(
+            "/market/candles", {"instId": inst_id, "bar": "1m", "limit": 6}
+        )
+        chg1, chg5 = _parse_okx_candle_momentum(candles_rows)  # type: ignore[arg-type]
+
+        funding_bps: float | None = None
+        if is_swap:
+            fr_rows = self._get_data("/public/funding-rate", {"instId": inst_id})
+            if fr_rows and fr_rows[0].get("fundingRate") is not None:
+                funding_bps = round(
+                    _safe_float(fr_rows[0].get("fundingRate")) * 10_000.0, 3
+                )
+        return orderbook, tape, chg1, chg5, funding_bps
+
     def fetch_quotes(self) -> tuple[ExternalVenueQuote, ...]:
         now_iso = datetime.now(tz=UTC).isoformat()
         swap_tickers = {
@@ -253,8 +286,8 @@ class OkxPublicVenueAdapter:
             for item in self._get_data("/public/open-interest", {"instType": "SWAP"})
             if isinstance(item, dict)
         }
-        results: list[ExternalVenueQuote] = []
 
+        candidates: list[tuple[str, str, str, tuple[str, ...], bool, dict[str, Any]]] = []
         for inst_id, asset_group, label_ru, local_tickers, is_swap in OKX_TRACKED_INSTRUMENTS:
             tk = swap_tickers.get(inst_id)
             if tk is None and not is_swap:
@@ -262,20 +295,43 @@ class OkxPublicVenueAdapter:
                 tk = spot_rows[0] if spot_rows else {}
             if not tk:
                 continue
-            last = _safe_float(tk.get("last"))
-            if last <= 0:
+            if _safe_float(tk.get("last")) <= 0:
                 continue
+            candidates.append((inst_id, asset_group, label_ru, local_tickers, is_swap, tk))
+
+        deep_map: dict[
+            str,
+            tuple[
+                ExternalOrderbookSummary | None,
+                ExternalTapeSummary | None,
+                float | None,
+                float | None,
+                float | None,
+            ],
+        ] = {}
+        deep_targets = [
+            (inst_id, is_swap)
+            for inst_id, _ag, _lbl, _lt, is_swap, _tk in candidates
+            if inst_id in OKX_DEEP_FLOW_INSTRUMENTS
+        ]
+        if deep_targets:
+            with ThreadPoolExecutor(max_workers=min(6, len(deep_targets))) as pool:
+                futs = {
+                    inst_id: pool.submit(self._fetch_deep_flow, inst_id, is_swap=is_swap)
+                    for inst_id, is_swap in deep_targets
+                }
+                for inst_id, fut in futs.items():
+                    with contextlib.suppress(Exception):
+                        deep_map[inst_id] = fut.result()
+
+        results: list[ExternalVenueQuote] = []
+        for inst_id, asset_group, label_ru, local_tickers, is_swap, tk in candidates:
+            last = _safe_float(tk.get("last"))
             open24 = _safe_float(tk.get("open24h"))
             change_pct = round(((last - open24) / open24) * 100.0, 2) if open24 > 0 else None
             vol_24h = _safe_float(tk.get("volCcy24h")) or None
 
-            orderbook: ExternalOrderbookSummary | None = None
-            tape: ExternalTapeSummary | None = None
-            chg1: float | None = None
-            chg5: float | None = None
-            funding_bps: float | None = None
             oi_usd: float | None = None
-
             if is_swap:
                 oi_row = oi_by_inst.get(inst_id)
                 if oi_row is None:
@@ -288,25 +344,9 @@ class OkxPublicVenueAdapter:
                     oi_val = _safe_float(oi_row.get("oiUsd"))
                     oi_usd = round(oi_val, 0) if oi_val > 0 else None
 
-            if inst_id in OKX_DEEP_FLOW_INSTRUMENTS:
-                book_rows = self._get_data("/market/books", {"instId": inst_id, "sz": 20})
-                orderbook = _parse_okx_orderbook(book_rows[0] if book_rows else None)
-
-                trade_rows = self._get_data("/market/trades", {"instId": inst_id, "limit": 100})
-                tape = _parse_okx_tape(trade_rows)
-
-                candles_rows = self._get_data(
-                    "/market/candles", {"instId": inst_id, "bar": "1m", "limit": 6}
-                )
-                chg1, chg5 = _parse_okx_candle_momentum(candles_rows)  # type: ignore[arg-type]
-
-                if is_swap:
-                    fr_rows = self._get_data("/public/funding-rate", {"instId": inst_id})
-                    if fr_rows and fr_rows[0].get("fundingRate") is not None:
-                        funding_bps = round(
-                            _safe_float(fr_rows[0].get("fundingRate")) * 10_000.0, 3
-                        )
-
+            orderbook, tape, chg1, chg5, funding_bps = deep_map.get(
+                inst_id, (None, None, None, None, None)
+            )
             results.append(
                 ExternalVenueQuote(
                     venue="OKX",

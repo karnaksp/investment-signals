@@ -143,7 +143,7 @@ class OstiumVenueAdapter:
         self,
         *,
         ws_url: str = OSTIUM_PRICES_WS_URL,
-        timeout_seconds: float = 2.5,
+        timeout_seconds: float = 4.5,
     ) -> None:
         self._ws_url = ws_url
         self._timeout_seconds = timeout_seconds
@@ -165,7 +165,7 @@ class OstiumVenueAdapter:
 
         async with websockets.connect(
             self._ws_url,
-            open_timeout=min(self._timeout_seconds, 2.5),
+            open_timeout=min(self._timeout_seconds, 4.0),
             close_timeout=1.0,
         ) as ws:
             while len(collected) < target_count:
