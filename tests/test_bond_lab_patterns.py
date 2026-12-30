@@ -4901,3 +4901,127 @@ def test_bond_corp_eg4_vr5_absorb_long_detection_and_guards() -> None:
     b_nc, r_nc, g_nc = _make_corp_eg4_vr5_fixture(coupon_pct=None)
     assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None, peer_g4_by_date=g_nc) is None
 
+
+def _make_corp_er_body20_fixture(
+    *,
+    bearish_bodies: bool = True,
+    green_absorb: bool = True,
+    last_yld: float = 16.5,
+    last_dur: float = 550.0,
+    last_val: float = 55_000_000.0,
+    coupon_pct: float | None = 14.5,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+):
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+
+    base = datetime(2026, 9, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    rg = 110.0
+    n = 25
+    for i in range(n):
+        ts = base + timedelta(days=i)
+        is_last = i == n - 1
+        rg += 0.02
+        if is_last:
+            rg *= 1.0 + rgbi_last_drop_pct / 100.0
+        if is_last and green_absorb:
+            o, hi, lo, cl = 98.00, 98.20, 97.70, 98.15
+        elif is_last:
+            o, hi, lo, cl = 98.20, 98.25, 97.70, 97.75
+        elif bearish_bodies:
+            # Persistent negative body efficiency (~-0.60 <= -0.15)
+            o, hi, lo, cl = 98.20, 98.30, 97.80, 97.90
+        else:
+            # Positive body efficiency (~+0.60)
+            o, hi, lo, cl = 97.90, 98.30, 97.80, 98.20
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=o,
+                high=hi,
+                low=lo,
+                close=cl,
+                volume=100_000.0,
+                value_rub=last_val if is_last else 50_000_000.0,
+                yield_close=last_yld,
+                duration_days=last_dur,
+                coupon_pct=coupon_pct,
+                days_to_maturity=700,
+                num_trades=200,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_bond_corp_er_body20_absorb_long_detection_and_guards() -> None:
+    sig = "bond_corp_er_body20_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_er_body20_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+    assert len(bond_lab_patterns.BOND_LAB_DETECTORS) == len(bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES)
+    assert len(bond_lab_patterns.BOND_LAB_DETECTORS) == len(bond_lab_patterns.BOND_SIGNAL_LABELS_RU)
+
+    # Zero curves / peer_g4 / NUMTRADES dependency
+    bars, rgbi = _make_corp_er_body20_fixture()
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST",
+        "RU000A10TEST_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="СБЕР БО-01",
+        coupon_pct=14.5,
+        duration_days=550.0,
+        days_to_maturity=700,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Opposite positive body efficiency rejected
+    b_pos, r_pos = _make_corp_er_body20_fixture(bearish_bodies=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_pos, rgbi_bars=r_pos, coupon_pct=14.5) is None
+    # Non-absorption red current bar rejected
+    b_red, r_red = _make_corp_er_body20_fixture(green_absorb=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_red, rgbi_bars=r_red, coupon_pct=14.5) is None
+    # Strict lag: huge green body on current bar does not cancel trailing -0.60 efficiency
+    bars_lag = bars[:-1] + (
+        BondDailyBar(
+            ts=bars[-1].ts,
+            open=97.00,
+            high=102.00,
+            low=97.00,
+            close=101.90,
+            volume=100_000.0,
+            value_rub=55_000_000.0,
+            yield_close=16.5,
+            duration_days=550.0,
+            coupon_pct=14.5,
+            days_to_maturity=700,
+        ),
+    )
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars_lag, rgbi_bars=rgbi, coupon_pct=14.5) is not None
+    # Standard guards
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars[-20:], rgbi_bars=rgbi, coupon_pct=14.5) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, coupon_pct=14.5) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="БО CNY", coupon_pct=14.5) is None
+    b_hy, r_hy = _make_corp_er_body20_fixture(last_yld=22.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_hy, rgbi_bars=r_hy, coupon_pct=14.5) is None
+    b_lv, r_lv = _make_corp_er_body20_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lv, rgbi_bars=r_lv, coupon_pct=14.5) is None
+    b_ld, r_ld = _make_corp_er_body20_fixture(last_dur=1100.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ld, rgbi_bars=r_ld, coupon_pct=14.5) is None
+    b_rg, r_rg = _make_corp_er_body20_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_rg, rgbi_bars=r_rg, coupon_pct=14.5) is None
+    b_ms, r_ms = _make_corp_er_body20_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ms, rgbi_bars=r_ms, coupon_pct=14.5) is None
+    b_nc, r_nc = _make_corp_er_body20_fixture(coupon_pct=None)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None) is None
+

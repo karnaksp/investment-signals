@@ -170,6 +170,7 @@ _BOND_CORP_EW5_ORTH_SIGNAL = "bond_corp_ew5_orth_long"
 _BOND_CORP_G4_VR5_ABSORB_SIGNAL = "bond_corp_g4_vr5_absorb_long"
 _BOND_CORP_CS_TIGHT_Z5_ABSORB_SIGNAL = "bond_corp_cs_tight_z5_absorb_long"
 _BOND_CORP_EG4_VR5_ABSORB_SIGNAL = "bond_corp_eg4_vr5_absorb_long"
+_BOND_CORP_ER_BODY20_ABSORB_SIGNAL = "bond_corp_er_body20_absorb_long"
 _CS_K = 3.0 - 2.0 * math.sqrt(2.0)
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
@@ -6879,6 +6880,147 @@ def detect_bond_corp_eg4_vr5_absorb_long(
     )
 
 
+def _compute_signed_body_efficiency(
+    bars_slice: Sequence[BondDailyBar],
+    *,
+    window: int = 20,
+) -> float | None:
+    """Compute signed candle-body efficiency ``sum(close - open) / sum(high - low)``."""
+    if len(bars_slice) < window:
+        return None
+    s_body = 0.0
+    s_rng = 0.0
+    valid = 0
+    for bar in bars_slice[-window:]:
+        rng = bar.high - bar.low
+        if rng <= 1e-6 or bar.close <= 0.0:
+            continue
+        s_body += bar.close - bar.open
+        s_rng += rng
+        valid += 1
+    if valid < max(6, window // 2) or s_rng <= 1e-6:
+        return None
+    return s_body / s_rng
+
+
+def detect_bond_corp_er_body20_absorb_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect corporate TQCB after persistent intraday selling bodies (ER_body20 <= -0.15) with absorption.
+
+    Validated in Bond Pattern Lab Iteration 35 (Track IV pure OHLC candle-body geometry,
+    strictly lagged ``bars[-21:-1]``, zero curves / zero ``peer_g4_by_date`` / zero ``NUMTRADES``,
+    zero scanner edits; 60/40 walk-forward on ALL66 clean fixed-coupon RUB TQCB, fee_bps=25.0 + NKD,
+    next-open entry, exact date-aligned RGBI 5d >= -0.60%):
+    m42 prod-parity TR n=36 (+0.271%, WR=52.8%, PF=1.65, m=5, mT=0.36),
+    OOS n=165 (WR=66.1%, +0.586%, PF=3.40, m=10, mT=0.11, H1/H2=+0.780/+0.443%),
+    CTR=+0.264% (p_iid=0.0005, p_blk=0.0010), OPP>=+0.05=+0.182% (p_iid=0.0270, p_blk=0.0420),
+    BT60=+0.553% PF=2.83, nc=+0.763% PF=4.51, F40=+0.615% PF=3.64, ALLCAP=+0.272% PF=1.64,
+    s10/s20=+0.486%/+0.386%, LOMO=+0.313%, LOO=+0.492%, 25/25 (100%) plateau (w=10..30 x -0.05..-0.25),
+    12/12 ex-active p_blk<=0.05, all 6 2x2 confounder tests (cmf20/rsj15/ret20/vol20/mr20) p_blk<=0.0125,
+    max MTM corr +0.47, UQ=14 (+0.34%), CB28->29 +0.02 Sh, F40 +0.04 Sh, tot +8.22% (+0.01%).
+    """
+    _ = (ofz_curve_by_date, ofz_coupons, peer_g4_by_date, peer_cmom60_by_date)
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQCB"):
+        return None
+    if len(bars) < 22 or not rgbi_bars:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon < 5.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (150.0 <= dur <= 950.0):
+        return None
+    if last.yield_close is None or not (10.0 <= last.yield_close <= 20.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    bar_rng = last.high - last.low
+    if bar_rng <= 1e-6:
+        return None
+    close_pos = (last.close - last.low) / bar_rng
+    lower_wick = (min(last.open, last.close) - last.low) / bar_rng
+    is_green = last.close > last.open
+    if close_pos < 0.50 or not (lower_wick >= 0.35 or is_green):
+        return None
+
+    rgbi_by_date = {b.ts.date(): b.close for b in rgbi_bars if b.close > 0.0}
+    rgbi_cur = rgbi_by_date.get(last.ts.date())
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.60:
+        return None
+
+    er_b = _compute_signed_body_efficiency(bars[:-1], window=20)
+    if er_b is None or er_b > -0.15:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"Устойчивые продажи телом свечей за 20д (ER_body={er_b:+.2f} ≤ −0.15)",
+        f"Выкуп внутри дня (закр. {close_pos * 100:.0f}%, ниж. тень {lower_wick * 100:.0f}%)",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., RGBI 5д {rgbi_ret_5d:+.2f}%",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_CORP_ER_BODY20_ABSORB_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=4,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
     detect_bond_corp_volshock_spread_absorb_long,
@@ -6925,6 +7067,7 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_g4_vr5_absorb_long,
     detect_bond_corp_cs_tight_z5_absorb_long,
     detect_bond_corp_eg4_vr5_absorb_long,
+    detect_bond_corp_er_body20_absorb_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -6973,6 +7116,7 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_CORP_G4_VR5_ABSORB_SIGNAL,
         _BOND_CORP_CS_TIGHT_Z5_ABSORB_SIGNAL,
         _BOND_CORP_EG4_VR5_ABSORB_SIGNAL,
+        _BOND_CORP_ER_BODY20_ABSORB_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -7021,6 +7165,7 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_CORP_G4_VR5_ABSORB_SIGNAL: "Возвратный режим G-спреда корп. облигации Lo-MacKinlay (VR(5) ≤ 0.65, выкуп, yld ≤ 20%)",
     _BOND_CORP_CS_TIGHT_Z5_ABSORB_SIGNAL: "Сужение implied спреда Corwin-Schultz корп. облигации (5д/5д z ≥ +0.50, выкуп, yld ≤ 20%)",
     _BOND_CORP_EG4_VR5_ABSORB_SIGNAL: "Возвратный идиосинкразический остаток Δg4 (1f PCA, VR(5) ≤ 0.65, выкуп, yld ≤ 20%)",
+    _BOND_CORP_ER_BODY20_ABSORB_SIGNAL: "Истощение продаж телом свечей корп. облигации (ER_body 20д ≤ −0.15, выкуп, yld ≤ 20%)",
 }
 
 
