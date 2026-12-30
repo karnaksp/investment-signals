@@ -5025,3 +5025,127 @@ def test_bond_corp_er_body20_absorb_long_detection_and_guards() -> None:
     b_nc, r_nc = _make_corp_er_body20_fixture(coupon_pct=None)
     assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, coupon_pct=None) is None
 
+
+def _make_ofz_ns4_cheap_fixture(
+    *,
+    cheap_spread_pp: float = 0.25,
+    green_absorb: bool = True,
+    last_dur: float = 480.0,
+    last_val: float = 60_000_000.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    coupon_pct: float | None = 7.5,
+    num_curve_pts: int = 10,
+):
+    from datetime import date as _date
+
+    base_d = _date(2026, 8, 1)
+    days = [base_d + timedelta(days=i) for i in range(50)]
+    curve_by_date: dict[_date, list[tuple[str, float, float]]] = {}
+    ofz_coupons: dict[str, float] = {}
+    for k in range(num_curve_pts):
+        tk_c = f"SU262{10 + k}RMFS{k}"
+        d_c = 180.0 + k * 140.0
+        cpn_c = 6.5 + (k % 4) * 1.4
+        # Smooth linear-plus-coupon synthetic curve (exactly represented by NS4)
+        y_c = 14.0 + 0.0007 * d_c - 0.05 * cpn_c
+        ofz_coupons[tk_c] = cpn_c
+        for d in days:
+            curve_by_date.setdefault(d, []).append((tk_c, d_c, y_c))
+
+    target_cpn = 7.5 if coupon_pct is None else coupon_pct
+    fair_y = 14.0 + 0.0007 * last_dur - 0.05 * target_cpn
+    prev_yld = fair_y + cheap_spread_pp
+
+    bars = []
+    rgbi = []
+    for i, d in enumerate(days):
+        ts = datetime(d.year, d.month, d.day, tzinfo=UTC)
+        is_last = i == len(days) - 1
+        is_prev = i == len(days) - 2
+        if is_last:
+            o_px, c_px = (95.0, 95.25) if green_absorb else (95.30, 95.00)
+            h_px, l_px = max(o_px, c_px) + 0.05, min(o_px, c_px) - 0.05
+            val_r = last_val
+            yld_v = fair_y
+        elif is_prev:
+            o_px, c_px, h_px, l_px = 95.05, 95.00, 95.15, 94.90
+            val_r = 55_000_000.0
+            yld_v = prev_yld
+        else:
+            o_px, c_px, h_px, l_px = 95.10, 95.05, 95.20, 94.95
+            val_r = 55_000_000.0
+            yld_v = fair_y
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=o_px,
+                high=h_px,
+                low=l_px,
+                close=c_px,
+                volume=100_000.0,
+                value_rub=val_r,
+                yield_close=yld_v,
+                duration_days=last_dur,
+                coupon_pct=coupon_pct,
+                days_to_maturity=int(last_dur) + 80,
+            )
+        )
+        rg = 110.0 * (1.0 + (rgbi_last_drop_pct / 100.0 if is_last else 0.0))
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+    return tuple(bars), tuple(rgbi), curve_by_date, ofz_coupons
+
+
+def test_bond_ofz_ns4_cheap_absorb_s1100_long_detection_and_guards() -> None:
+    sig = "bond_ofz_ns4_cheap_absorb_s1100_long"
+    fn = bond_lab_patterns.detect_bond_ofz_ns4_cheap_absorb_s1100_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+    assert len(bond_lab_patterns.BOND_LAB_DETECTORS) == len(bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES)
+    assert len(bond_lab_patterns.BOND_LAB_DETECTORS) == len(bond_lab_patterns.BOND_SIGNAL_LABELS_RU)
+
+    bars, rgbi, curve, coupons = _make_ofz_ns4_cheap_fixture()
+    cands = detect_bond_lab_candidates(
+        "SU26207RMFS9",
+        "SU26207RMFS9_TQOB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ОФЗ 26207",
+        coupon_pct=7.5,
+        duration_days=480.0,
+        days_to_maturity=560,
+        ofz_curve_by_date=curve,
+        ofz_coupons=coupons,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+
+    # Opposite rich issue rejected
+    b_rich, r_rich, c_rich, cp_rich = _make_ofz_ns4_cheap_fixture(cheap_spread_pp=-0.20)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_rich, rgbi_bars=r_rich, ofz_curve_by_date=c_rich, ofz_coupons=cp_rich, coupon_pct=7.5) is None
+    # Non-absorption red candle rejected
+    b_red, r_red, c_red, cp_red = _make_ofz_ns4_cheap_fixture(green_absorb=False)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_red, rgbi_bars=r_red, ofz_curve_by_date=c_red, ofz_coupons=cp_red, coupon_pct=7.5) is None
+    # Standard guards (board, SU26 prefix, CNY, duration > 1100, low value, RGBI drop/misaligned, missing curve/coupons, <9 pts)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQCB", bars, rgbi_bars=rgbi, ofz_curve_by_date=curve, ofz_coupons=coupons, coupon_pct=7.5) is None
+    assert fn("RU000A10DQA8", "RU000A10DQA8_TQOB", bars, rgbi_bars=rgbi, ofz_curve_by_date=curve, ofz_coupons=coupons, coupon_pct=7.5) is None
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ CNY", ofz_curve_by_date=curve, ofz_coupons=coupons, coupon_pct=7.5) is None
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", bars, rgbi_bars=rgbi, ofz_curve_by_date=None, ofz_coupons=coupons, coupon_pct=7.5) is None
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", bars, rgbi_bars=rgbi, ofz_curve_by_date=curve, ofz_coupons=None, coupon_pct=7.5) is None
+    b_ld, r_ld, c_ld, cp_ld = _make_ofz_ns4_cheap_fixture(last_dur=1250.0)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_ld, rgbi_bars=r_ld, ofz_curve_by_date=c_ld, ofz_coupons=cp_ld, coupon_pct=7.5) is None
+    b_lv, r_lv, c_lv, cp_lv = _make_ofz_ns4_cheap_fixture(last_val=30_000_000.0)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_lv, rgbi_bars=r_lv, ofz_curve_by_date=c_lv, ofz_coupons=cp_lv, coupon_pct=7.5) is None
+    b_rg, r_rg, c_rg, cp_rg = _make_ofz_ns4_cheap_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_rg, rgbi_bars=r_rg, ofz_curve_by_date=c_rg, ofz_coupons=cp_rg, coupon_pct=7.5) is None
+    b_ms, r_ms, c_ms, cp_ms = _make_ofz_ns4_cheap_fixture(shift_last_rgbi_days=1)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_ms, rgbi_bars=r_ms, ofz_curve_by_date=c_ms, ofz_coupons=cp_ms, coupon_pct=7.5) is None
+    b_8, r_8, c_8, cp_8 = _make_ofz_ns4_cheap_fixture(num_curve_pts=8)
+    assert fn("SU26207RMFS9", "SU26207RMFS9_TQOB", b_8, rgbi_bars=r_8, ofz_curve_by_date=c_8, ofz_coupons=cp_8, coupon_pct=7.5) is None
+
