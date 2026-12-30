@@ -580,6 +580,7 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "pdfhv25_fsv_hlwebd415_nofx4_1740_airup45_cont_long": "FORTS 17:40 NOFX4 prev HLWEBD4 Weber-D4 HV25−F_SV≤-0.147 AIR≥+45 (лонг, 60м)",
     "pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long": "FORTS 17:30 NOFX4 prev MCELLIP13 Elliptic-F E_OIL−E_DOM≤-0.123 AIR≤-45 откат (лонг, 60м)",
     "pdefbnk_fri_hlmeix1905_nofx4_1300_airdn45_cont_short": "FORTS 13:00 NOFX4 prev HLMEIX19 Meixner-M19 E_BANK−F_RI≥+0.045 AIR≤-45 (шорт, 120м)",
+    "pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short": "FORTS 12:30 NOFX4 prev GCHURZ67 Hurwitz-zeta67 F_SV−med≥+0.048 AIR≤-45 (шорт, 120м)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",

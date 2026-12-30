@@ -545,6 +545,7 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "pdfhv25_fsv_hlwebd415_nofx4_1740_airup45_cont_long",
         "pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long",
         "pdefbnk_fri_hlmeix1905_nofx4_1300_airdn45_cont_short",
+        "pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -3188,6 +3189,7 @@ def evaluate_alpha_lab_iter5_5m_universe(
     detections.extend(evaluate_pdfhv25_fsv_hlwebd415_nofx4_1740_airup45_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_pdefbnk_fri_hlmeix1905_nofx4_1300_airdn45_cont_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
 
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -81517,4 +81519,143 @@ def evaluate_pdefbnk_fri_hlmeix1905_nofx4_1300_airdn45_cont_short_universe(
         allowed_roots=("GD", "MX", "RI", "SV"),
         reason_prefix="13:00 МСК NOFX4 prev HLMEIX19 Meixner-M19 E_BANK−F_RI",
         horizon_note="продолжение (шорт, 120м до 15:00; EX_U 41/41 0r, 5/5 thr w5, 4/4 CTRL, 3/4 BR+, CH A=93.5% TP=26)",
+        sz_fn=lambda d: _compute_prev_e_sec_minus_froot_from_fn_142(
+            bars_by_inst,
+            d,
+            _ALPHA_LAB_E_OIL_TQBR,
+            _mcwrigh16_from_rets,
+            target_root="CR",
+            min_members=5,
+        ),
+        sz_op_ge=False,
+        sz_thr=-0.05418,
+        sz_label="pd_EF_oil_minus_f_cr_mcwrigh16",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Iteration 195 — 1 zero-weight CH-5m-verified 4/4-CTRL 5/5-THR 5/5-BELL
+# 3/3-yrs+ detector from p186u/fresh (#529 gchurz67) + #528 zero-drop solo
+# sizing (mcwrigh16, 5/5 plateau na=0 P=0.9990 3/3 yrs+ CH A=96.3% c=+0.9327):
+#   - #529 pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short
+#          (Hurwitz zeta(s,0.67) + Rayleigh-Tanh-Exp odd warp on GCM curve,
+#           FU 10:00->12:30 NOFX4 DN45 cont short, native h=120m!)
+# ---------------------------------------------------------------------------
+
+
+def _hurwitz_z67_186(u: float) -> float:
+    """Truncated Hurwitz zeta(1.40 + 3.20*u, 0.67) proxy (Probe-186)."""
+    s = 1.40 + 3.20 * u
+    return sum(1.0 / ((k + 0.67) ** s) for k in range(1, 16))
+
+
+def _gchurz67_from_rets(rets_by_em: Mapping[int, float], min_bars: int = 8) -> float | None:
+    """Hurwitz-zeta(s,0.67) Rayleigh-Tanh-Exp odd warp on GCM curve (Probe-186)."""
+    vals = _prep_pure_rets_139(rets_by_em, min_bars)
+    if vals is None or len(vals) < 8:
+        return None
+    z = _znorm_156(_gcm_curve_147(vals)[1:])
+    if z is None or len(z) < 8:
+        return None
+    n = len(z)
+    m = max(1, n - 1)
+    us = [i / m for i in range(n)]
+    ws = _norm_rms_177([_hurwitz_z67_186(u) for u in us], n)
+    out = sum(
+        math.cos(
+            (-6.3 * math.pi * (u ** 1.13) + 1.9 * w)
+            + 2.49
+            * (
+                (1.0 if x >= 0.0 else -1.0)
+                * (1.0 - math.exp(-0.56 * x * x))
+                * (0.84 + 0.26 * math.tanh(1.18 * abs(x)) * math.cos(1.15 * x))
+            )
+        )
+        for u, w, x in zip(us, ws, z, strict=True)
+    ) / n
+    return float(out) if math.isfinite(out) else None
+
+
+def _wright_phi16_194(x: float) -> float:
+    """Wright generalized Bessel function phi(-0.76, 4.6; x) series (Probe-194)."""
+    a, b = -0.76, 4.6
+    s, fac = 0.0, 1.0
+    for k in range(10):
+        if k > 0:
+            fac *= k
+        g = a * k + b
+        if g > 0.08:
+            s += (x ** k) / (fac * math.gamma(g))
+    return s
+
+
+def _mcwrigh16_from_rets(rets_by_em: Mapping[int, float], min_bars: int = 8) -> float | None:
+    """Wright-phi(-0.76,4.6) SHASH odd warp on causal MACD curve (Probe-194)."""
+    vals = _prep_pure_rets_139(rets_by_em, min_bars)
+    if vals is None or len(vals) < 9:
+        return None
+    z = _znorm_156(_mac_vec_162(vals))
+    if z is None or len(z) < 8:
+        return None
+    n = len(z)
+    m = max(1, n - 1)
+    us = [i / m for i in range(n)]
+    ws = _norm_rms_177([_wright_phi16_194(3.4 * (2.0 * u - 1.0)) for u in us], n)
+    out = sum(
+        math.sin(
+            (-7.3 * math.pi * (u ** 0.79) + 2.05 * w)
+            + 2.60
+            * math.tanh(0.76 * math.sinh(0.84 * math.asinh(1.18 * x) + 0.14 * math.sin(1.42 * x)))
+        )
+        for u, w, x in zip(us, ws, z, strict=True)
+    ) / n
+    return float(out) if math.isfinite(out) else None
+
+
+def evaluate_pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float | None = None,
+    min_pd_fsv_med_gchurz67: float = 0.04830,
+    min_drop_bps: float = 45.0,
+    max_drop_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """GCHURZ67 (Hurwitz zeta(s,0.67) + Rayleigh-Tanh-Exp odd warp on GCM, Probe-186, Iter 195)
+    FORTS 10:00->12:30 MSK NOFX4 DN45 SHORT (h=120m to 14:30 MSK).
+
+    ONLY1M BASE n=43(31d,17d+): ALL +24.07 med +5.1 TR +22.8 OOS +25.8 WR=66.7% PF=6.50 t=+2.69 w4 D=0.29 P0=0.9915 y3=True (24:+17.0/25:+20.1/26:+29.4) BR=4/4+ ttl=4:+31.5(75%);
+    EX_U(rufibl6:8|hlpoll7:8): n=31(23d,13d+) ALL +19.62 TR +16.2 OOS +24.4 WR=69.2% PF=5.73 w4 D=0.32 P0=0.9735 y3=True ttl=3:+43.5(100%) dr2=+8.6 dr3=+3.9 lodo=+12.8 loto=+8.3;
+    4/4 CTRL=[+2.7/-22.4/-22.6/-45.5]; DEL_10M=+26.39(w5,y3,P0=0.9965); DEL_20M=+17.69(w5,y3);
+    5/5 smooth THR bell; 5/5 smooth BELL (1210..1250); monotonic HOR (30:-0.5->60:+10.6->90:+22.1->120:+24.1);
+    CH 5m @1230: n=42 corr=+0.9020 TP=5 FP=0 FN=3 TN=34 (P=100.0%, R=62.5%, A=92.9%);
+    Caveat: EX_U BR=2/4+ (MX:-9.7, SV:-0.2; loto=+8.3) — strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short",
+        direction="short",
+        anchor_min_end=600,
+        cur_min_end=750,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_drop_bps,
+        max_abs_res_bps_exclusive=max_drop_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_all6_froot_minus_med_from_fn_143(
+            bars_by_inst,
+            d,
+            _gchurz67_from_rets,
+            target_root="SV",
+        ),
+        op_ge=True,
+        thr=min_pd_fsv_med_gchurz67,
+        scale_div=0.04830,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=False,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="12:30 МСК NOFX4 prev GCHURZ67 Hurwitz-zeta67 F_SV−med",
+        horizon_note="продолжение (шорт, 120м до 14:30; y3=True, EX_U +19.62 P0=0.9735 ttl=3:+43.5, 4/4 CTRL, 5/5 THR/BELL, CH P=100% A=92.9% TP=5)",
     )
