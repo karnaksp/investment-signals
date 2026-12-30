@@ -50,6 +50,13 @@ class PostgresDeliveredSignalSource:
                   AND signal_type NOT LIKE 'market_session_%%'
                   AND signal_type <> 'daily_futures_position_report'
                   AND payload_json->>'delivery_status' = 'delivered'
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM delivery_outbox AS outbox
+                      WHERE outbox.signal_id = market_signals.signal_id
+                        AND outbox.destination_type = 'telegram'
+                        AND outbox.status <> 'delivered'
+                  )
                 ORDER BY detected_at DESC, signal_id DESC
                 """,
                 {"since": since, "until": until},

@@ -85,10 +85,25 @@ def _resolve_futures_notional_root(
     if len(clean) == 4 and clean[2] in "FGHJKMNQUVXZ" and clean[3].isdigit():
         return clean[:2]
     return ""
+def _is_crypto_futures_ticker(ticker: str | None) -> bool:
+    if not ticker:
+        return False
+    clean = ticker.strip().upper().split("_", maxsplit=1)[0]
+    return clean in {
+        "BTCUSDF",
+        "ETHUSDF",
+        "SOLUSDF",
+        "BTCUSDPERPA",
+        "ETHUSDPERPA",
+        "SOLUSDPERPA",
+    } or clean.startswith(("BTCUSD", "ETHUSD", "SOLUSD"))
+
+
 BULL_TRAP_SHORT_MIN_NOTIONAL_RUB = 100_000_000.0
 FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB = BULL_TRAP_SHORT_MIN_NOTIONAL_RUB
-PROMOTED_SHADOW_MIN_NOTIONAL_RUB = 40_000_000.0
-CROSS_VENUE_PROMOTED_MIN_NOTIONAL_RUB = 40_000_000.0
+PROMOTED_SHADOW_MIN_NOTIONAL_RUB = 15_000_000.0
+CROSS_VENUE_PROMOTED_MIN_NOTIONAL_RUB = 15_000_000.0
+CRYPTO_FUTURES_PROMOTED_MIN_NOTIONAL_RUB = 250_000.0
 PROMOTED_SHADOW_SIGNAL_TYPES: frozenset[str] = (
     frozenset(
         {
@@ -366,6 +381,7 @@ class DeliveryNotionalThresholds:
         class_code: str | None = None,
         *,
         ticker: str | None = None,
+        is_shadow_promoted: bool = False,
     ) -> float:
         self.refresh()
         if signal_type in INFORMATIONAL_NOTIFICATION_TYPES or signal_type in _VALIDATED_LONG_HORIZON_TYPES:
@@ -379,13 +395,16 @@ class DeliveryNotionalThresholds:
                 fut_root = _resolve_futures_notional_root(ticker, class_code)
                 if fut_root and fut_root in self._ticker_root_overrides:
                     root_floor = self._ticker_root_overrides[fut_root]
-        if signal_type in PROMOTED_SHADOW_SIGNAL_TYPES:
-            floor = _CALIBRATED_SIGNAL_MIN_FLOOR_RUB.get(
-                signal_type, PROMOTED_SHADOW_MIN_NOTIONAL_RUB
-            )
+        if signal_type in PROMOTED_SHADOW_SIGNAL_TYPES or is_shadow_promoted:
+            if _is_crypto_futures_ticker(ticker):
+                floor = CRYPTO_FUTURES_PROMOTED_MIN_NOTIONAL_RUB
+            else:
+                floor = _CALIBRATED_SIGNAL_MIN_FLOOR_RUB.get(
+                    signal_type, PROMOTED_SHADOW_MIN_NOTIONAL_RUB
+                )
             override = self._overrides.get(signal_type)
             base_min = max(floor, override) if override is not None else floor
-            return max(base_min, root_floor)
+            return base_min
         if ticker and is_global_future_ticker(ticker, class_code or ""):
             global_floor = (
                 GLOBAL_FUTURES_FIVE_MINUTE_PATTERN_MIN_NOTIONAL_RUB
@@ -428,7 +447,17 @@ class DeliveryNotionalThresholds:
         class_code: str | None = None,
         ticker: str | None = None,
     ) -> bool:
-        minimum = self.minimum_for(signal_type, class_code, ticker=ticker)
+        is_shadow_promoted = (
+            isinstance(payload_or_notional, dict)
+            and str(payload_or_notional.get("signal_origin") or "").strip().lower()
+            == "shadow_promoted"
+        )
+        minimum = self.minimum_for(
+            signal_type,
+            class_code,
+            ticker=ticker,
+            is_shadow_promoted=is_shadow_promoted,
+        )
         if minimum <= 0.0:
             return True
         observed = _finite_number_or_nan(

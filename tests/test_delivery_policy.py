@@ -782,9 +782,9 @@ def test_crh7_aggressive_trade_burst_67_89m_suppressed_and_all_trading_types_100
         ("volume_spike", "SPBFUT"),
     ):
         assert thresholds.minimum_for(st, cls) == 100_000_000.0, f"{st}/{cls}"
-    assert thresholds.minimum_for("gold_miner_catchup_long", "TQBR") == 40_000_000.0
-    assert thresholds.minimum_for("evening_thin_dislocation_short", "SPBFUT") == 40_000_000.0
-    assert thresholds.minimum_for("local_crypto_venue_spread_short", "SPBDMFUT") == 40_000_000.0
+    assert thresholds.minimum_for("gold_miner_catchup_long", "TQBR") == 15_000_000.0
+    assert thresholds.minimum_for("evening_thin_dislocation_short", "SPBFUT") == 15_000_000.0
+    assert thresholds.minimum_for("local_crypto_venue_spread_short", "SPBDMFUT") == 15_000_000.0
     assert thresholds.minimum_for("market_session_open", "SPBFUT") == 0.0
 
 
@@ -1085,9 +1085,9 @@ def test_global_futures_notional_tiers_and_domestic_100m_preserved(monkeypatch):
             ticker=ticker,
         )
 
-    # Promoted shadow signals on global futures enforce the hard 40M RUB floor
-    assert thresholds.minimum_for("local_crypto_venue_spread_short", "SPBDMFUT", ticker="ETHUSDperpA") == 40_000_000.0
-    assert thresholds.minimum_for("us_premarket_neo_lead_lag_short", "SPBDMFUT", ticker="NVDAperpA") == 40_000_000.0
+    # Promoted shadow signals enforce calibrated crypto (250k) and general promoted (15M) floors
+    assert thresholds.minimum_for("local_crypto_venue_spread_short", "SPBDMFUT", ticker="ETHUSDperpA") == 250_000.0
+    assert thresholds.minimum_for("us_premarket_neo_lead_lag_short", "SPBDMFUT", ticker="NVDAperpA") == 15_000_000.0
 
 
 def test_zero_override_cannot_disable_global_futures_minimum(monkeypatch, tmp_path):
@@ -1272,4 +1272,69 @@ def test_liquid_futures_root_notional_thresholds_and_hot_reload(monkeypatch, tmp
     assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="NGF7") == 300_000_000.0
     # Zero override cannot drop below hard 40M global floor
     assert thresholds.minimum_for("volume_spike", "SPBFUT", ticker="SVH7") == 40_000_000.0
+
+
+def test_promoted_shadow_notional_floors_bypass_liquid_root_and_allow_crypto(monkeypatch, tmp_path):
+    path = tmp_path / "policy.json"
+    path.write_text(
+        json.dumps({"default_min_notional_rub": 100_000_000}),
+        encoding="utf-8",
+    )
+    thresholds = DeliveryNotionalThresholds(
+        _settings(monkeypatch, SIGNAL_DELIVERY_NOTIONAL_POLICY_FILE=str(path))
+    )
+
+    # Dynamic Alpha Lab promoted signal bypasses MX (500M) and SV (150M) root floors via signal_origin
+    assert thresholds.allows(
+        "r2fsi_med_rwgumb215_nofx4_1800_airup45_fade_short",
+        {"signal_origin": "shadow_promoted", "window_notional": 195_000_000.0},
+        class_code="SPBFUT",
+        ticker="MXH7",
+    )
+    assert thresholds.allows(
+        "r2fcrmed_ewjacz0618_nofx4_1230_airdn45_fade_long",
+        {"signal_origin": "shadow_promoted", "window_notional": 18_500_000.0},
+        class_code="SPBFUT",
+        ticker="SVH7",
+    )
+    assert not thresholds.allows(
+        "ml_vwap_regime_rsj_long",
+        {"signal_origin": "shadow_promoted", "window_notional": 10_000.0},
+        class_code="SPBFUT",
+        ticker="GZU7",
+    )
+
+    # Promoted crypto-basis signals use the 250k RUB floor
+    for ticker in ("BTCUSDF", "ETHUSDF", "SOLUSDF"):
+        assert thresholds.minimum_for(
+            "okx_moex_basis_jump_mr_short", "SPBFUT", ticker=ticker
+        ) == 250_000.0
+        assert thresholds.allows(
+            "okx_moex_basis_jump_mr_short",
+            {"window_notional": 300_000.0},
+            class_code="SPBFUT",
+            ticker=ticker,
+        )
+        assert not thresholds.allows(
+            "okx_moex_basis_jump_mr_short",
+            {"window_notional": 100_000.0},
+            class_code="SPBFUT",
+            ticker=ticker,
+        )
+
+    # Raw detectors continue enforcing LIQUID_FUTURES_ROOT_MIN_NOTIONAL_RUB
+    assert not thresholds.allows(
+        "confirmed_impulse_long",
+        {"window_notional": 195_000_000.0},
+        class_code="SPBFUT",
+        ticker="MXH7",
+    )
+    assert thresholds.minimum_for("confirmed_impulse_long", "SPBFUT", ticker="MXH7") == 500_000_000.0
+    assert not thresholds.allows(
+        "futures_positioning",
+        {"window_notional": 18_500_000.0},
+        class_code="SPBFUT",
+        ticker="SVH7",
+    )
+    assert thresholds.minimum_for("futures_positioning", "SPBFUT", ticker="SVH7") == 150_000_000.0
 

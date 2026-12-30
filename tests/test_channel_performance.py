@@ -387,6 +387,8 @@ def test_bot_scenario_report_excludes_open_and_sql_strictly_delivered() -> None:
     )
     assert len(captured_sql) == 1
     assert "payload_json->>'delivery_status' = 'delivered'" in captured_sql[0]
+    assert "FROM delivery_outbox" in captured_sql[0]
+    assert "outbox.status <> 'delivered'" in captured_sql[0]
     assert "delivery_event_age_exceeded" not in captured_sql[0]
     assert "window_notional" not in captured_sql[0]
 
