@@ -25,7 +25,10 @@ from tinvest_signal_engine.adapters.okx_venue_adapter import (
     OkxPublicVenueAdapter,
 )
 from tinvest_signal_engine.adapters.ostium_venue_adapter import parse_ostium_message
-from tinvest_signal_engine.adapters.sina_shfe_venue_adapter import parse_sina_shfe_response
+from tinvest_signal_engine.adapters.sina_shfe_venue_adapter import (
+    _resolve_sina_proxy_url,
+    parse_sina_shfe_response,
+)
 from tinvest_signal_engine.application.global_venues import RefreshGlobalVenuesUseCase
 from tinvest_signal_engine.domain.global_venues import (
     ExternalVenueQuote,
@@ -281,3 +284,18 @@ def test_badge_renders_new_venues_cleanly() -> None:
     badge = format_external_venues_badge_ru("BRG7", quotes, now_utc=datetime(2026, 12, 30, 9, 0, tzinfo=UTC))
     assert "HL BRENTOIL" in badge
     assert "OKX CL" in badge
+
+
+def test_resolve_sina_proxy_url_precedence(monkeypatch) -> None:
+    monkeypatch.delenv("SINA_SHFE_HTTPS_PROXY", raising=False)
+    monkeypatch.delenv("TELEGRAM_HTTPS_PROXY", raising=False)
+    assert _resolve_sina_proxy_url() is None
+
+    monkeypatch.setenv("TELEGRAM_HTTPS_PROXY", "http://tg-proxy.local:8080")
+    assert _resolve_sina_proxy_url() == "http://tg-proxy.local:8080"
+
+    monkeypatch.setenv("SINA_SHFE_HTTPS_PROXY", "http://sina-proxy.local:8443")
+    assert _resolve_sina_proxy_url() == "http://sina-proxy.local:8443"
+
+    assert _resolve_sina_proxy_url("http://explicit.local:9000") == "http://explicit.local:9000"
+    assert _resolve_sina_proxy_url("") is None

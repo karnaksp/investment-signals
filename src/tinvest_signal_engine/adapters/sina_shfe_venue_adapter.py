@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import math
+import os
 import re
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
@@ -149,6 +150,18 @@ def parse_sina_shfe_response(
     return tuple(results)
 
 
+def _resolve_sina_proxy_url(explicit_proxy: str | None = None) -> str | None:
+    """Resolve optional HTTPS proxy without ever logging its URL or credentials."""
+    if explicit_proxy is not None:
+        cleaned = explicit_proxy.strip()
+        return cleaned or None
+    for env_name in ("SINA_SHFE_HTTPS_PROXY", "TELEGRAM_HTTPS_PROXY"):
+        val = os.getenv(env_name, "").strip()
+        if val:
+            return val
+    return None
+
+
 class SinaShfeVenueAdapter:
     """Single batched GET fetching live 1s SHFE/INE quotes with intraday OI."""
 
@@ -156,13 +169,21 @@ class SinaShfeVenueAdapter:
         self,
         *,
         timeout_seconds: float = 8.0,
+        proxy_url: str | None = None,
         client: httpx.Client | None = None,
     ) -> None:
-        self._client = client or httpx.Client(
-            timeout=timeout_seconds,
-            headers={"User-Agent": "Mozilla/5.0", "Referer": SINA_REFERER},
-            trust_env=False,
-        )
+        if client is not None:
+            self._client = client
+        else:
+            resolved_proxy = _resolve_sina_proxy_url(proxy_url)
+            client_kwargs: dict[str, object] = {
+                "timeout": timeout_seconds,
+                "headers": {"User-Agent": "Mozilla/5.0", "Referer": SINA_REFERER},
+                "trust_env": False,
+            }
+            if resolved_proxy:
+                client_kwargs["proxy"] = resolved_proxy
+            self._client = httpx.Client(**client_kwargs)  # type: ignore[arg-type]
 
     def close(self) -> None:
         with contextlib.suppress(Exception):
