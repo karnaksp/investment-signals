@@ -286,19 +286,21 @@ def test_collect_isp_pipeline_issues_parses_pgsize_obsbk_and_outq(monkeypatch) -
         "PGSIZE\tprocessed_events\t5746.0\t3095.0\t\n"
         "PGSIZE\tdetector_observation_outbox\t2610.5\t300.0\t\n"
         "OBSBK\t1500\t\t\t\n"
-        "OUTQ\t90\t30\t\t\n"
+        "OUTQ\t90\t30\t120\t\n"
     )
     stdout_ok = (
         "STUCK\t0\t\t\t\n"
         "PGSIZE\tprocessed_events\t4390.0\t1739.0\t\n"
         "PGSIZE\tdetector_observation_outbox\t1822.0\t265.0\t\n"
         "OBSBK\t10\t\t\t\n"
-        "OUTQ\t15\t2\t\t\n"
+        "OUTQ\t0\t0\t79\t\n"
     )
     outputs = [stdout_bad, stdout_ok]
+    seen_sql: list[str] = []
 
-    def fake_run(cmd, **_kwargs):
+    def fake_run(cmd, **kwargs):
         if cmd[:3] == ["docker", "exec", "-i"]:
+            seen_sql.append(str(kwargs.get("input_text") or ""))
             return SimpleNamespace(returncode=0, stdout=outputs.pop(0), stderr="")
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
@@ -313,6 +315,10 @@ def test_collect_isp_pipeline_issues_parses_pgsize_obsbk_and_outq(monkeypatch) -
         "pipeline:observation_outbox_backlog",
         "pipeline:outcome_queue_backlog",
     }
+    outq_issue = next(i for i in bad_issues if i.key == "pipeline:outcome_queue_backlog")
+    assert "просрочено >30 мин: 90" in outq_issue.summary
+    assert "всего к обработке: 120" in outq_issue.summary
+    assert "interval '30 minutes'" in seen_sql[0]
 
     ok_issues, _ = wd.collect_isp_pipeline_issues(cfg, now)
     assert ok_issues == []

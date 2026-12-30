@@ -46,6 +46,7 @@ DEFAULT_INGESTOR_CANDLE_FLOOD_THRESHOLD = 3000
 DEFAULT_PROCESSED_EVENTS_MAX_MB = 5120.0
 DEFAULT_OBSERVATION_OUTBOX_MAX_MB = 2560.0
 DEFAULT_OBSERVATION_BACKLOG_THRESHOLD = 1000
+DEFAULT_OUTCOME_QUEUE_OVERDUE_MINUTES = 30
 DEFAULT_OUTCOME_QUEUE_DUE_THRESHOLD = 50
 DEFAULT_OUTCOME_QUEUE_STALE_48H_THRESHOLD = 25
 DEFAULT_OUTCOME_EV_UNAVAIL_THRESHOLD = 50
@@ -546,6 +547,9 @@ def collect_isp_pipeline_issues(
     obs_backlog_thr = int(
         cfg.get("observation_backlog_threshold") or DEFAULT_OBSERVATION_BACKLOG_THRESHOLD
     )
+    outq_overdue_min = int(
+        cfg.get("outcome_queue_overdue_minutes") or DEFAULT_OUTCOME_QUEUE_OVERDUE_MINUTES
+    )
     outq_due_thr = int(
         cfg.get("outcome_queue_due_threshold") or DEFAULT_OUTCOME_QUEUE_DUE_THRESHOLD
     )
@@ -590,9 +594,10 @@ WHERE status IN ('pending', 'failed')
   AND created_at < now() - interval '30 minutes';
 
 SELECT 'OUTQ',
-       count(*) FILTER (WHERE eligible_at <= now())::text,
+       count(*) FILTER (WHERE eligible_at <= now() - interval '{outq_overdue_min} minutes')::text,
        count(*) FILTER (WHERE eligible_at <= now() AND enqueued_at < now() - interval '48 hours')::text,
-       '', ''
+       count(*) FILTER (WHERE eligible_at <= now())::text,
+       ''
 FROM signal_outcome_work_queue;
 """
     proc = _run_cmd(
@@ -707,18 +712,26 @@ FROM signal_outcome_work_queue;
                     )
             elif tag == "OUTQ":
                 try:
-                    due_now = int(parts[1])
+                    overdue_cnt = int(parts[1])
                     stale_48h = int(parts[2])
+                    total_due = int(parts[3]) if len(parts) > 3 and parts[3] else None
                 except ValueError:
                     continue
-                if due_now >= outq_due_thr or stale_48h >= outq_stale_thr:
+                if overdue_cnt >= outq_due_thr or stale_48h >= outq_stale_thr:
+                    summary = (
+                        "Очередь signal_outcome_work_queue разрослась: "
+                        f"просрочено >{outq_overdue_min} мин: {overdue_cnt} "
+                        f"(всего к обработке: {total_due}, старше 48 ч: {stale_48h})"
+                        if total_due is not None
+                        else (
+                            "Очередь signal_outcome_work_queue разрослась: "
+                            f"к обработке {overdue_cnt} (старше 48 ч: {stale_48h})"
+                        )
+                    )
                     level_issues.append(
                         LevelIssue(
                             key="pipeline:outcome_queue_backlog",
-                            summary=(
-                                "Очередь signal_outcome_work_queue разрослась: "
-                                f"к обработке {due_now} (старше 48 ч: {stale_48h})"
-                            ),
+                            summary=summary,
                         )
                     )
 
