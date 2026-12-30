@@ -67,6 +67,8 @@ from .futures_orchestration_defs import (
     swing_scanner_schedule,
     swing_weekend_crypto_job,
     swing_weekend_crypto_schedule,
+    swing_weekly_dashboard_job,
+    swing_weekly_dashboard_schedule,
     weekend_impulse_quiz_job,
     weekend_impulse_quiz_schedule,
     weekly_broker_trade_review_job,
@@ -258,6 +260,7 @@ defs = Definitions(
         swing_scanner_job,
         swing_weekend_crypto_job,
         swing_lab_lifecycle_job,
+        swing_weekly_dashboard_job,
     ],
     schedules=[
         daily_threshold_schedule,
@@ -286,5 +289,6 @@ defs = Definitions(
         swing_scanner_schedule,
         swing_weekend_crypto_schedule,
         swing_lab_lifecycle_schedule,
+        swing_weekly_dashboard_schedule,
     ],
 )

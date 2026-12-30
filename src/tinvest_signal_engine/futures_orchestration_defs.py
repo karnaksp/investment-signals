@@ -768,6 +768,45 @@ swing_lab_lifecycle_schedule = ScheduleDefinition(
 
 
 @op(
+    name="publish_swing_weekly_dashboard",
+    tags={"component": "swing-dashboard"},
+    retry_policy=RetryPolicy(max_retries=2, delay=60),
+)
+def publish_swing_weekly_dashboard_op(context) -> None:
+    from tinvest_signal_engine.services.swing_dashboard_service import (
+        run_swing_weekly_dashboard,
+    )
+
+    report = run_swing_weekly_dashboard(dry_run=False)
+    context.log.info(
+        "SWING weekly dashboard: total=%s closed=%s open=%s realized=%.2f mtm=%.2f",
+        report.total_count,
+        report.closed_count,
+        report.open_count,
+        report.realized_return_pct,
+        report.open_mtm_total_pct,
+    )
+
+
+@job(
+    name="swing_weekly_dashboard_job",
+    executor_def=in_process_executor,
+    tags={"dagster/max_runtime": "300"},
+)
+def swing_weekly_dashboard_job() -> None:
+    publish_swing_weekly_dashboard_op()
+
+
+swing_weekly_dashboard_schedule = ScheduleDefinition(
+    name="swing_weekly_dashboard",
+    job=swing_weekly_dashboard_job,
+    cron_schedule="0 23 * * 5",
+    execution_timezone="Europe/Moscow",
+    default_status=DefaultScheduleStatus.RUNNING,
+)
+
+
+@op(
     name="forts_positioning_daily_op",
     tags={"component": "forts-positioning"},
     retry_policy=RetryPolicy(max_retries=2, delay=120),
@@ -824,6 +863,7 @@ defs = Definitions(
         swing_scanner_job,
         swing_weekend_crypto_job,
         swing_lab_lifecycle_job,
+        swing_weekly_dashboard_job,
     ],
     schedules=[
         nightly_futures_universe_schedule,
@@ -849,5 +889,6 @@ defs = Definitions(
         swing_scanner_schedule,
         swing_weekend_crypto_schedule,
         swing_lab_lifecycle_schedule,
+        swing_weekly_dashboard_schedule,
     ],
 )
