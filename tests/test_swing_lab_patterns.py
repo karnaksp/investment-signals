@@ -1107,13 +1107,15 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_shrt_ktcv_12_ge90_out_red_short",
             "swing_clmd_lcv_12_le21_rc90_dry90_mstar_long",
             "swing_shrt_d2rf_8_le25_dry105_out_red_crypto_short",
+            "swing_hlmx_d2rf_25_ge79_rc90_dry90_nr7_grn_long",
+            "swing_oi_lsp60_p100_bpr_spcv_20_lem135_2grn_red_short",
             "swing_g2_uwick40_vr08_s50_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 493
+    assert len(SWING_LAB_DETECTORS) == 494
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
-    assert len(SWING_LAB_POSITIONING_DETECTORS) == 81
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
     for sig in expected:
         assert sig in SWING_SIGNAL_TYPES
         assert sig in SWING_SIGNAL_LABELS_RU
@@ -14876,8 +14878,8 @@ def test_iter121_detectors_registry_guards_and_parity() -> None:
     )
     from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
 
-    assert len(SWING_LAB_DETECTORS) == 493
-    assert len(SWING_LAB_POSITIONING_DETECTORS) == 81
+    assert len(SWING_LAB_DETECTORS) == 494
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
 
     start = datetime(2026, 1, 5, tzinfo=UTC)
     wds = [start + timedelta(days=k) for k in range(210) if (start + timedelta(days=k)).weekday() < 5][:130]
@@ -14964,8 +14966,8 @@ def test_iter122_detectors_registry_guards_and_parity() -> None:
     )
     from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
 
-    assert len(SWING_LAB_DETECTORS) == 493
-    assert len(SWING_LAB_POSITIONING_DETECTORS) == 81
+    assert len(SWING_LAB_DETECTORS) == 494
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
 
     start = datetime(2026, 1, 5, tzinfo=UTC)
     wds = [start + timedelta(days=k) for k in range(210) if (start + timedelta(days=k)).weekday() < 5][:130]
@@ -15055,8 +15057,8 @@ def test_iter123_detectors_registry_guards_and_parity() -> None:
     )
     from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
 
-    assert len(SWING_LAB_DETECTORS) == 493
-    assert len(SWING_LAB_POSITIONING_DETECTORS) == 81
+    assert len(SWING_LAB_DETECTORS) == 494
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
 
     start = datetime(2026, 1, 5, tzinfo=UTC)
     wds = [start + timedelta(days=k) for k in range(210) if (start + timedelta(days=k)).weekday() < 5][:130]
@@ -15707,4 +15709,77 @@ def test_iter132_detectors_registered_guarded_and_parity() -> None:
     assert fn_ox("MXH7", "MXH7_SPBFUT", bars_wd) is None
     assert fn_ox("NVDAPERPA", "NVDAPERPA_SPBDMFUT", bars_wd) is None
     assert fn_ox("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_wd[-120:]) == fn_ox("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_wd)
+
+
+def test_iter133_detectors_registered_guarded_and_parity() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
+        SWING_LAB_DETECTORS,
+        SWING_LAB_POSITIONING_DETECTORS,
+        SWING_LAB_SHADOW_SIGNAL_TYPES,
+        _bpr_spcv_133,
+        _dft_norm_powers_133,
+        _hlmx_d2rf_133,
+        _spcv_133,
+        detect_swing_hlmx_d2rf_25_ge79_rc90_dry90_nr7_grn_long,
+        detect_swing_oi_lsp60_p100_bpr_spcv_20_lem135_2grn_red_short,
+    )
+    from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
+    from tinvest_signal_engine.domain.signal_horizon import (
+        SWING_SIGNAL_LABELS_RU,
+        SWING_SIGNAL_TYPES,
+    )
+
+    tq_sig = "swing_hlmx_d2rf_25_ge79_rc90_dry90_nr7_grn_long"
+    oi_sig = "swing_oi_lsp60_p100_bpr_spcv_20_lem135_2grn_red_short"
+    assert detect_swing_hlmx_d2rf_25_ge79_rc90_dry90_nr7_grn_long in SWING_LAB_DETECTORS
+    assert detect_swing_oi_lsp60_p100_bpr_spcv_20_lem135_2grn_red_short in SWING_LAB_POSITIONING_DETECTORS
+    for sig in (tq_sig, oi_sig):
+        assert sig in SWING_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SWING_SIGNAL_TYPES
+        assert sig in SWING_SIGNAL_LABELS_RU
+
+    assert _hlmx_d2rf_133([], 25) is None
+    assert _bpr_spcv_133([], 20) is None
+    assert _dft_norm_powers_133([1.0, 2.0, 3.0]) is None
+    assert _dft_norm_powers_133([2.0] * 10) is None
+    assert _spcv_133([1.0] * 7) is None
+    assert _spcv_133([2.0] * 10) is None
+
+    bars_wd: list[DailyBar] = []
+    cur = datetime(2026, 1, 1, tzinfo=UTC)
+    i = 0
+    while len(bars_wd) < 160:
+        if cur.weekday() < 5:
+            bars_wd.append(
+                DailyBar(
+                    ts=cur,
+                    open=100.0 + i * 0.1 + ((i % 7) - 3) * 0.6,
+                    high=103.0 + i * 0.1 + (i % 5) * 0.8,
+                    low=97.0 + i * 0.1 - (i % 4) * 0.7,
+                    close=100.4 + i * 0.1 + (((i * 3) % 7) - 3) * 0.5,
+                    volume=1000.0 + (i % 9) * 150.0,
+                )
+            )
+            i += 1
+        cur += timedelta(days=1)
+
+    wknd_bar = DailyBar(ts=datetime(2026, 8, 15, tzinfo=UTC), open=100.0, high=105.0, low=99.0, close=104.0, volume=500.0)
+    fn_tq = detect_swing_hlmx_d2rf_25_ge79_rc90_dry90_nr7_grn_long
+    assert fn_tq("MXH7", "MXH7_SPBFUT", bars_wd) is None
+    assert fn_tq("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_wd) is None
+    assert fn_tq("SBER", "SBER_TQBR", bars_wd + [wknd_bar]) is None
+    assert fn_tq("SBER", "SBER_TQBR", bars_wd[-120:]) == fn_tq("SBER", "SBER_TQBR", bars_wd)
+
+    pos_hist = [
+        (b.ts.date().isoformat(), 30000, 50.0 + (k % 10), 500 + k * 5)
+        for k, b in enumerate(bars_wd)
+    ]
+    fn_oi = detect_swing_oi_lsp60_p100_bpr_spcv_20_lem135_2grn_red_short
+    assert fn_oi("SBER", "SBER_TQBR", bars_wd, pos_hist) is None
+    assert fn_oi("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_wd, pos_hist) is None
+    assert fn_oi("MXH7", "MXH7_SPBFUT", bars_wd, []) is None
+    assert fn_oi("MXH7", "MXH7_SPBFUT", bars_wd + [wknd_bar], pos_hist) is None
+    assert fn_oi("MXH7", "MXH7_SPBFUT", bars_wd[-120:], pos_hist) == fn_oi("MXH7", "MXH7_SPBFUT", bars_wd, pos_hist)
 
