@@ -613,9 +613,10 @@ def format_preopen_gaps_caption(
 
 DEFAULT_MORNING_PLAN_TICKERS: tuple[str, ...] = ("GDH7", "CRH7", "MXH7", "SiH7")
 _NON_TRADABLE_PLAN_TICKERS: frozenset[str] = frozenset(
-    {"SESSIONS", "SESSION", "MARKET", "ALL", "DAILY", "REPORT"}
+    {"SESSIONS", "SESSION", "MARKET", "ALL", "DAILY", "REPORT", "TOP", "NONE", "NULL"}
 )
-_PLAN_TICKER_RE = re.compile(r"^[A-Za-z0-9._-]{1,16}$")
+_PLAN_TICKER_RE = re.compile(r"^[A-Za-z][A-Za-z0-9._-]{0,15}$")
+_TIMEFRAME_TOKEN_RE = re.compile(r"^\d+(?:[SMHDWY]|MIN)$", re.IGNORECASE)
 
 
 def select_morning_plan_tickers(
@@ -631,7 +632,7 @@ def select_morning_plan_tickers(
     for pool in (dynamic_tickers, fallback_tickers):
         for raw in pool:
             clean = str(raw or "").strip().split("_", 1)[0]
-            if not clean or not _PLAN_TICKER_RE.match(clean):
+            if not clean or _TIMEFRAME_TOKEN_RE.match(clean) or not _PLAN_TICKER_RE.match(clean):
                 continue
             upper = clean.upper()
             if upper in _NON_TRADABLE_PLAN_TICKERS or upper in seen_upper:

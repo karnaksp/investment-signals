@@ -61,6 +61,18 @@ SIGNAL_FEEDBACK_BUTTON_KEYS: tuple[tuple[str, str], ...] = (
     ("noise", "sig:fb:noise"),
 )
 _FEEDBACK_BUTTON_NAMES = frozenset(name for _, name in SIGNAL_FEEDBACK_BUTTON_KEYS)
+_VALID_ANALYTICS_TICKER_RE = re.compile(r"^[A-Za-z][A-Za-z0-9._-]{0,15}$")
+_NON_TICKER_TOKENS = frozenset(
+    {"SESSIONS", "SESSION", "MARKET", "ALL", "DAILY", "REPORT", "TOP", "NONE", "NULL"}
+)
+
+
+def _is_valid_analytics_ticker(raw: str) -> bool:
+    """Filter out timeframe tokens (1D/3D/7D/4H/15M), numbers, and system labels."""
+    clean = str(raw or "").strip().split("_", 1)[0]
+    if not clean or not _VALID_ANALYTICS_TICKER_RE.match(clean):
+        return False
+    return clean.upper() not in _NON_TICKER_TOKENS
 
 
 def hash_telegram_user_id(user_id: int | str | None) -> str:
@@ -709,7 +721,7 @@ def aggregate_audience_dashboard(
                         fb_users_7d.add(ev.user_hash)
             elif ev.event_type == "command" and ev.name:
                 cmd_counts[ev.name] += ev.count
-            if ev.ticker:
+            if ev.ticker and _is_valid_analytics_ticker(ev.ticker):
                 ticker_counts[ev.ticker] += ev.count
             if ev.event_type in _ENGAGEMENT_TYPES:
                 topic_events[ev.thread_id] += ev.count

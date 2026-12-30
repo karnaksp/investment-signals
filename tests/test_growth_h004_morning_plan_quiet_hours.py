@@ -546,6 +546,30 @@ def test_morning_plan_domain_keyboard_and_profile_html() -> None:
         "CRH7",
         "MXH7",
     )
+    assert select_morning_plan_tickers(
+        dynamic_tickers=("GDH7", "3D", "MXH7", "1D", "7D", "4H", "15M", "CRH7", "EUH7")
+    ) == ("GDH7", "MXH7", "CRH7", "EUH7")
+
+    now_ts = datetime.now(tz=UTC).timestamp()
+    polluted_events = (
+        AudienceEvent(ts=now_ts - 60, event_type="button", user_hash="u1", name="top:3d", ticker="3D", count=5),
+        AudienceEvent(ts=now_ts - 60, event_type="button", user_hash="u1", name="top:1d", ticker="1D", count=4),
+        AudienceEvent(ts=now_ts - 60, event_type="button", user_hash="u1", name="top:7d", ticker="7D", count=3),
+        AudienceEvent(ts=now_ts - 60, event_type="button", user_hash="u1", name="top:4h", ticker="4H", count=2),
+        AudienceEvent(ts=now_ts - 60, event_type="button", user_hash="u1", name="top:15m", ticker="15M", count=2),
+        AudienceEvent(ts=now_ts - 60, event_type="button", user_hash="u1", name="sig:chart", ticker="GDH7", count=2),
+        AudienceEvent(ts=now_ts - 60, event_type="button", user_hash="u1", name="sig:chart", ticker="MXH7", count=1),
+    )
+    summary = aggregate_audience_dashboard(
+        presence_points=(),
+        events=polluted_events,
+        meta={},
+        post_views=(),
+        post_views_channel="",
+        post_views_updated_at="",
+        post_impacts=(),
+    )
+    assert [row["name"] for row in summary.top_tickers] == ["GDH7", "MXH7"]
 
     forecasts = (
         PreopenGapForecast("BR", "Brent (ICE)", 1.45, "UP", 10, 60.0, 40.0, "fade"),

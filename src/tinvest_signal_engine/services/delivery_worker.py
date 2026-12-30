@@ -140,8 +140,21 @@ def main() -> None:
 
             rc: Any = None
             next_news_at = 0.0
+            next_global_venues_at = 0.0
+            next_regime_at = 0.0
             next_crowd_at = 0.0
             next_guardian_at = 0.0
+            global_venues_interval = max(
+                60.0, float(os.getenv("GLOBAL_VENUES_REFRESH_INTERVAL_SECONDS", "180"))
+            )
+            regime_interval = max(
+                60.0, float(os.getenv("MARKET_REGIME_REFRESH_INTERVAL_SECONDS", "180"))
+            )
+            news_interval = max(
+                60.0, float(os.getenv("NEWS_HUB_POLL_INTERVAL_SECONDS", "180"))
+            )
+            gc_interval = 600.0
+            next_gc_at = _time.monotonic() + gc_interval
             poller: MultiSourceNewsPoller | None = None
             while not bg_stop_event.is_set():
                 if rc is not None:
@@ -164,7 +177,7 @@ def main() -> None:
                         refresh_moex_caches_in_redis(rc)
                     except Exception as exc:
                         logger.debug("MOEX cache refresh error: %s", exc)
-                if rc is not None:
+                if rc is not None and _time.monotonic() >= next_global_venues_at:
                     try:
                         from tinvest_signal_engine.services.global_venues_service import (
                             refresh_global_venues_once,
@@ -173,10 +186,13 @@ def main() -> None:
                         refresh_global_venues_once(rc)
                     except Exception as exc:
                         logger.debug("Global venues pulse error: %s", exc)
-                try:
-                    refresh_market_regime_once()
-                except Exception as exc:
-                    logger.debug("Market regime pulse error: %s", exc)
+                    next_global_venues_at = _time.monotonic() + global_venues_interval
+                if _time.monotonic() >= next_regime_at:
+                    try:
+                        refresh_market_regime_once()
+                    except Exception as exc:
+                        logger.debug("Market regime pulse error: %s", exc)
+                    next_regime_at = _time.monotonic() + regime_interval
                 if rc is not None:
                     try:
                         from tinvest_signal_engine.services.shadow_evaluator import (
@@ -247,14 +263,14 @@ def main() -> None:
                                 dispatch_breaking_news_once(rc)
                     except Exception as exc:
                         logger.warning("NewsHub pulse error: %s", exc)
-                    next_news_at = _time.monotonic() + 90.0
+                    next_news_at = _time.monotonic() + news_interval
                 okx_fast_enabled = (
                     os.getenv("OKX_FAST_LOOP_ENABLED", "true").lower() in {"1", "true", "yes"}
                 )
-                for tick in range(4):
-                    if bg_stop_event.wait(15.0):
+                for tick in range(3):
+                    if bg_stop_event.wait(20.0):
                         break
-                    if tick < 3 and okx_fast_enabled and rc is not None:
+                    if tick < 2 and okx_fast_enabled and rc is not None:
                         try:
                             from tinvest_signal_engine.services.global_venues_service import (
                                 refresh_okx_crypto_fast_once,
@@ -267,7 +283,9 @@ def main() -> None:
                             evaluate_fast_crypto_shadow_once(rc)
                         except Exception as exc:
                             logger.debug("OKX fast crypto tick error: %s", exc)
-                gc.collect()
+                if _time.monotonic() >= next_gc_at:
+                    gc.collect()
+                    next_gc_at = _time.monotonic() + gc_interval
 
         threading.Thread(
             target=_run_market_news_pulse,
