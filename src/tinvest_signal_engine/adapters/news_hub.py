@@ -141,25 +141,50 @@ TICKER_LIST_MAX = 10
 TICKER_TTL_SECONDS = 43_200  # 12h
 
 
+_GLOBAL_MACRO_KEYWORDS: tuple[str, ...] = (
+    "fomc",
+    "фрс",
+    "федрезерв",
+    "federal reserve",
+    "fed minutes",
+    "fed december",
+    "fed's",
+    "минутки",
+    "протоколы fomc",
+    "протоколы фрс",
+    "powell",
+    "пауэлл",
+    "инфляция сша",
+    "us cpi",
+    "nonfarm",
+    "nfp",
+    "ставка фрс",
+    "dxy",
+    "treasury yield",
+)
+
+
 def _ticker_asset_family_match(clean_ticker: str, title: str, summary: str, category: str = "") -> bool:
     """Match macro/commodity news clusters when direct ticker tags are absent."""
+    t_up = (clean_ticker or "").upper().strip()
     blob = f"{title} {summary}".lower()
     cat = (category or "").upper()
-    if clean_ticker.startswith("SV"):
-        return any(k in blob for k in ("серебр", "silver", "xag", "драгметалл"))
-    if clean_ticker.startswith(("GD", "GL")) or clean_ticker in {"PLZL", "UGLD", "SELG"}:
-        return any(k in blob for k in ("золот", "gold", "xau", "драгметалл"))
-    if clean_ticker.startswith("PT"):
-        return any(k in blob for k in ("платин", "platinum", "xpt"))
-    if clean_ticker.startswith("PD") or clean_ticker == "GMKN":
-        return any(k in blob for k in ("паллади", "palladium", "xpd", "никел", "металл"))
-    if clean_ticker.startswith(("BR", "BM")) or clean_ticker in {"LKOH", "ROSN", "TATN", "TATNP", "SIBN"}:
+    has_global_macro = any(k in blob for k in _GLOBAL_MACRO_KEYWORDS)
+    if t_up in {"SILV", "SILVER"} or t_up.startswith("SV"):
+        return has_global_macro or any(k in blob for k in ("серебр", "silver", "xag", "драгметалл"))
+    if t_up in {"GOLD", "GL"} or t_up.startswith(("GD", "GL")) or t_up in {"PLZL", "UGLD", "SELG"}:
+        return has_global_macro or any(k in blob for k in ("золот", "gold", "xau", "драгметалл"))
+    if t_up in {"PLAT"} or t_up.startswith("PT"):
+        return has_global_macro or any(k in blob for k in ("платин", "platinum", "xpt"))
+    if t_up in {"PALL"} or t_up.startswith("PD") or t_up == "GMKN":
+        return has_global_macro or any(k in blob for k in ("паллади", "palladium", "xpd", "никел", "металл"))
+    if t_up in {"BRENT"} or t_up.startswith(("BR", "BM")) or t_up in {"LKOH", "ROSN", "TATN", "TATNP", "SIBN"}:
         return any(k in blob for k in ("нефт", "brent", "wti", "опек", "opec", "crude oil"))
-    if clean_ticker.startswith("NG") or clean_ticker in {"NVTK", "GAZP"}:
+    if t_up == "NG" or t_up.startswith("NG") or t_up in {"NVTK", "GAZP"}:
         return any(k in blob for k in ("henry hub", "natural gas", "природн газ", "спг", "lng", "запасы газа"))
-    if clean_ticker.startswith(("SI", "CR", "EU", "ED", "RI", "MX", "MM")):
-        return cat in {NewsEventCategory.CBR_RATE_FX.value, NewsEventCategory.SANCTIONS_GEO.value}
-    if clean_ticker.startswith(("BTC", "ETH", "SOL", "XRP", "TRX")):
+    if t_up in {"IMOEX", "RTS"} or t_up.startswith(("SI", "CR", "EU", "ED", "RI", "MX", "MM")):
+        return has_global_macro or cat in {NewsEventCategory.CBR_RATE_FX.value, NewsEventCategory.SANCTIONS_GEO.value}
+    if t_up.startswith(("BTC", "ETH", "SOL", "XRP", "TRX")):
         coin_map = {
             "BTC": ("биткоин", "bitcoin", "btc"),
             "ETH": ("эфир", "ethereum", "eth"),
@@ -167,7 +192,7 @@ def _ticker_asset_family_match(clean_ticker: str, title: str, summary: str, cate
             "XRP": ("ripple", "xrp"),
             "TRX": ("tron", "trx"),
         }
-        kws = coin_map.get(clean_ticker[:3], ())
+        kws = coin_map.get(t_up[:3], ())
         return cat == NewsEventCategory.CRYPTO.value and any(k in blob for k in kws)
     return False
 

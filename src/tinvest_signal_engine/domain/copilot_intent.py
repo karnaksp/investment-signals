@@ -38,8 +38,12 @@ FUTURES_PREFIX_MAP: dict[str, str] = {
     "GD": "GOLD",
     "GL": "GOLD",
     "SV": "SILV",
+    "PT": "PLAT",
+    "PD": "PALL",
     "SI": "Si",
     "CR": "CR",
+    "EU": "EU",
+    "ED": "ED",
     "MX": "IMOEX",
     "RI": "RTS",
 }
@@ -155,8 +159,16 @@ COMPANY_SEARCH_NAMES: dict[str, str] = {
     "SELG": "Селигдар",
     "BR": "Нефть Brent",
     "GOLD": "Золото котировки",
+    "SILV": "Серебро XAG",
+    "SILVER": "Серебро XAG",
+    "PLAT": "Платина XPT",
+    "PT": "Платина XPT",
+    "PALL": "Палладий XPD",
+    "PD": "Палладий XPD",
     "Si": "Курс доллара рубль",
     "CR": "Курс юаня",
+    "EU": "Курс евро рубль",
+    "ED": "EUR USD курс",
     "IMOEX": "Индекс МосБиржи",
     "RTS": "Индекс РТС",
     "NG": "Природный газ",
@@ -469,6 +481,241 @@ class CopilotRoutingDecision:
     needs_command_docs: bool
     allow_trade_setup_sections: bool
     needs_signal_catalog: bool = False
+
+
+_GLOBAL_MACRO_COMMODITY_ROOTS: frozenset[str] = frozenset(
+    {
+        "SV",
+        "SILV",
+        "SILVER",
+        "GD",
+        "GL",
+        "GOLD",
+        "PT",
+        "PLAT",
+        "PD",
+        "PALL",
+        "BR",
+        "BM",
+        "NG",
+        "SI",
+        "CR",
+        "EU",
+        "ED",
+        "MX",
+        "RI",
+        "IMOEX",
+        "RTS",
+    }
+)
+
+_COMMODITY_FX_NEWS_QUERIES: dict[str, str] = {
+    "SV": "Серебро XAG цена ФРС",
+    "SILV": "Серебро XAG цена ФРС",
+    "SILVER": "Серебро XAG цена ФРС",
+    "GD": "Золото XAU цена ФРС",
+    "GL": "Золото XAU цена ФРС",
+    "GOLD": "Золото XAU цена ФРС",
+    "PT": "Платина XPT цены рынок",
+    "PLAT": "Платина XPT цены рынок",
+    "PD": "Палладий XPD цены рынок",
+    "PALL": "Палладий XPD цены рынок",
+    "BR": "Нефть Brent ОПЕК цены",
+    "BM": "Нефть Brent ОПЕК цены",
+    "NG": "Природный газ Henry Hub цены",
+    "SI": "Курс доллара рубль ЦБ",
+    "CR": "Курс юаня рубль ЦБ",
+    "EU": "Курс евро рубль ЦБ",
+    "ED": "EUR USD ФРС ЕЦБ",
+    "MX": "Индекс МосБиржи новости ЦБ",
+    "IMOEX": "Индекс МосБиржи новости ЦБ",
+    "RI": "Индекс РТС рынок новости",
+    "RTS": "Индекс РТС рынок новости",
+}
+
+_URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
+_URL_GENERIC_SEGMENTS: frozenset[str] = frozenset(
+    {
+        "economic",
+        "calendar",
+        "news",
+        "article",
+        "articles",
+        "story",
+        "stories",
+        "ru",
+        "en",
+        "us",
+        "html",
+        "htm",
+        "php",
+        "www",
+        "amp",
+        "markets",
+        "commodities",
+        "index",
+    }
+)
+_EXPLICIT_WEB_CHECK_RE = re.compile(
+    r"(в\s+интернете|проверь\s+в\s+сети|в\s+сети\s+проверь|погугли|скинул\s+ссылк)",
+    re.IGNORECASE,
+)
+_EVENT_CHALLENGE_RE = re.compile(
+    r"(точно\s+нет|как\s+это\s+нет|разве\s+нет|сегодня\s+же|а\s+сегодня|во\s+сколько\s+публикац|когда\s+публикац)",
+    re.IGNORECASE,
+)
+_MACRO_CALENDAR_RE = re.compile(
+    r"(fomc|фрс|федрезерв|минутк[а-яё]*|протокол[а-яё]*|fed\s+minutes|\bcpi\b|инфляци[а-яё]*\s+сша|\bnfp\b|nonfarm|пауэлл|powell|ставк[а-яё]*|ецб|\becb\b|опек|\bopec\b|запас[а-яё]*\s+нефти|запас[а-яё]*\s+газа|\beia\b|экономическ[а-яё]+\s+календар|макрокалендар|росстат)",
+    re.IGNORECASE,
+)
+_FACTCHECK_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "ало",
+        "алло",
+        "проверь",
+        "интернете",
+        "сети",
+        "точно",
+        "как",
+        "это",
+        "нет",
+        "разве",
+        "сегодня",
+        "же",
+        "публикация",
+        "публикации",
+        "будет",
+        "есть",
+        "ли",
+        "во",
+        "сколько",
+        "когда",
+        "погугли",
+        "пожалуйста",
+        "мде",
+        "мдее",
+        "мдеее",
+        "ну",
+        "вот",
+        "по",
+        "на",
+        "за",
+        "из",
+        "для",
+        "что",
+        "тут",
+        "там",
+        "или",
+    }
+)
+
+
+def _normalize_macro_root(ticker: str) -> str:
+    clean = (ticker or "").strip().upper()
+    if not clean:
+        return ""
+    if clean in _GLOBAL_MACRO_COMMODITY_ROOTS:
+        return clean
+    fut_match = re.match(r"^([A-Z]{2})[FGHJKMNQUVXZ]\d{1,2}$", clean)
+    if fut_match:
+        return fut_match.group(1)
+    return clean
+
+
+def is_global_macro_or_commodity_ticker(ticker: str, base_ticker: str = "") -> bool:
+    """Return True for global commodity, FX, or index futures driven by macro events."""
+    t_norm = _normalize_macro_root(ticker)
+    b_norm = _normalize_macro_root(base_ticker)
+    return t_norm in _GLOBAL_MACRO_COMMODITY_ROOTS or b_norm in _GLOBAL_MACRO_COMMODITY_ROOTS
+
+
+def build_copilot_news_search_query(ticker: str, base_ticker: str = "") -> str:
+    """Build an asset-appropriate news search query (macro/commodity vs MOEX equity)."""
+    for cand in (base_ticker, ticker):
+        norm = _normalize_macro_root(cand)
+        if norm in _COMMODITY_FX_NEWS_QUERIES:
+            return _COMMODITY_FX_NEWS_QUERIES[norm]
+    key = (base_ticker or ticker or "").strip()
+    search_name = COMPANY_SEARCH_NAMES.get(key) or COMPANY_SEARCH_NAMES.get(key.upper()) or key
+    return f"{search_name} акции котировки новости МосБиржа"
+
+
+def _extract_url_slug_tokens(text: str) -> list[str]:
+    tokens: list[str] = []
+    for url in _URL_RE.findall(text or ""):
+        path_part = re.sub(r"^https?://[^/]+", "", url, flags=re.IGNORECASE)
+        path_part = path_part.split("?", 1)[0].split("#", 1)[0]
+        for seg in re.split(r"[/\-_.,]+", path_part):
+            s = seg.strip().lower()
+            if len(s) < 2 or s.isdigit() or s in _URL_GENERIC_SEGMENTS:
+                continue
+            if s not in tokens:
+                tokens.append(s)
+    return tokens
+
+
+def extract_user_factcheck_query(
+    query_text: str,
+    *,
+    reply_to_text: str | None = None,
+) -> str | None:
+    """Extract a concise web/macro fact-check query when the user cites events, links, or challenges facts."""
+    raw_q = (query_text or "").strip()
+    if not raw_q:
+        return None
+    has_url = bool(_URL_RE.search(raw_q))
+    has_web_req = bool(_EXPLICIT_WEB_CHECK_RE.search(raw_q))
+    has_challenge = bool(_EVENT_CHALLENGE_RE.search(raw_q))
+    has_macro = bool(_MACRO_CALENDAR_RE.search(raw_q))
+    if not (has_url or has_web_req or has_challenge or has_macro):
+        return None
+
+    parts: list[str] = []
+    seen: set[str] = set()
+
+    def _add(tok: str) -> None:
+        clean = tok.strip()
+        if not clean:
+            return
+        low = clean.lower()
+        if low in seen or low in _FACTCHECK_STOPWORDS:
+            return
+        seen.add(low)
+        parts.append(clean)
+
+    # 1. URL slug keywords first (e.g. fomc-meeting-minutes-108 -> fomc meeting minutes)
+    if has_url:
+        for tok in _extract_url_slug_tokens(raw_q):
+            _add(tok)
+
+    # 2. Meaningful words from user query (excluding URLs and punctuation)
+    text_no_url = _URL_RE.sub(" ", raw_q)
+    for tok in re.findall(r"[A-Za-zА-Яа-яЁё0-9]{2,}", text_no_url):
+        low = tok.lower()
+        if tok.isdigit() or low in _FACTCHECK_STOPWORDS:
+            continue
+        _add(tok)
+
+    # 3. For short follow-up challenges / web checks, inherit macro terms from replied message
+    if (has_challenge or has_web_req or has_url) and reply_to_text:
+        for m in _MACRO_CALENDAR_RE.finditer(reply_to_text):
+            _add(m.group(0))
+
+    if not parts:
+        return None
+    query = " ".join(parts)
+    if len(query) > 120:
+        query = query[:120].rsplit(" ", 1)[0].strip()
+    return query or None
+
+
+def needs_live_web_factcheck(
+    query_text: str,
+    *,
+    reply_to_text: str | None = None,
+) -> bool:
+    """Return True when Gemini live Google Search verification should run for this query."""
+    return extract_user_factcheck_query(query_text, reply_to_text=reply_to_text) is not None
 
 
 def resolve_base_ticker(ticker: str) -> str:

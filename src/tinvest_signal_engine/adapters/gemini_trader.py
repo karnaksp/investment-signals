@@ -16,6 +16,7 @@ from tinvest_signal_engine.application.trader_copilot import TraderLlmPort
 from tinvest_signal_engine.domain.copilot_intent import (
     CopilotIntentKind,
     classify_copilot_intent,
+    needs_live_web_factcheck,
 )
 from tinvest_signal_engine.domain.global_venues import (
     GLOBAL_CROSS_MARKET_TRUTH_RULE_RU,
@@ -184,11 +185,102 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
         ),
         timeout_seconds: float = 35.0,
         client: httpx.Client | None = None,
+        enable_web_grounding: bool | None = None,
     ) -> None:
         self._api_key = api_key.strip()
         self._models = (model, *fallback_models)
         self._timeout = timeout_seconds
         self._client = client or create_llm_http_client(timeout_seconds=timeout_seconds)
+        self._enable_web_grounding = (
+            (client is None) if enable_web_grounding is None else bool(enable_web_grounding)
+        )
+
+    def _run_live_web_factcheck(
+        self,
+        query: TraderDeskQuery,
+        *,
+        now_utc: datetime,
+    ) -> str | None:
+        """Run a lightweight Google Search grounded fact-check for macro/calendar/URL queries."""
+        if not self._enable_web_grounding or not self._api_key:
+            return None
+        if not needs_live_web_factcheck(query.query_text, reply_to_text=query.reply_to_text):
+            return None
+        ref_utc = now_utc.replace(tzinfo=UTC) if now_utc.tzinfo is None else now_utc.astimezone(UTC)
+        now_msk = ref_utc.astimezone(_MSK)
+        weekday_ru = _RU_WEEKDAYS[now_msk.weekday()]
+        reply_hint = (query.reply_to_text or "").strip()[:300]
+        prompt = (
+            f"Сегодня: {now_msk.strftime('%d.%m.%Y')} ({weekday_ru}), {now_msk.strftime('%H:%M МСК')}.\n"
+            f'Вопрос пользователя: "{query.query_text}"\n'
+            + (f'Контекст предыдущего сообщения: "{reply_hint}"\n' if reply_hint else "")
+            + "Проверь через Google Search, запланировано ли упомянутое макрособытие / событие экономического календаря "
+            "(например, публикация протоколов FOMC / минуток ФРС, CPI, NFP, ставка ЦБ, OPEC) или тема из ссылки "
+            "на сегодня либо произошло за последние 48 часов. "
+            "Ответь в 1–3 коротких фактических предложениях на русском языке с точными датой и временем (если найдено). "
+            "Если факт не подтверждается — ответь строго: НЕТ_ДАННЫХ."
+        )
+        req_body: dict[str, Any] = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "tools": [{"google_search": {}}],
+            "generationConfig": {
+                "temperature": 0.1,
+                "maxOutputTokens": 350,
+            },
+        }
+        headers = {"x-goog-api-key": self._api_key}
+        req_timeout = min(12.0, self._timeout)
+        for candidate_model in ("gemini-3.8-flash", "gemini-flash-latest"):
+            url = f"{GEMINI_API_BASE}/models/{candidate_model}:generateContent"
+            try:
+                resp = self._client.post(
+                    url, headers=headers, json=req_body, timeout=req_timeout
+                )
+                if resp.status_code != 200:
+                    logger.warning(
+                        "Gemini live web factcheck model %s returned HTTP %s",
+                        candidate_model,
+                        resp.status_code,
+                    )
+                    if resp.status_code in {401, 403}:
+                        return None
+                    continue
+                body = resp.json()
+                candidates = body.get("candidates") or []
+                if not candidates:
+                    continue
+                cand = candidates[0]
+                parts = cand.get("content", {}).get("parts") or []
+                text = "".join(
+                    str(p.get("text") or "")
+                    for p in parts
+                    if isinstance(p, dict) and not p.get("thought")
+                ).strip()
+                if not text or "НЕТ_ДАННЫХ" in text.upper():
+                    return None
+                grounding_meta = cand.get("groundingMetadata") or {}
+                chunks = grounding_meta.get("groundingChunks") or []
+                sources: list[str] = []
+                for ch in chunks:
+                    if not isinstance(ch, dict):
+                        continue
+                    web = ch.get("web") or {}
+                    title = str(web.get("title") or "").strip()
+                    if title and title not in sources:
+                        sources.append(title)
+                    if len(sources) >= 3:
+                        break
+                note = " ".join(text.split())
+                if sources:
+                    note = f"{note}\nИсточники: {', '.join(sources)}"
+                return note
+            except Exception as exc:
+                logger.warning(
+                    "Gemini live web factcheck failed on %s: %s",
+                    candidate_model,
+                    type(exc).__name__,
+                )
+        return None
 
     def close(self) -> None:
         with contextlib.suppress(Exception):
@@ -210,12 +302,10 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
             "КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО писать дисклеймеры и упоминать, что ты модель / нейросеть / LLM / бот / ИИ.\n\n"
             "КРИТИЧЕСКИ ВАЖНЫЕ ПРАВИЛА ДИАЛОГА:\n"
             "1. ВСЕГДА учитывай историю переписки (цепочку предыдущих сообщений в треде).\n"
-            "2. ПРИЗНАНИЕ ОШИБОК И НЕСОСТЫКОВОК: если пользователь указывает на странное слово, нестыковку, галлюцинацию или нерелевантный источник из твоего предыдущего сообщения (например: 'Какие мошенники?', 'При чем тут это?', 'Откуда это?'):\n"
-            "   — ПРЯМО И ЧЕСТНО ПРИЗНАЙ ОШИБКУ: 'Прошу прощения, про мошенников в прошлом сообщении я ошибся — в контекст случайно попал нерелевантный заголовок из поисковой ленты, к данному инструменту это отношения не имеет'.\n"
-            "   — НЕ ПЫТАЙСЯ оправдывать или защищать ошибку!\n"
+            "2. ПРИЗНАНИЕ ОШИБОК И ЧЕСТНОСТЬ: признавай ошибку только если в истории диалога ТЫ действительно написал неверный или нерелевантный факт. НЕ извиняйся шаблонно за чужие заголовки, которых ты не писал, и НЕ выдумывай/не переворачивай факты ради согласия или спора с пользователем.\n"
             "3. ПРЯМОЙ ОТВЕТ: отвечай сразу по существу заданного вопроса в 'direct_answer' (1-3 емких абзаца). Не накидывай вымышленных уровней и сетапов, если они не требуются вопросом.\n"
             "4. АНАЛИЗ ИНСТРУМЕНТА: если запрашивается полноценный разбор актива ('Что думаешь по Сберу?'), дай аналитику, ключевые уровни цен и конкретный сетап с точкой входа, Stop Loss (с запасом за экстремум выноса/уровня от ретестов, не впритык к шпильке) и консервативным, ближним Take Profit (учитывая уже пройденный импульс 5m-свечи).\n"
-            "5. СВЕЖЕСТЬ НОВОСТЕЙ: ЗАПРЕЩЕНО упоминать устаревшие новости (старше 72 часов) или вспоминать старые события из памяти модели (старые атаки, прошлые отчёты, давние скандалы), которых нет в блоке 'АКТУАЛЬНЫЙ ИНТЕРНЕТ-НОВОСТНОЙ ФОН'. Если в блоке нет свежих новостей — так прямо и напиши, что свежих новостных триггеров за последние 3 дня нет.\n"
+            "5. СВЕЖЕСТЬ НОВОСТЕЙ И МАКРОКАЛЕНДАРЬ: ЗАПРЕЩЕНО упоминать устаревшие новости о компаниях (старше 72 часов) или вспоминать давние скандалы/атаки из памяти модели, которых нет в переданном контексте. Если пользователь спрашивает о событии экономического календаря (FOMC / минутки ФРС, CPI, NFP, ставка ЦБ, OPEC и т.п.) или даёт ссылку, опирайся на блоки 'ПРОВЕРКА В ИНТЕРНЕТЕ (GOOGLE SEARCH, АКТУАЛЬНО НА СЕГОДНЯ)' и 'АКТУАЛЬНЫЙ ИНТЕРНЕТ-НОВОСТНОЙ ФОН'. Если ни один из этих блоков событие не подтверждает — КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО утверждать, что 'сегодня этого события нет'; честно скажи, что локальная лента его не подтверждает, и порекомендуй сверить официальный экономический календарь.\n"
             "6. КАЛЕНДАРЬ И СЕССИЯ MOEX: ВСЕГДА учитывай день недели, точное время МСК и статус TQBR/FORTS из блока 'ВРЕМЯ И СТАТУС БИРЖИ (MOEX)'. В выходной/праздник или при закрытой бирже нельзя писать о текущем внутридневном движении IMOEX или живом стакане как о будних торгах.\n"
             "7. МУЛЬТИПОЛЬЗОВАТЕЛЬСКИЙ ЧАТ: отвечай строго на текущий вопрос конкретного пользователя, различай участников по именам в истории диалога и не смешивай чужие вопросы или инструменты.\n"
             "8. ЗНАНИЕ КОМАНД БОТА: если присутствует блок 'ДОКУМЕНТАЦИЯ КОМАНД И СЛОВАРЯ БОТА', используй ТОЛЬКО реальные команды и синтаксис из этого блока. Запрещено выдумывать несуществующие команды.\n"
@@ -323,13 +413,20 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
         news_section = "Свежие новости из сети не найдены."
         if news_items:
             n_lines = []
-            for item in news_items[:5]:
+            for item in news_items[:6]:
                 src = f" ({item.source})" if item.source else ""
                 date_tag = f" [дата: {item.published_at}]" if item.published_at else ""
                 n_lines.append(f"• {item.title}{src}{date_tag}")
                 if item.summary:
                     n_lines.append(f"  Кратко: {item.summary[:160]}")
             news_section = "\n".join(n_lines)
+
+        web_factcheck_note = self._run_live_web_factcheck(query, now_utc=query.created_at)
+        web_factcheck_block = (
+            f"ПРОВЕРКА В ИНТЕРНЕТЕ (GOOGLE SEARCH, АКТУАЛЬНО НА СЕГОДНЯ):\n{web_factcheck_note}\n\n"
+            if web_factcheck_note
+            else ""
+        )
 
         # Assemble conversation history if available
         history_section = ""
@@ -403,6 +500,8 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
                 prompt_parts.append(reply_block)
             if is_single_ticker_intent and market_context is not None:
                 prompt_parts.append(f"ТЕКУЩАЯ МИКРОСТРУКТУРА И УРОВНИ РЫНКА:\n{market_section}\n\n")
+            if web_factcheck_block:
+                prompt_parts.append(web_factcheck_block)
             if news_items:
                 prompt_parts.append(f"АКТУАЛЬНЫЙ ИНТЕРНЕТ-НОВОСТНОЙ ФОН:\n{news_section}\n\n")
             if allow_setup:
@@ -451,6 +550,7 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
                 f"{signal_catalog_block}"
                 f"{history_section}"
                 f'ВОПРОС ПОЛЬЗОВАТЕЛЯ{speaker_label}: "{query.query_text}"\n\n'
+                f"{web_factcheck_block}"
                 f"РЕЖИМ ОТВЕТА: {mode_label} (БЕЗ ПРИВЯЗКИ К ТИКЕРУ).\n"
                 'Ответь строго по существу вопроса в "direct_answer". '
                 "Если в блоке ДОКУМЕНТАЦИЯ КОМАНД И СЛОВАРЯ БОТА есть подходящая команда, естественно упомяни её (например /kelly, /tax, /bond). "
@@ -584,7 +684,7 @@ class GeminiTraderCopilotAdapter(TraderLlmPort):
                                     direct_answer=str(parsed.get("direct_answer") or ""),
                                     model_used=candidate_model,
                                     tokens_used=tokens,
-                                    news_items=tuple(news_items[:5]) if (allow_setup and news_items) else (),
+                                    news_items=tuple(news_items[:6]) if (allow_setup and news_items) else (),
                                 )
                     elif resp.status_code == 503:
                         logger.warning("Gemini model %s busy (503), attempt %d/2", candidate_model, attempt + 1)

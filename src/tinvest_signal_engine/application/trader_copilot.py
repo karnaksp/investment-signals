@@ -12,9 +12,12 @@ from tinvest_signal_engine.domain.copilot_intent import (
     FUTURES_PREFIX_MAP,
     KNOWN_EQUITY_TICKERS,
     TICKER_PATTERNS,
+    build_copilot_news_search_query,
     classify_copilot_intent,
     extract_ticker_from_text,
+    extract_user_factcheck_query,
     format_matching_bot_commands_context,
+    is_global_macro_or_commodity_ticker,
     resolve_base_ticker,
 )
 from tinvest_signal_engine.domain.trader_copilot import (
@@ -102,8 +105,40 @@ class TraderLlmPort(Protocol):
     ) -> TraderCopilotResponse: ...
 
 
+_MACRO_SYNONYMS: tuple[str, ...] = ("fomc", "fed", "фрс", "минут", "протокол")
+_GLOBAL_MACRO_NEWS_FILTER: tuple[str, ...] = (
+    "fomc",
+    "фрс",
+    "fed",
+    "минут",
+    "протокол",
+    "cpi",
+    "nfp",
+    "цб",
+    "ставк",
+    "инфляц",
+    "опек",
+    "сырь",
+    "золот",
+    "серебр",
+    "нефт",
+    "газ",
+    "доллар",
+    "dxy",
+)
+
+
 def _norm_title_key(title: str) -> str:
     return re.sub(r"[^a-zа-яё0-9]+", " ", (title or "").lower()).strip()[:90]
+
+
+def _matches_factcheck_item(item: InternetNewsItem, keywords: Sequence[str]) -> bool:
+    blob = f"{item.title} {item.summary}".lower()
+    if any(kw in blob for kw in keywords):
+        return True
+    if any(syn in " ".join(keywords) for syn in _MACRO_SYNONYMS):
+        return any(syn in blob for syn in _MACRO_SYNONYMS)
+    return False
 
 
 def _merge_news_items(
@@ -198,36 +233,89 @@ class TraderCopilotUseCase:
                 logger.debug("Market overview fetch failed: %s", type(exc).__name__)
                 market_overview_summary = None
 
-        # 5. Strictly fresh news ONLY when relevant (RU NewsHub merged with Google News)
-        news_items: tuple[InternetNewsItem, ...] = ()
-        if decision.needs_ticker_news and ticker:
-            local_items: tuple[InternetNewsItem, ...] = ()
+        # 5. Strictly fresh news: fact-check user events/links first, then ticker/macro news
+        user_fact_query = extract_user_factcheck_query(
+            query.query_text, reply_to_text=query.reply_to_text
+        )
+        fact_local_items: list[InternetNewsItem] = []
+        fact_web_items: tuple[InternetNewsItem, ...] = ()
+        if user_fact_query:
+            try:
+                fact_web_items = tuple(self._news_search.search_news(user_fact_query, limit=4))
+            except Exception as exc:
+                logger.debug("User fact-check web search failed: %s", type(exc).__name__)
             if self._local_news is not None:
                 try:
-                    local_items = tuple(
+                    fact_kws = [w.lower() for w in re.findall(r"[A-Za-zА-Яа-яЁё0-9]{3,}", user_fact_query)]
+                    top_candidates = tuple(
+                        self._local_news.get_top_market_news(max_age_hours=36.0, limit=15)
+                    )
+                    for item in top_candidates:
+                        if _matches_factcheck_item(item, fact_kws):
+                            fact_local_items.append(item)
+                except Exception as exc:
+                    logger.debug("Local fact-check news lookup failed: %s", type(exc).__name__)
+
+        local_items: list[InternetNewsItem] = []
+        macro_items: list[InternetNewsItem] = []
+        web_items: tuple[InternetNewsItem, ...] = ()
+        news_items: tuple[InternetNewsItem, ...] = ()
+        if decision.needs_ticker_news and ticker:
+            if self._local_news is not None:
+                try:
+                    local_items.extend(
                         self._local_news.get_ticker_news(
-                            base_ticker or ticker,
+                            ticker,
                             max_age_hours=72.0,
                             limit=3,
                         )
                     )
+                    if base_ticker and base_ticker != ticker and len(local_items) < 3:
+                        local_items.extend(
+                            self._local_news.get_ticker_news(
+                                base_ticker,
+                                max_age_hours=72.0,
+                                limit=3,
+                            )
+                        )
                 except Exception as exc:
                     logger.debug("Local ticker news fetch failed: %s", type(exc).__name__)
-            web_items: tuple[InternetNewsItem, ...] = ()
+                if is_global_macro_or_commodity_ticker(ticker, base_ticker):
+                    try:
+                        top_macro = tuple(
+                            self._local_news.get_top_market_news(max_age_hours=36.0, limit=8)
+                        )
+                        for item in top_macro:
+                            blob = f"{item.title} {item.summary}".lower()
+                            if any(kw in blob for kw in _GLOBAL_MACRO_NEWS_FILTER):
+                                macro_items.append(item)
+                    except Exception as exc:
+                        logger.debug("Macro news fetch for commodity/FX failed: %s", type(exc).__name__)
             try:
-                search_name = COMPANY_SEARCH_NAMES.get(base_ticker or ticker, base_ticker or ticker)
-                search_query = f"{search_name} акции котировки новости МосБиржа"
+                search_query = build_copilot_news_search_query(ticker, base_ticker)
                 web_items = tuple(self._news_search.search_news(search_query, limit=4))
             except Exception as exc:
                 logger.debug("Internet news search failed: %s", type(exc).__name__)
-            news_items = _merge_news_items(local_items, web_items, limit=5)
+            news_items = _merge_news_items(
+                (*fact_local_items, *fact_web_items),
+                (*local_items, *macro_items, *web_items),
+                limit=6,
+            )
         elif decision.needs_market_overview and self._local_news is not None:
             try:
-                news_items = tuple(
+                overview_items = tuple(
                     self._local_news.get_top_market_news(max_age_hours=48.0, limit=5)
                 )
             except Exception as exc:
                 logger.debug("Top market news fetch failed: %s", type(exc).__name__)
+                overview_items = ()
+            news_items = _merge_news_items(
+                (*fact_local_items, *fact_web_items),
+                overview_items,
+                limit=6,
+            )
+        elif fact_local_items or fact_web_items:
+            news_items = _merge_news_items(fact_local_items, fact_web_items, limit=6)
 
         # 6. Gate personal portfolio context strictly to PORTFOLIO_QUESTION
         gated_desk_context = query.desk_context if decision.needs_portfolio_context else None
@@ -293,6 +381,6 @@ class TraderCopilotUseCase:
             news_items=news_items,
         )
         if response.news_catalysts and not response.news_items and news_items:
-            response = replace(response, news_items=tuple(news_items[:5]))
+            response = replace(response, news_items=tuple(news_items[:6]))
 
         return response, (market_context if ticker else None)

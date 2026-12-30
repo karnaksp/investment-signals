@@ -82,16 +82,60 @@ class GoogleNewsRssSearchAdapter(InternetNewsSearchPort):
 
         effective_q = clean_q if "when:" in clean_q.lower() else f"{clean_q} when:3d"
         encoded_q = urllib.parse.quote_plus(effective_q)
-        url = f"https://news.google.com/rss/search?q={encoded_q}&hl=ru&gl=RU&ceid=RU:ru"
+        ru_url = f"https://news.google.com/rss/search?q={encoded_q}&hl=ru&gl=RU&ceid=RU:ru"
 
+        ru_items: tuple[InternetNewsItem, ...] = ()
         try:
-            resp = self._client.get(url)
+            resp = self._client.get(ru_url)
             if resp.status_code == 200:
-                items = self._parse_rss_items(resp.content, limit=limit)
-                if items:
-                    return items
+                ru_items = self._parse_rss_items(resp.content, limit=limit)
         except Exception as ex:
-            logger.warning("Google News RSS search failed for query '%s': %s", clean_q, ex)
+            logger.warning("Google News RSS (RU) search failed for query '%s': %s", clean_q, ex)
+
+        q_low = clean_q.lower()
+        needs_en = len(ru_items) < min(limit, 2) or any(
+            kw in q_low
+            for kw in (
+                "fomc",
+                "fed",
+                "minutes",
+                "silver",
+                "gold",
+                "xag",
+                "xau",
+                "brent",
+                "opec",
+                "cpi",
+                "nfp",
+                "henry hub",
+                "фрс",
+                "минутки",
+                "серебро",
+                "золото",
+            )
+        )
+        en_items: tuple[InternetNewsItem, ...] = ()
+        if needs_en:
+            en_url = f"https://news.google.com/rss/search?q={encoded_q}&hl=en-US&gl=US&ceid=US:en"
+            try:
+                resp_en = self._client.get(en_url)
+                if resp_en.status_code == 200:
+                    en_items = self._parse_rss_items(resp_en.content, limit=limit)
+            except Exception as ex:
+                logger.warning("Google News RSS (EN) search failed for query '%s': %s", clean_q, ex)
+
+        if ru_items or en_items:
+            merged: list[InternetNewsItem] = []
+            seen: set[str] = set()
+            for item in (*ru_items, *en_items):
+                key = re.sub(r"[^a-zа-яё0-9]+", " ", item.title.lower()).strip()[:90]
+                if not key or key in seen:
+                    continue
+                seen.add(key)
+                merged.append(item)
+                if len(merged) >= limit:
+                    break
+            return tuple(merged)
 
         # Fallback to general RBC RSS if query search failed or had no fresh hits
         return self._fetch_rbc_fallback(clean_q, limit=limit)
