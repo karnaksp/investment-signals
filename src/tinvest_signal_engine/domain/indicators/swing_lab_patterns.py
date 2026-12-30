@@ -39413,6 +39413,236 @@ def _wsq_lkrt_131(bars: Sequence[DailyBar], window: int) -> float | None:
     return _lkurt_131([_wsq_val_127(b) for b in bars[-window:]]) if len(bars) >= window else None
 
 
+def _median_132(xs_sorted: Sequence[float]) -> float:
+    n = len(xs_sorted)
+    if n == 0:
+        return 0.0
+    m = n // 2
+    return xs_sorted[m] if (n % 2 == 1) else 0.5 * (xs_sorted[m - 1] + xs_sorted[m])
+
+
+def _gini_md_132(vals: Sequence[float]) -> float:
+    n = len(vals)
+    if n < 2:
+        return 0.0
+    xs = sorted(vals)
+    s = sum((2 * i - n + 1) * v for i, v in enumerate(xs))
+    return (2.0 * s) / (n * (n - 1))
+
+
+def _theil_sen_slope_132(vals: Sequence[float]) -> float:
+    n = len(vals)
+    if n < 2:
+        return 0.0
+    slopes = [(vals[j] - vals[i]) / (j - i) for i in range(n) for j in range(i + 1, n)]
+    slopes.sort()
+    return _median_132(slopes)
+
+
+def _kt_curv_132(vals: Sequence[float]) -> float | None:
+    n = len(vals)
+    if n < 8:
+        return None
+    h = n // 2
+    rng = max(vals) - min(vals)
+    s1 = _theil_sen_slope_132(vals[:h])
+    s2 = _theil_sen_slope_132(vals[h:])
+    return (s2 - s1) * h / (rng + 1e-6)
+
+
+def _shrt_ktcv_132(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _kt_curv_132([_shrt_val_129(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def _lcv_132(vals: Sequence[float]) -> float | None:
+    n = len(vals)
+    if n < 6:
+        return None
+    l2 = 0.5 * _gini_md_132(vals)
+    mab = sum(abs(v) for v in vals) / n
+    return l2 / (mab + 1e-6)
+
+
+def _clmd_lcv_132(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _lcv_132([_clmd_val_131(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def _d2_rough_132(vals: Sequence[float]) -> float | None:
+    n = len(vals)
+    if n < 6:
+        return None
+    d1 = sorted(abs(vals[i] - vals[i - 1]) for i in range(1, n))
+    d2 = sorted(abs(vals[i] - 2.0 * vals[i - 1] + vals[i - 2]) for i in range(2, n))
+    m1 = _median_132(d1)
+    m2 = _median_132(d2)
+    return math.log((m2 + 1e-5) / (m1 + 1e-5))
+
+
+def _shrt_d2rf_132(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _d2_rough_132([_shrt_val_129(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def detect_swing_shrt_ktcv_12_ge90_out_red_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a red outside bar under Kendall-Theil curvature(shrt, 12) >= +0.90 (TQBR).
+
+    Iter 132 (exact 570-AP CD5, brand-new Kendall-Theil curvature ktcv, max|r|=0.150):
+    n=296(T=69, mo=39), WR=58.45%, +0.963%, PF=1.87, tr=+0.985, oo=+0.930(58.0%, PF=1.75),
+    H=(+0.95,+0.97), sh=0.027, psh=0.051, ovA=0.446, ovD=0.443, uqA=164/+0.547%, tCl=+2.73,
+    dSR=+0.013, ctrl=2/2, PLAT=4(6)/9, FINE=7(9)/9 (+0.72..+1.07%), all 4/4y>+0.14%,
+    7/8 stresses (all 8 AP/aP).
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last, p1 = wb[-1], wb[-2]
+    if last.high <= last.low or last.close >= last.open:
+        return None
+    if not (last.high > p1.high and last.low < p1.low):
+        return None
+    fv = _shrt_ktcv_132(wb, 12)
+    if fv is None or not math.isfinite(fv) or fv < 0.90:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_shrt_ktcv_12_ge90_out_red_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Кривизна Кендалла–Тейла отн. нижней тени/тела 12д (shrt_ktcv = {fv:+.2f} ≥ +0.90)",
+            "Красный внешний бар (TQBR, шорт)",
+        ),
+    )
+
+
+def detect_swing_clmd_lcv_12_le21_rc90_dry90_mstar_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a quiet morning star under RC90, DRY90 & Hosking sample L-CV(clmd, 12) <= 0.21 (TQBR).
+
+    Iter 132 (exact 570-AP CD5, brand-new Hosking sample L-CV t2, max|r|=0.451):
+    n=28(T=24, mo=18), WR=64.29%, +1.405%, PF=2.27, tr=+1.435, oo=+1.366(66.7%, PF=2.20),
+    H=(+1.83,+0.98), sh=0.071, psh=0.098, ovA=0.429, ovD=0.429, uqA=16/+1.106%, tCl=+1.81,
+    dSR=+0.006, ctrl=4/4, PLAT=4(18)/27, FINE=5(7)/9 (w11/w12/w13 all AP +1.30..+1.78%),
+    all 3/3y>+0.81%, 6/8 stresses (730:aP).
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last, p1, p2 = wb[-1], wb[-2], wb[-3]
+    if last.high <= last.low or last.close <= last.open:
+        return None
+    p2_rng = p2.high - p2.low
+    p1_rng = p1.high - p1.low
+    p2_body = abs(p2.close - p2.open)
+    p1_body = abs(p1.close - p1.open)
+    p2_mid = 0.5 * (p2.open + p2.close)
+    if not (
+        p2.close < p2.open
+        and p2_rng > 0.0
+        and p2_body / p2_rng >= 0.45
+        and p1_rng > 0.0
+        and p1_body / p1_rng <= 0.35
+        and last.close > p2_mid
+    ):
+        return None
+    rc = _range_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if rc is None or rc > 0.90 or vr is None or vr > 0.90:
+        return None
+    fv = _clmd_lcv_132(wb, 12)
+    if fv is None or not math.isfinite(fv) or fv > 0.21:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_clmd_lcv_12_le21_rc90_dry90_mstar_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Коэф. L-вариации Хоскинга эксцентриситета закрытия 12д (clmd_lcv = {fv:.2f} ≤ 0.21) и сжатие rc={rc:.2f} ≤ 0.90",
+            f"Тихая утренняя звезда на объёме (vr={vr:.2f}× ≤ 0.90×, TQBR, лонг)",
+        ),
+    )
+
+
+def detect_swing_shrt_d2rf_8_le25_dry105_out_red_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a red outside bar (vol <= 1.05x) under 2nd-diff roughness(shrt, 8) <= 0.25 (OKX3).
+
+    Strictly ``_SPBDMFUT`` + ``_is_crypto_perp``, non-gap, OKXEQ:0.
+    Iter 132 (exact 570-AP CD5, brand-new 2nd-difference roughness d2rf, max|r|=0.252):
+    n=29(T=5, mo=18), WR=72.41%, +2.141%, PF=2.94, tr=+1.265, oo=+3.381(75.0%, PF=4.71),
+    H=(+0.87,+3.33), sh=0.379, psh=0.403, ovD=0.414, ovA=0.621, uqA=11/+1.636%, uqD=17/+0.805%,
+    tCl=+1.60, ctrl=3/3, PLAT=3(6)/9, FINE=7(8)/9 (+0.86..+2.24%), LOO=3(4)/5, 7/8 stresses
+    (all 8 AP/aP, caveat: 2023=-0.858%, dSR=-0.002).
+    """
+    if not bars or not instrument_id.upper().endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    ws = bars[-120:]
+    if len(ws) < 35:
+        return None
+    last, p1 = ws[-1], ws[-2]
+    if last.high <= last.low or last.close >= last.open:
+        return None
+    if not (last.high > p1.high and last.low < p1.low):
+        return None
+    vr = _vol_ratio_20(ws)
+    if vr is None or vr > 1.05:
+        return None
+    fv = _shrt_d2rf_132(ws, 8)
+    if fv is None or not math.isfinite(fv) or fv > 0.25:
+        return None
+    atr14 = compute_daily_atr(ws[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_shrt_d2rf_8_le25_dry105_out_red_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Шероховатость 2-й разности отн. нижней тени/тела 8д (shrt_d2rf = {fv:+.2f} ≤ +0.25)",
+            f"Красный внешний бар на объёме (vr={vr:.2f}× ≤ 1.05×, крипто 24/7, шорт)",
+        ),
+    )
+
+
 def detect_swing_abdr_hfd4_12_le176_gc85_dry90_brk5_red_short(
     ticker: str,
     instrument_id: str,
@@ -40676,6 +40906,9 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_abdr_hfd4_12_le176_gc85_dry90_brk5_red_short",
         "swing_clmd_kel_12_lem41_gc85_dry90_sweep10_red_short",
         "swing_wsq_lkrt_20_lem11_dry95_out_grn_crypto_long",
+        "swing_shrt_ktcv_12_ge90_out_red_short",
+        "swing_clmd_lcv_12_le21_rc90_dry90_mstar_long",
+        "swing_shrt_d2rf_8_le25_dry105_out_red_crypto_short",
     }
 )
 
@@ -41170,6 +41403,9 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_abdr_hfd4_12_le176_gc85_dry90_brk5_red_short,
     detect_swing_clmd_kel_12_lem41_gc85_dry90_sweep10_red_short,
     detect_swing_wsq_lkrt_20_lem11_dry95_out_grn_crypto_long,
+    detect_swing_shrt_ktcv_12_ge90_out_red_short,
+    detect_swing_clmd_lcv_12_le21_rc90_dry90_mstar_long,
+    detect_swing_shrt_d2rf_8_le25_dry105_out_red_crypto_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
