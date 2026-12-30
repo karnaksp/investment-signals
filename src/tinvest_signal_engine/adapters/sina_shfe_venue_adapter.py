@@ -155,7 +155,7 @@ def _resolve_sina_proxy_url(explicit_proxy: str | None = None) -> str | None:
     if explicit_proxy is not None:
         cleaned = explicit_proxy.strip()
         return cleaned or None
-    for env_name in ("SINA_SHFE_HTTPS_PROXY", "TELEGRAM_HTTPS_PROXY"):
+    for env_name in ("SINA_SHFE_HTTPS_PROXY", "TELEGRAM_HTTPS_PROXY", "HTTPS_PROXY"):
         val = os.getenv(env_name, "").strip()
         if val:
             return val

@@ -289,7 +289,11 @@ def test_badge_renders_new_venues_cleanly() -> None:
 def test_resolve_sina_proxy_url_precedence(monkeypatch) -> None:
     monkeypatch.delenv("SINA_SHFE_HTTPS_PROXY", raising=False)
     monkeypatch.delenv("TELEGRAM_HTTPS_PROXY", raising=False)
+    monkeypatch.delenv("HTTPS_PROXY", raising=False)
     assert _resolve_sina_proxy_url() is None
+
+    monkeypatch.setenv("HTTPS_PROXY", "http://std-proxy.local:3128")
+    assert _resolve_sina_proxy_url() == "http://std-proxy.local:3128"
 
     monkeypatch.setenv("TELEGRAM_HTTPS_PROXY", "http://tg-proxy.local:8080")
     assert _resolve_sina_proxy_url() == "http://tg-proxy.local:8080"
