@@ -204,6 +204,8 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
         last_tick_at: datetime | None = None
         change_pct: float | None = None
         change_5m_pct: float | None = None
+        change_30m_pct: float | None = None
+        change_60m_pct: float | None = None
         pdh: float | None = None
         pdl: float | None = None
         prev_close: float | None = None
@@ -287,6 +289,16 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
                         cand_px = float(rec["last"])
                         if cand_px > 0:
                             last_price = cand_px
+                    ref_px = last_price or (
+                        float(rec["last"]) if rec.get("last") and float(rec["last"]) > 0 else None
+                    )
+                    if ref_px is not None and ref_px > 0:
+                        px_30m = float(rec.get("px_30m_ago") or 0.0)
+                        if px_30m > 0:
+                            change_30m_pct = round((ref_px / px_30m - 1.0) * 100.0, 2)
+                        px_60m = float(rec.get("px_60m_ago") or 0.0)
+                        if px_60m > 0:
+                            change_60m_pct = round((ref_px / px_60m - 1.0) * 100.0, 2)
             l_hit = lookup_moex_record(clean_ticker, moex_levels)
             if l_hit is not None and isinstance(l_hit[1], dict):
                 lrec = l_hit[1]
@@ -393,6 +405,8 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
             volume_24h=volume,
             change_pct=change_pct,
             change_5m_pct=change_5m_pct,
+            change_30m_pct=change_30m_pct,
+            change_60m_pct=change_60m_pct,
             pdh=pdh,
             pdl=pdl,
             prev_close=prev_close,

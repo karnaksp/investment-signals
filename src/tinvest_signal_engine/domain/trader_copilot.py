@@ -208,6 +208,8 @@ class MarketContextSnapshot:
     volume_24h: float | None = None
     change_pct: float | None = None
     change_5m_pct: float | None = None
+    change_30m_pct: float | None = None
+    change_60m_pct: float | None = None
     pdh: float | None = None
     pdl: float | None = None
     prev_close: float | None = None
@@ -230,6 +232,8 @@ class MarketContextSnapshot:
             "volume_24h": self.volume_24h,
             "change_pct": self.change_pct,
             "change_5m_pct": self.change_5m_pct,
+            "change_30m_pct": self.change_30m_pct,
+            "change_60m_pct": self.change_60m_pct,
             "pdh": self.pdh,
             "pdl": self.pdl,
             "prev_close": self.prev_close,

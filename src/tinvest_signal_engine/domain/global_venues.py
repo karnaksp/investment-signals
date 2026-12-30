@@ -1174,7 +1174,12 @@ GLOBAL_CROSS_MARKET_TRUTH_RULE_RU = (
     "(SHFE юань/г, INE юань/барр., TOCOM иена/г, MOEX ₽ vs $) и разные сроки экспирации фьючерсов как ценовой спред.\n"
     "3. ЗАПРЕТ НА ВЫДУМЫВАНИЕ И ДОМЫСЛЫ: опирайся ТОЛЬКО на факты, котировки, даты, OI, дельту и новости из переданного контекста. "
     "Если площадка закрыта, данные устарели или чего-то нет в контексте — прямо укажи это («биржа закрыта» / «данных нет»). "
-    "НИКОГДА не сочиняй цифры, спреды, причины, новости или события."
+    "НИКОГДА не сочиняй цифры, спреды, причины, новости или события.\n"
+    "4. РАЗНЫЕ БАЗЫ СУТОЧНЫХ % И ТЕКУЩИЙ ИМПУЛЬС: суточные проценты разных площадок считаются от РАЗНЫХ точек отсчёта "
+    "(OKX = скользящие 24ч, Hyperliquid = 00:00 UTC, COMEX/NYMEX = US settlement, MOEX = закрытие 23:50 МСК). "
+    "КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО вычитать суточные % разных бирж и называть разницу «раскорреляцией» или «перекосом». "
+    "Не путай отрицательный суточный/24ч % с текущим внутридневным движением: если импульс за 5м/30м/60м или живая дельта "
+    "ленты положительные, прямо говори, что актив сейчас растёт/отскакивает внутри дня на фоне отрицательной суточной базы."
 )
 
 
@@ -1485,6 +1490,11 @@ def _format_oi_part(q: ExternalVenueQuote, *, include_usd: bool = True) -> str:
     return ""
 
 
+_PERP_24H_CHANGE_VENUES: frozenset[str] = frozenset(
+    {"OKX", "BINANCE", "BYBIT", "HYPERLIQUID", "OSTIUM"}
+)
+
+
 def format_global_venue_context_for_copilot(
     quotes: Sequence[ExternalVenueQuote],
     moex_prices: Mapping[str, Mapping[str, float]],
@@ -1555,13 +1565,15 @@ def format_global_venue_context_for_copilot(
     parts: list[str] = [
         f"Ведущий мировой центр сейчас: {center_label}. "
         "Сырьевые фьючерсы MOEX следуют за ведущими зарубежными площадками; OI на MOEX вторичен.",
-        "Мировые площадки ([LIVE]/[24/7] — торги идут; [ЗАКРЫТО]/[ВЫХОДНОЙ]/[УСТАРЕЛО] — пред. цена, НЕ арбитраж к MOEX):",
+        "Мировые площадки ([LIVE]/[24/7] — торги идут; [ЗАКРЫТО]/[ВЫХОДНОЙ]/[УСТАРЕЛО] — пред. цена, НЕ арбитраж к MOEX; "
+        "базы суточных % разные: 24ч ≠ сессия, не вычитать как раскорреляцию):",
     ]
     for q in chosen:
         is_live, session_tag = classify_external_quote_session_ru(q, now_utc)
         bits = [f"{q.venue} {q.symbol}={_fmt_price(q.price)} [{session_tag}]"]
         if q.change_pct is not None:
-            bits.append(_fmt_pct(q.change_pct))
+            pct_prefix = "24ч:" if q.venue.upper() in _PERP_24H_CHANGE_VENUES else "сессия:"
+            bits.append(f"{pct_prefix}{_fmt_pct(q.change_pct)}")
         if q.postmarket_price:
             bits.append(f"Post={_fmt_price(q.postmarket_price)}")
         elif q.premarket_price:
@@ -1594,9 +1606,6 @@ def format_global_venue_context_for_copilot(
             ):
                 bps = ((local_hit[1] - q.price) / q.price) * 10_000.0
                 bits.append(f"MOEX {local_hit[0]} Δ={_fmt_bps(bps)}")
-            elif local_hit is not None and local_hit[2] is not None and q.change_pct is not None:
-                gap_pct = q.change_pct - local_hit[2]
-                bits.append(f"MOEX {local_hit[0]} Δ%={_fmt_pct(gap_pct)}")
         parts.append("• " + " ".join(bits))
 
     text = "\n".join(parts)

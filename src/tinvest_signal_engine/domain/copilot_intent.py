@@ -879,6 +879,12 @@ def format_matching_bot_commands_context(
     return text
 
 
+_CONVERSATION_OBJECTION_RE = re.compile(
+    r"^(?:там\s+нет|нет\s+расхожден|не\s+вижу|а\s+почему|но\s+ведь|подожди|не\s+согласен|не\s+правда|не\s+так|он\s+же|она\s+же|цена\s+же)",
+    re.IGNORECASE,
+)
+
+
 def classify_copilot_intent(
     query_text: str,
     *,
@@ -1055,6 +1061,29 @@ def classify_copilot_intent(
             allow_trade_setup_sections=not is_conceptual_query,
             needs_signal_catalog=needs_catalog,
         )
+
+    # Case E2: Short non-reply objection continuing the recent ticker conversation
+    if (
+        not has_reply
+        and query_ticker is None
+        and dialogue_history_texts
+        and _CONVERSATION_OBJECTION_RE.search(q_raw)
+    ):
+        for hist_text in reversed(dialogue_history_texts):
+            hist_ticker = extract_ticker_from_text(hist_text)
+            if hist_ticker:
+                return CopilotRoutingDecision(
+                    intent_kind=CopilotIntentKind.FOLLOWUP_ON_MESSAGE,
+                    target_ticker=hist_ticker,
+                    matched_commands=(),
+                    needs_live_market_quote=True,
+                    needs_market_overview=False,
+                    needs_ticker_news=False,
+                    needs_portfolio_context=False,
+                    needs_command_docs=False,
+                    allow_trade_setup_sections=False,
+                    needs_signal_catalog=needs_catalog,
+                )
 
     # Case F: General / conceptual fallback (zero unrelated ticker/portfolio bleed)
     return CopilotRoutingDecision(
