@@ -39540,6 +39540,186 @@ def _bpr_spcv_133(bars: Sequence[DailyBar], window: int) -> float | None:
     return _spcv_133([_bpr_val_126(b) for b in bars[-window:]]) if len(bars) >= window else None
 
 
+def _bpr_val_134(b: DailyBar) -> float:
+    r = b.high - b.low
+    return ((0.5 * (b.open + b.close) - b.low) / r) if r > 0.0 else 0.0
+
+
+def _swk_val_134(b: DailyBar) -> float:
+    r = b.high - b.low
+    if r <= 0.0:
+        return 0.0
+    lw = (min(b.open, b.close) - b.low) / r
+    uw = (b.high - max(b.open, b.close)) / r
+    return ((b.close - b.open) / r) * (lw - uw)
+
+
+def _blsr_134(vals: Sequence[float]) -> float | None:
+    """Bickel-Lehmann upper/lower quantile spread ratio: log((q85-q50+0.02)/(q50-q15+0.02))."""
+    if len(vals) < 8:
+        return None
+    sv = sorted(vals)
+    q15 = _quantile_127(sv, 0.15)
+    q50 = _quantile_127(sv, 0.50)
+    q85 = _quantile_127(sv, 0.85)
+    up = max(0.0, q85 - q50)
+    dn = max(0.0, q50 - q15)
+    if up + dn <= 1e-6:
+        return None
+    return max(-4.0, min(4.0, math.log((up + 0.02) / (dn + 0.02))))
+
+
+def _bpr_blsr_134(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _blsr_134([_bpr_val_134(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def _spearman_corr_134(xs: Sequence[float], ys: Sequence[float]) -> float | None:
+    n = len(xs)
+    if n < 5:
+        return None
+    rx = _avg_ranks_127(xs)
+    ry = _avg_ranks_127(ys)
+    mx = sum(rx) / n
+    my = sum(ry) / n
+    num = sum((a - mx) * (b - my) for a, b in zip(rx, ry, strict=True))
+    dx = sum((a - mx) * (a - mx) for a in rx)
+    dy = sum((b - my) * (b - my) for b in ry)
+    den = math.sqrt(dx * dy)
+    if den <= 1e-12:
+        return None
+    return num / den
+
+
+def _racd_134(vals: Sequence[float]) -> float | None:
+    """Rolling Spearman rank-autocorrelation difference: AC_rank(1) - AC_rank(3)."""
+    if len(vals) < 8:
+        return None
+    ac1 = _spearman_corr_134(vals[1:], vals[:-1])
+    ac3 = _spearman_corr_134(vals[3:], vals[:-3])
+    if ac1 is None or ac3 is None:
+        return None
+    return ac1 - ac3
+
+
+def _swk_racd_134(bars: Sequence[DailyBar], window: int) -> float | None:
+    return _racd_134([_swk_val_134(b) for b in bars[-window:]]) if len(bars) >= window else None
+
+
+def detect_swing_bpr_blsr_12_ge59_dry80_mstar_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a quiet morning star under DRY80 & Bickel-Lehmann spread ratio(bpr, 12) >= +0.59 (TQBR).
+
+    Iter 134 (exact 575-AP CD5, brand-new Bickel-Lehmann quantile spread ratio blsr):
+    n=60(T=42, mo=28), WR=61.67%, +1.306%, PF=2.25, tr=+1.704, oo=+0.711(54.2%, PF=1.70),
+    H=(+1.37,+1.24), sh=0.067, psh=0.084, ovA=0.450, ovD=0.433, uqA=33/+0.739, uqD=34/+0.784,
+    tCl=+2.02, dSR=+0.014, dDD=+0.00pp, ctrl=3/3, PLAT=4(8)/9, FINE=4(8)/9 (all 9/9 >= +0.48%),
+    all 4/4y >= +0.725% (23:+2.61, 24:+1.54, 25:+0.98, 26:+0.73), 5/8 AP (all 8 AP/aP!).
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last, p1, p2 = wb[-1], wb[-2], wb[-3]
+    if last.high <= last.low or last.close <= last.open:
+        return None
+    p2_rng = p2.high - p2.low
+    p1_rng = p1.high - p1.low
+    p2_body = abs(p2.close - p2.open)
+    p1_body = abs(p1.close - p1.open)
+    p2_mid = 0.5 * (p2.open + p2.close)
+    if not (
+        p2.close < p2.open
+        and p2_rng > 0.0
+        and p2_body / p2_rng >= 0.45
+        and p1_rng > 0.0
+        and p1_body / p1_rng <= 0.35
+        and last.close > p2_mid
+    ):
+        return None
+    vr = _vol_ratio_20(wb)
+    if vr is None or vr > 0.80:
+        return None
+    fv = _bpr_blsr_134(wb, 12)
+    if fv is None or not math.isfinite(fv) or fv < 0.59:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_bpr_blsr_12_ge59_dry80_mstar_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Квантильная асимметрия разброса Бикеля–Лемана центра тела 12д (bpr_blsr = {fv:+.2f} ≥ +0.59)",
+            f"Тихая утренняя звезда на объёме (vr={vr:.2f}× ≤ 0.80×, TQBR, лонг)",
+        ),
+    )
+
+
+def detect_swing_swk_racd_12_ge64_dry85_doji30_r5p_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a quiet doji after 5d rally under DRY85 & Spearman rank-AC diff(swk, 12) >= +0.64 (OKX3).
+
+    Strictly ``_SPBDMFUT`` + ``_is_crypto_perp``, non-gap, OKXEQ:0.
+    Iter 134 (exact 575-AP CD5, brand-new crypto-adapted rank-AC diff racd, max|r|=0.106):
+    n=36(T=5, mo=23), WR=58.33%, +0.994%, PF=1.66, tr=+0.620, oo=+1.517(66.7%, PF=2.24),
+    H=(+0.45,+1.54), sh=0.417, psh=0.340, ovD=0.444, ovA=0.694, uqA=11/+0.131, tCl=+0.86,
+    ctrl=3/3, PLAT=5(6)/9, FINE=8(9)/9 (all 9/9 +0.91..+1.98%), LOO=4(4)/5, 6/8 AP
+    (caveat: 2023=-2.26%, 2024..2026=+1.23..+1.86%, dSR=-0.055).
+    """
+    if not bars or not instrument_id.upper().endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    ws = bars[-120:]
+    if len(ws) < 35:
+        return None
+    last = ws[-1]
+    rng = last.high - last.low
+    if rng <= 0.0:
+        return None
+    bf = abs(last.close - last.open) / rng
+    if not (bf <= 0.30 and (last.close - ws[-6].close) > 0.0):
+        return None
+    vr = _vol_ratio_20(ws)
+    if vr is None or vr > 0.85:
+        return None
+    fv = _swk_racd_134(ws, 12)
+    if fv is None or not math.isfinite(fv) or fv < 0.64:
+        return None
+    atr14 = compute_daily_atr(ws[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_swk_racd_12_ge64_dry85_doji30_r5p_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Разность ранговых автокорреляций Спирмена AC₁−AC₃ знаковой асимметрии теней 12д (swk_racd = {fv:+.2f} ≥ +0.64)",
+            f"Тихий доджи после 5д роста на объёме (vr={vr:.2f}× ≤ 0.85×, крипто 24/7, шорт)",
+        ),
+    )
+
+
 def detect_swing_hlmx_d2rf_25_ge79_rc90_dry90_nr7_grn_long(
     ticker: str,
     instrument_id: str,
@@ -41083,6 +41263,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_shrt_d2rf_8_le25_dry105_out_red_crypto_short",
         "swing_hlmx_d2rf_25_ge79_rc90_dry90_nr7_grn_long",
         "swing_oi_lsp60_p100_bpr_spcv_20_lem135_2grn_red_short",
+        "swing_bpr_blsr_12_ge59_dry80_mstar_long",
+        "swing_swk_racd_12_ge64_dry85_doji30_r5p_crypto_short",
     }
 )
 
@@ -41581,6 +41763,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_clmd_lcv_12_le21_rc90_dry90_mstar_long,
     detect_swing_shrt_d2rf_8_le25_dry105_out_red_crypto_short,
     detect_swing_hlmx_d2rf_25_ge79_rc90_dry90_nr7_grn_long,
+    detect_swing_bpr_blsr_12_ge59_dry80_mstar_long,
+    detect_swing_swk_racd_12_ge64_dry85_doji30_r5p_crypto_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
