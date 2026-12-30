@@ -734,6 +734,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_abdr_hfd4_12_le176_gc85_dry90_brk5_red_short",
         "swing_clmd_kel_12_lem41_gc85_dry90_sweep10_red_short",
         "swing_wsq_lkrt_20_lem11_dry95_out_grn_crypto_long",
+        "swing_shrt_ktcv_12_ge90_out_red_short",
+        "swing_clmd_lcv_12_le21_rc90_dry90_mstar_long",
+        "swing_shrt_d2rf_8_le25_dry105_out_red_crypto_short",
     }
     | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
@@ -1348,6 +1351,9 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_abdr_hfd4_12_le176_gc85_dry90_brk5_red_short": "Спред Abdi–Ranaldo (фрактальная разм. Хигучи k=4, 12д, ≤1.76) × GC85 + DRY90 + пробой 5д мин. (TQBR, шорт)",
     "swing_clmd_kel_12_lem41_gc85_dry90_sweep10_red_short": "Эксцентриситет закрытия (асимметрия Келли, 12д, ≤−0.41) × GC85 + DRY90 + ложный вынос 10д (TQBR, шорт)",
     "swing_wsq_lkrt_20_lem11_dry95_out_grn_crypto_long": "L-эксцесс доминир. теней² (20д, ≤−0.11) + DRY95 + зелёный внешний бар, крипто (лонг)",
+    "swing_shrt_ktcv_12_ge90_out_red_short": "Кривизна Кендалла–Тейла нижн. тени/тела (12д, ≥+0.90) + красный внешний бар (TQBR, шорт)",
+    "swing_clmd_lcv_12_le21_rc90_dry90_mstar_long": "L-CV Хоскинга эксцентриситета закрытия (12д, ≤0.21) × RC90 + DRY90 + утренняя звезда (TQBR, лонг)",
+    "swing_shrt_d2rf_8_le25_dry105_out_red_crypto_short": "Шероховатость 2-й разн. нижн. тени/тела (8д, ≤+0.25) + DRY105 + красный внешний бар, крипто (шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
