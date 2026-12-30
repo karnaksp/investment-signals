@@ -544,6 +544,7 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "r2flv25_fmx_ewbnkt217_all6_1410_airup45_cont_long",
         "pdfhv25_fsv_hlwebd415_nofx4_1740_airup45_cont_long",
         "pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long",
+        "pdefbnk_fri_hlmeix1905_nofx4_1300_airdn45_cont_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -3186,6 +3187,7 @@ def evaluate_alpha_lab_iter5_5m_universe(
     detections.extend(evaluate_r2flv25_fmx_ewbnkt217_all6_1410_airup45_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_pdfhv25_fsv_hlwebd415_nofx4_1740_airup45_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_pdefbnk_fri_hlmeix1905_nofx4_1300_airdn45_cont_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
 
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -81407,4 +81409,112 @@ def evaluate_pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long_universe(
         allowed_roots=("GD", "MX", "RI", "SV"),
         reason_prefix="17:30 МСК NOFX4 prev MCELLIP13 Elliptic-F E_OIL−E_DOM",
         horizon_note="откат (лонг, 60м до 18:30; DIR_EMPTY 0r, y3=True, 4/4 BR+, 4/4 CTRL, ttl=5:+21.7, CH A=90.0% R=100.0%)",
+        sz_fn=lambda d: _compute_r2_e_sec_minus_froot_from_fn_142(
+            bars_by_inst,
+            d,
+            1050,
+            _ALPHA_LAB_E_MET_TQBR,
+            _mckmrs_from_rets,
+            target_root="SV",
+            min_members=3,
+        ),
+        sz_op_ge=True,
+        sz_thr=0.12887,
+        sz_label="r2_EF_met_minus_f_sv_mckmrs",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Iteration 193 — 1 zero-weight CH-5m-verified 0%-overlap 4/4-CTRL detector
+# from Probe-193 (weibln/benkth/lomxef/ricecs/genext/burras) + #527 sizing:
+#   - #528 pdefbnk_fri_hlmeix1905_nofx4_1300_airdn45_cont_short
+#          (Meixner M_19 + GEV-Arctan odd warp on causal high-low range dev,
+#           FU 11:00->13:00 NOFX4 DN45 cont short, native h=120m, EX_U 41/41!)
+# ---------------------------------------------------------------------------
+
+
+def _meix_19_193(u: float) -> float:
+    """Discrete Meixner polynomial M_19(18*u; b=4.6, c=0.45) with exponential damping."""
+    x, b, c = 18.0 * u, 4.6, 0.45
+    p0, p1 = 1.0, 1.0 + x * (1.0 - 1.0 / c) / b
+    for k in range(1, 19):
+        p0, p1 = p1, ((k + (k + b) * c + (c - 1.0) * x) * p1 - k * p0) / ((k + b) * c)
+    return p1 * math.exp(-0.38 * u)
+
+
+def _hlmeix19_from_rets(rets_by_em: Mapping[int, float], min_bars: int = 8) -> float | None:
+    """Meixner-M19 weighted GEV-Arctan odd warp on causal high-low curve (Probe-193)."""
+    vals = _prep_pure_rets_139(rets_by_em, min_bars)
+    if vals is None or len(vals) < 9:
+        return None
+    z = _znorm_156(_hl_vec_165(vals))
+    if z is None or len(z) < 8:
+        return None
+    n = len(z)
+    us = [i / (n - 1) for i in range(n)]
+    ws = _norm_rms_177([_meix_19_193(u) for u in us], n)
+    out = sum(
+        w
+        * math.sin(
+            2.49
+            * (
+                (1.0 if x >= 0.0 else -1.0)
+                * math.exp(-((1.0 + 0.34 * abs(x)) ** (-2.94)))
+                * (2.0 / math.pi)
+                * math.atan(1.32 * abs(x))
+                + 7.3 * math.pi * (u ** 1.26)
+            )
+        )
+        for w, u, x in zip(ws, us, z, strict=True)
+    ) / n
+    return float(out) if math.isfinite(out) else None
+
+
+def evaluate_pdefbnk_fri_hlmeix1905_nofx4_1300_airdn45_cont_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float | None = None,
+    min_pd_efbank_fri_hlmeix19: float = 0.04524,
+    min_drop_bps: float = 45.0,
+    max_drop_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """HLMEIX19 (Meixner M_19 + GEV-Arctan odd warp on HL range, Probe-193, Iter 193)
+    FORTS 11:00->13:00 MSK NOFX4 DN45 SHORT (h=120m to 15:00 MSK, 0% overlap vs mcpellq5!).
+
+    ONLY1M BASE=EX_U(mcpellq5:0) n=41(35d,17d+): ALL +20.12 med +7.7 TR +12.6 OOS +30.7 WR=58.8% PF=4.03 t=+1.72 w5 D=0.38 P0=0.9280;
+    4/4 CTRL=[-23.7/+2.8/-2.5/-41.4]; COST_2X=+9.49(w4); DEL_10M=+22.39(w5); DEL_20M=+18.63(w4);
+    dr1=+12.66 dr2=+9.17 dr3=+2.48; LODO_MIN=+12.66; LOTO_MIN=+14.13; BR=3/4+ (MX:+49.2, RI:+16.8, SV:+34.1, GD:-15.9);
+    5/5 thr (ALL w5!) & 5/5 CH 5m (n=31 TP=26 FP=1 FN=1 TN=3 P=96.3% R=96.3% A=93.5% c=+0.8351);
+    Caveats: 2024:1(-38.1), 2025:19(+8.8), 2026:21(+33.1), ttl=1:+149.1 (strictly SHADOW 0/5!).
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdefbnk_fri_hlmeix1905_nofx4_1300_airdn45_cont_short",
+        direction="short",
+        anchor_min_end=660,
+        cur_min_end=780,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_drop_bps,
+        max_abs_res_bps_exclusive=max_drop_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_e_sec_minus_froot_from_fn_142(
+            bars_by_inst,
+            d,
+            _ALPHA_LAB_E_BANK_TQBR,
+            _hlmeix19_from_rets,
+            target_root="RI",
+            min_members=2,
+        ),
+        op_ge=True,
+        thr=min_pd_efbank_fri_hlmeix19,
+        scale_div=0.04524,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=False,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="13:00 МСК NOFX4 prev HLMEIX19 Meixner-M19 E_BANK−F_RI",
+        horizon_note="продолжение (шорт, 120м до 15:00; EX_U 41/41 0r, 5/5 thr w5, 4/4 CTRL, 3/4 BR+, CH A=93.5% TP=26)",
     )
