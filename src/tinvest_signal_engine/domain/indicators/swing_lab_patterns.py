@@ -40431,6 +40431,218 @@ def detect_swing_cs_mdah_12_lem198_bc90_dry90_bull_eng_long(
     )
 
 
+def _rob_z_141(seg: Sequence[float]) -> list[float] | None:
+    m = len(seg)
+    if m < 4:
+        return None
+    sv = sorted(seg)
+    med = _median_sorted_138(sv)
+    mad = _median_sorted_138(sorted(abs(x - med) for x in seg))
+    scale = 1.4826 * mad
+    if scale <= 1e-12:
+        mu = sum(seg) / m
+        var = sum((x - mu) ** 2 for x in seg) / m
+        scale = math.sqrt(var)
+    if scale <= 1e-12:
+        return None
+    return [(x - med) / scale for x in seg]
+
+
+def _log_cosh_141(x: float) -> float:
+    ax = abs(x)
+    if ax > 20.0:
+        return ax - math.log(2.0)
+    return math.log(math.cosh(ax))
+
+
+def _crypto_bbw_regime_141(bars: Sequence[DailyBar]) -> tuple[float, float] | None:
+    """Strictly causal (BBW(20) percentile rank over <=90 bars, 3-bar BBW relative slope)."""
+    n = len(bars)
+    if n < 35:
+        return None
+    look = min(n, 110)
+    closes = [b.close for b in bars[n - look :]]
+    bbw: list[float] = []
+    for k in range(20, len(closes)):
+        w20 = closes[k - 19 : k + 1]
+        mu = sum(w20) / 20.0
+        if mu <= 1e-12:
+            bbw.append(0.0)
+        else:
+            var = sum((x - mu) ** 2 for x in w20) / 20.0
+            bbw.append(4.0 * math.sqrt(var) / mu)
+    if len(bbw) < 15:
+        return None
+    cur_b = bbw[-1]
+    bq = sum(1 for x in bbw if x <= cur_b) / len(bbw)
+    bslope = (bbw[-1] - bbw[-4]) / (bbw[-4] + 1e-9) if len(bbw) >= 4 else 0.0
+    return bq, bslope
+
+
+def _rsdr_lch4_141(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Half-window shift (h2 - h1) of smooth log-cosh^2 tail heaviness of RS/range ratio."""
+    if len(bars) < window or window < 8:
+        return None
+    vals = [_rsdr_ratio_138(b) for b in bars[-window:]]
+    h = len(vals) // 2
+    z1 = _rob_z_141(vals[:h])
+    z2 = _rob_z_141(vals[len(vals) - h :])
+    if z1 is None or z2 is None:
+        return None
+    m1 = sum(_log_cosh_141(z) ** 2 for z in z1) / len(z1)
+    m2 = sum(_log_cosh_141(z) ** 2 for z in z2) / len(z2)
+    return max(-20.0, min(20.0, m2 - m1))
+
+
+def _sm1_ratio_141(seg: Sequence[float]) -> float | None:
+    zs = _rob_z_141(seg)
+    if zs is None:
+        return None
+    up = sum(math.sqrt(min(16.0, z)) for z in zs if z > 0.0) / len(zs)
+    dn = sum(math.sqrt(min(16.0, -z)) for z in zs if z < 0.0) / len(zs)
+    return max(-4.0, min(4.0, math.log((up + 0.05) / (dn + 0.05))))
+
+
+def _abdr_sm1h_141(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Half-window shift (h2 - h1) of sqrt semi-moment log-ratio of Abdi-Ranaldo spread."""
+    if window < 8:
+        return None
+    vals = _abdr_spread_138(bars, window)
+    if vals is None:
+        return None
+    h = len(vals) // 2
+    a1 = _sm1_ratio_141(vals[:h])
+    a2 = _sm1_ratio_141(vals[len(vals) - h :])
+    return None if (a1 is None or a2 is None) else (a2 - a1)
+
+
+def detect_swing_rsdr_lch4_24_ge170_bbex_dry95_nr4_red_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a quiet crypto red NR4 under expanding BBW, DRY95 & lch4(rsdr, 24) >= +1.70.
+
+    Strictly ``_SPBDMFUT`` + ``_is_crypto_perp``, non-gap, 24/7 bars.
+    Iter 141 (exact 588-AP CD5, smooth C-infinity log-cosh^2 tail-heaviness half-shift
+    of Rogers-Satchell/range ratio conditioned on causal BBW(20) expansion >= +5%/3d,
+    max|r|=0.456 vs _rsdr_qsks_138, r=+0.040 vs rsdr_qsks on OKX3, r=-0.016 vs abdr_sm1h):
+    n=25(T=5, mo=20), WR=68.00%, +2.087%, PF=2.80, tr=+2.105, oo=+2.061(70.0%, PF=3.39),
+    H=(+2.41,+1.79), sh=0.280, psh=0.357, ovA=0.480, ovD=0.400, uqA=13/+0.964,
+    uqD=15/+1.258, tCl=+1.46, dSR=+0.0677, dDD=+0.00pp, ctrl=4/4 (noF=-1.317%,
+    oppF=-1.813%, noC=+1.783%, noV=+1.062%), PLAT=15(22)/27, FINE=8(9)/9 (all 9/9 AP/aP),
+    LOO=3(5)/5, 4/5 coins>0, yrs={23:+3.81, 24:+1.63, 25:+2.84, 26:+1.43},
+    7/8 AP (730:aP, all 8/8 AP/aP), OKXEQ:0.
+    """
+    if not instrument_id.upper().endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    rng = last.high - last.low
+    if rng <= 0.0 or last.close >= last.open:
+        return None
+    rngs4 = [b.high - b.low for b in wb[-4:]]
+    if rng > min(rngs4[:-1]) + 1e-12:
+        return None
+    vr = _vol_ratio_20(wb)
+    if vr is None or vr > 0.95:
+        return None
+    reg = _crypto_bbw_regime_141(wb)
+    if reg is None or reg[1] < 0.05:
+        return None
+    fv = _rsdr_lch4_141(wb, 24)
+    if fv is None or not math.isfinite(fv) or fv < 1.70:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_rsdr_lch4_24_ge170_bbex_dry95_nr4_red_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сдвиг log-cosh² хвостатости RS/диапазон 24д (rsdr_lch4 = {fv:+.2f} ≥ +1.70) и расширение BBW ({reg[1]:+.1%})",
+            f"Тихий красный NR4 крипто 24/7 (vr={vr:.2f}× ≤ 0.95×, шорт)",
+        ),
+    )
+
+
+def detect_swing_abdr_sm1h_12_lem117_bbq45_dry90_bull_harami_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a quiet crypto bullish harami under BBW<=Q45, DRY90 & sm1h(abdr, 12) <= -1.17.
+
+    Strictly ``_SPBDMFUT`` + ``_is_crypto_perp``, non-gap, 24/7 bars.
+    Iter 141 (exact 588-AP CD5, smooth sqrt semi-moment log-ratio half-shift of
+    Abdi-Ranaldo spread conditioned on causal BBW(20) <= 45th percentile,
+    max|r|=0.330 vs _cs_spread_time_slope, r=-0.016 vs rsdr_lch4 on OKX3):
+    n=29(T=5, mo=21), WR=65.52%, +1.611%, PF=2.23, tr=+1.068, oo=+2.381(66.7%, PF=3.26),
+    H=(+1.69,+1.53), sh=0.207, psh=0.356, ovD=0.448, ovA=0.517, uqA=14/+0.743,
+    uqD=16/+0.515, tCl=+1.46, dSR=+0.0332, dDD=+0.00pp, ctrl=4/4 (noF=-0.074%,
+    oppF=-0.770%, noC=+0.359%, noV=+1.101%), PLAT=15(20)/27, FINE=4(8)/9,
+    LOO=4(5)/5, 4/5 coins>0, yrs={23:+5.65, 24:+1.54, 25:+1.44, 26:+1.33},
+    7/8 AP (730:aP, all 8/8 AP/aP), OKXEQ:0.
+    """
+    if not instrument_id.upper().endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 35:
+        return None
+    last, p1 = wb[-1], wb[-2]
+    rng = last.high - last.low
+    if rng <= 0.0:
+        return None
+    body = abs(last.close - last.open)
+    p1_body = abs(p1.close - p1.open)
+    if not (
+        p1.close < p1.open
+        and last.close > last.open
+        and max(last.open, last.close) <= p1.open
+        and min(last.open, last.close) >= p1.close
+        and body < p1_body
+    ):
+        return None
+    vr = _vol_ratio_20(wb)
+    if vr is None or vr > 0.90:
+        return None
+    reg = _crypto_bbw_regime_141(wb)
+    if reg is None or reg[0] > 0.45:
+        return None
+    fv = _abdr_sm1h_141(wb, 12)
+    if fv is None or not math.isfinite(fv) or fv > -1.17:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_abdr_sm1h_12_lem117_bbq45_dry90_bull_harami_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сдвиг sqrt-полумомента спреда Abdi–Ranaldo 12д (abdr_sm1h = {fv:+.2f} ≤ -1.17) и BBW≤Q45 ({reg[0]:.0%})",
+            f"Тихое бычье харами крипто 24/7 (vr={vr:.2f}× ≤ 0.90×, лонг)",
+        ),
+    )
+
+
 def detect_swing_abdr_m3mh_20_lem380_dry85_maru_grn_long(
     ticker: str,
     instrument_id: str,
@@ -42251,6 +42463,8 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_hlmx_wskh_20_lem69_gc85_dry90_mstar_long",
         "swing_bpr_idsk_24_lem78_dry90_hammer_crypto_long",
         "swing_cs_mdah_12_lem198_bc90_dry90_bull_eng_long",
+        "swing_rsdr_lch4_24_ge170_bbex_dry95_nr4_red_crypto_short",
+        "swing_abdr_sm1h_12_lem117_bbq45_dry90_bull_harami_crypto_long",
     }
 )
 
@@ -42762,6 +42976,8 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_hlmx_wskh_20_lem69_gc85_dry90_mstar_long,
     detect_swing_bpr_idsk_24_lem78_dry90_hammer_crypto_long,
     detect_swing_cs_mdah_12_lem198_bc90_dry90_bull_eng_long,
+    detect_swing_rsdr_lch4_24_ge170_bbex_dry95_nr4_red_crypto_short,
+    detect_swing_abdr_sm1h_12_lem117_bbq45_dry90_bull_harami_crypto_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
