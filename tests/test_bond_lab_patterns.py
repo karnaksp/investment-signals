@@ -7140,5 +7140,136 @@ def test_bond_corp_g4_aroon_hi60_absorb_long_detection_and_guards() -> None:
     assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, alias="РЖД 1Р-55R", coupon_pct=None, peer_g4_by_date=p_nc) is None
 
 
+def _make_ns4_vwas_fixture(
+    *,
+    prev_bump_yld: float = 0.25,
+    cur_bar_only_bump: bool = False,
+    last_val: float = 80_000_000.0,
+    last_dur: float = 650.0,
+    last_yld: float | None = None,
+    coupon_pct: float | None = 11.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    missing_curve_days: int = 0,
+    weight_tilt_recent: bool = False,
+):
+    n = 48
+    start = datetime(2026, 9, 1, tzinfo=UTC)
+    bars = []
+    rgbi = []
+    ofz_curve: dict = {}
+    # Fixed curve grid with exact NS4 fit (flat 14.0% + 0.0*cpn)
+    curve_tks = [
+        ("SU26207RMFS9", 300.0, 8.15),
+        ("SU26212RMFS9", 450.0, 7.05),
+        ("SU26224RMFS4", 700.0, 6.90),
+        ("SU26232RMFS7", 900.0, 6.00),
+        ("SU26236RMFS8", 1100.0, 5.70),
+        ("SU26237RMFS6", 1400.0, 6.70),
+        ("SU26242RMFS6", 1700.0, 9.00),
+        ("SU26243RMFS4", 2000.0, 9.80),
+        ("SU26247RMFS5", 2300.0, 12.25),
+        ("SU26248RMFS3", 2600.0, 12.25),
+    ]
+    ofz_coupons = {tc: cpn for tc, _, cpn in curve_tks}
+    ofz_coupons["SU26299RMFS1"] = 11.0
+
+    for i in range(n):
+        ts = start + timedelta(days=i)
+        dt = ts.date()
+        is_last = i == n - 1
+        is_prev = i == n - 2
+        yld = 14.0
+        if is_prev and not cur_bar_only_bump:
+            yld = 14.0 + prev_bump_yld
+        elif is_last and cur_bar_only_bump:
+            yld = 14.0 + prev_bump_yld
+        if is_last and last_yld is not None:
+            yld = last_yld
+        dur = last_dur if is_last else 650.0
+        val = last_val if is_last else (900_000_000.0 if (weight_tilt_recent and is_prev) else 60_000_000.0)
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=90.0,
+                high=90.3,
+                low=89.7,
+                close=89.9 if is_last else 90.0,  # red bar allowed (NA mode)
+                volume=100.0,
+                value_rub=val,
+                num_trades=120,
+                yield_close=yld,
+                duration_days=dur,
+                coupon_pct=coupon_pct,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rg_close = 110.0 * (1.0 + rgbi_last_drop_pct / 100.0) if is_last else 110.0
+        rgbi.append(DailyBar(ts=rg_ts, open=rg_close, high=rg_close, low=rg_close, close=rg_close, volume=1.0))
+        if i >= missing_curve_days:
+            ofz_curve[dt] = tuple((tc, d, 14.0) for tc, d, _ in curve_tks)
+    return bars, rgbi, ofz_curve, ofz_coupons
+
+
+def test_bond_ofz_ns4_vwas_dev20_s1100_long_detection_and_guards() -> None:
+    sig = "bond_ofz_ns4_vwas_dev20_s1100_long"
+    fn = bond_lab_patterns.detect_bond_ofz_ns4_vwas_dev20_s1100_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, curve, cpns = _make_ns4_vwas_fixture(prev_bump_yld=0.25)
+    cands = detect_bond_lab_candidates(
+        "SU26299RMFS1",
+        "SU26299RMFS1_TQOB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ОФЗ 26299",
+        coupon_pct=11.0,
+        duration_days=650.0,
+        days_to_maturity=700,
+        ofz_curve_by_date=curve,
+        ofz_coupons=cpns,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+    assert "VWAS" in hits[0].confluence_reasons_ru[0]
+
+    # Below threshold rejected
+    b_lo, r_lo, c_lo, p_lo = _make_ns4_vwas_fixture(prev_bump_yld=0.05)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_lo, rgbi_bars=r_lo, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=c_lo, ofz_coupons=p_lo) is None
+    # Strictly causal bars[-21:-1]: bump only on current bar ignored
+    b_cur, r_cur, c_cur, p_cur = _make_ns4_vwas_fixture(prev_bump_yld=0.25, cur_bar_only_bump=True)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_cur, rgbi_bars=r_cur, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=c_cur, ofz_coupons=p_cur) is None
+    # Volume weighting tilts VWAS up toward prev bar -> dev shrinks below +0.10 -> rejected
+    b_vw, r_vw, c_vw, p_vw = _make_ns4_vwas_fixture(prev_bump_yld=0.15, weight_tilt_recent=True)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_vw, rgbi_bars=r_vw, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=c_vw, ofz_coupons=p_vw) is None
+    # Insufficient curve history (<10 valid obs) rejected
+    b_mc, r_mc, c_mc, p_mc = _make_ns4_vwas_fixture(missing_curve_days=42)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_mc, rgbi_bars=r_mc, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=c_mc, ofz_coupons=p_mc) is None
+    # Guards: short bars, missing curve/coupons, wrong board, non-SU26, CNY, dur>1100, low val, RGBI drop/misalign, coupon None
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", bars[:30], rgbi_bars=rgbi, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=curve, ofz_coupons=cpns) is None
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=None, ofz_coupons=cpns) is None
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=curve, ofz_coupons=None) is None
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQCB", bars, rgbi_bars=rgbi, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=curve, ofz_coupons=cpns) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=curve, ofz_coupons=cpns) is None
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ CNY", coupon_pct=11.0, ofz_curve_by_date=curve, ofz_coupons=cpns) is None
+    b_ld, r_ld, c_ld, p_ld = _make_ns4_vwas_fixture(last_dur=1300.0)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_ld, rgbi_bars=r_ld, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=c_ld, ofz_coupons=p_ld) is None
+    b_lv, r_lv, c_lv, p_lv = _make_ns4_vwas_fixture(last_val=30_000_000.0)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_lv, rgbi_bars=r_lv, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=c_lv, ofz_coupons=p_lv) is None
+    b_rg, r_rg, c_rg, p_rg = _make_ns4_vwas_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_rg, rgbi_bars=r_rg, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=c_rg, ofz_coupons=p_rg) is None
+    b_ms, r_ms, c_ms, p_ms = _make_ns4_vwas_fixture(shift_last_rgbi_days=1)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_ms, rgbi_bars=r_ms, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=c_ms, ofz_coupons=p_ms) is None
+    b_nc, r_nc, c_nc, p_nc = _make_ns4_vwas_fixture(coupon_pct=None)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_nc, rgbi_bars=r_nc, alias="ОФЗ 26299", coupon_pct=None, ofz_curve_by_date=c_nc, ofz_coupons=p_nc) is None
+
+
+
 
 
