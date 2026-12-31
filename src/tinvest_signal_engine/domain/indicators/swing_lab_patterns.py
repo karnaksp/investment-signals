@@ -40070,6 +40070,258 @@ def _clmd_qsks_138(bars: Sequence[DailyBar], window: int) -> float | None:
     return _qsks_shift_138([_clmd_val_131(b) for b in bars[-window:]])
 
 
+def _owsp_qskh_139(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Half-window shift (h2 - h1) of Bowley quartile skew of log(1.05 / (|C-O|/(H-L) + 0.05))."""
+    if len(bars) < window or window < 10:
+        return None
+    vals: list[float] = []
+    for b in bars[-window:]:
+        r = b.high - b.low
+        if r <= 0.0:
+            vals.append(0.0)
+        else:
+            vals.append(math.log(1.05 / (abs(b.close - b.open) / r + 0.05)))
+    h = len(vals) // 2
+    s1 = _bowley_skew_138(vals[:h])
+    s2 = _bowley_skew_138(vals[len(vals) - h :])
+    return None if (s1 is None or s2 is None) else (s2 - s1)
+
+
+def _wins_skew_139(seg: Sequence[float]) -> float | None:
+    m = len(seg)
+    if m < 6:
+        return None
+    sv = sorted(seg)
+    lo = _quantile_sorted_138(sv, 0.10)
+    hi = _quantile_sorted_138(sv, 0.90)
+    w = [lo if x < lo else (hi if x > hi else x) for x in seg]
+    mu = sum(w) / m
+    m2 = sum((x - mu) ** 2 for x in w) / m
+    if m2 <= 1e-14:
+        return None
+    m3 = sum((x - mu) ** 3 for x in w) / m
+    return max(-4.0, min(4.0, m3 / (m2**1.5)))
+
+
+def _hlmx_wskh_139(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Half-window shift (h2 - h1) of 10%-Winsorized skew of hlmx reach log-ratio."""
+    if len(bars) < window or window < 12:
+        return None
+    vals = [_hlmx_val_133(b) for b in bars[-window:]]
+    h = len(vals) // 2
+    s1 = _wins_skew_139(vals[:h])
+    s2 = _wins_skew_139(vals[len(vals) - h :])
+    return None if (s1 is None or s2 is None) else (s2 - s1)
+
+
+def _inter_decile_log_139(seg: Sequence[float]) -> float | None:
+    if len(seg) < 4:
+        return None
+    sv = sorted(seg)
+    q10 = _quantile_sorted_138(sv, 0.10)
+    q50 = _quantile_sorted_138(sv, 0.50)
+    q90 = _quantile_sorted_138(sv, 0.90)
+    d = q90 - q10
+    if d <= 1e-12:
+        return None
+    eps = 0.05 * d
+    return max(-3.0, min(3.0, math.log(((q90 - q50) + eps) / ((q50 - q10) + eps))))
+
+
+def _bpr_idsk_139(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Half-window shift (h2 - h1) of inter-decile log asymmetry of body-midpoint position bpr."""
+    if len(bars) < window or window < 8:
+        return None
+    vals = [_bpr_val_134(b) for b in bars[-window:]]
+    h = len(vals) // 2
+    a1 = _inter_decile_log_139(vals[:h])
+    a2 = _inter_decile_log_139(vals[len(vals) - h :])
+    return None if (a1 is None or a2 is None) else (a2 - a1)
+
+
+def detect_swing_owsp_qskh_20_ge60_bc90_dry80_nr7_grn_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a quiet green NR7 under BC90, DRY80 & qskh(owsp, 20) >= +0.60 (TQBR).
+
+    Iter 139 GRAND SLAM (exact 584-AP CD5, smooth non-gap owsp x Bowley quartile skew
+    half-shift qskh, max|r|=0.157 vs _rsdr_iqrr_127, r=-0.068 vs _clmd_qskh_138):
+    n=120(T=57, mo=36), WR=53.33%, +0.788%, PF=1.60, tr=+0.605, oo=+1.064(58.3%, PF=1.77),
+    H=(+0.57,+1.00), sh=0.050, psh=0.089, ovA=0.425, ovD=0.367, uqA=69/+0.771,
+    uqD=76/+0.845, tCl=+1.43, dSR=+0.021, dDD=+0.64pp, ctrl=4/4 (no_feat=-0.484%,
+    opp_feat=-0.606%, no_bc90=+0.058%, no_dry80=+0.478%), PLAT=3(3)/27,
+    yrs={23:-1.70, 24:+0.73, 25:+0.52, 26:+1.35}, 8/8 AP stresses,
+    WIN=730: AP (n=71, WR=54.93%, +1.086%, PF=1.78).
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    rng = last.high - last.low
+    if rng <= 0.0 or last.close <= last.open:
+        return None
+    rngs7 = [b.high - b.low for b in wb[-7:]]
+    if rng > min(rngs7[:-1]) + 1e-12:
+        return None
+    bc = _body_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if bc is None or bc > 0.90 or vr is None or vr > 0.80:
+        return None
+    fv = _owsp_qskh_139(wb, 20)
+    if fv is None or not math.isfinite(fv) or fv < 0.60:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_owsp_qskh_20_ge60_bc90_dry80_nr7_grn_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сдвиг квартильной асимметрии сжатия тела 20д (owsp_qskh = {fv:+.2f} ≥ +0.60) и bc={bc:.2f} ≤ 0.90",
+            f"Тихий зелёный NR7 (vr={vr:.2f}× ≤ 0.80×, TQBR, лонг)",
+        ),
+    )
+
+
+def detect_swing_hlmx_wskh_20_lem69_gc85_dry90_mstar_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a quiet morning star under GC85, DRY90 & wskh(hlmx, 20) <= -0.69 (TQBR).
+
+    Iter 139 GRAND SLAM (exact 584-AP CD5, smooth non-gap hlmx x 10%-Winsorized skew
+    half-shift wskh, max|r|=0.187 vs _lw_extremum_pos, r=+0.004 vs Iter 138 TQBR helpers):
+    n=36(T=28, mo=20), WR=55.56%, +0.792%, PF=1.64, tr=+0.725, oo=+0.888(66.7%, PF=1.94),
+    H=(+1.02,+0.57), sh=0.083, psh=0.129, ovA=0.417, ovD=0.417, uqA=21/+0.292,
+    tCl=+1.16, dSR=+0.006, dDD=+0.00pp, ctrl=4/4 (no_feat=-0.605%, opp_feat=-0.711%,
+    no_gc85=+0.344%, no_dry90=-0.017%), PLAT=2(7)/27, FINE=1(4)/9,
+    yrs={23:-3.05, 24:+0.91, 25:+0.95, 26:+0.86}, 8/8 AP stresses,
+    WIN=730: AP (n=20, WR=65.00%, +1.247%, PF=2.09).
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last, p1, p2 = wb[-1], wb[-2], wb[-3]
+    p2_rng = p2.high - p2.low
+    p1_rng = p1.high - p1.low
+    p2_body = abs(p2.close - p2.open)
+    p1_body = abs(p1.close - p1.open)
+    if (
+        last.high <= last.low
+        or last.close <= last.open
+        or p2.close >= p2.open
+        or p2_rng <= 0.0
+        or p2_body / p2_rng < 0.45
+        or p1_rng <= 0.0
+        or p1_body / p1_rng > 0.35
+        or last.close <= 0.5 * (p2.open + p2.close)
+    ):
+        return None
+    gc = _gap_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if gc is None or gc > 0.85 or vr is None or vr > 0.90:
+        return None
+    fv = _hlmx_wskh_139(wb, 20)
+    if fv is None or not math.isfinite(fv) or fv > -0.69:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_hlmx_wskh_20_lem69_gc85_dry90_mstar_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сдвиг 10%-винзор. асимметрии отношения теней/размаха 20д (hlmx_wskh = {fv:+.2f} ≤ -0.69) и gc={gc:.2f} ≤ 0.85",
+            f"Тихая утренняя звезда (vr={vr:.2f}× ≤ 0.90×, TQBR, лонг)",
+        ),
+    )
+
+
+def detect_swing_bpr_idsk_24_lem78_dry90_hammer_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a quiet crypto hammer under DRY90 & idsk(bpr, 24) <= -0.78 (OKX3 _SPBDMFUT).
+
+    Strictly ``_SPBDMFUT`` + ``_is_crypto_perp``, non-gap, 24/7 bars.
+    Iter 139 (exact 584-AP CD5, smooth non-gap body-position bpr x inter-decile
+    log asymmetry half-shift idsk, max|r|=0.118 vs _lw_extremum_pos, |r|<=0.032 vs Iter 138):
+    n=27(T=5, mo=22), WR=74.07%, +1.288%, PF=2.14, tr=+1.368, oo=+1.171(63.6%, PF=1.92),
+    H=(+0.94,+1.61), sh=0.296, psh=0.340, ovD=0.407, ovA=0.852, uqA=4/+0.693,
+    uqD=16/+0.553, tCl=+1.74, dSR=+0.014, dDD=+0.00pp, ctrl=3/3 (no_feat=-0.543%,
+    opp_feat=-0.894%, no_dry90=+0.926%), LOO=3(5)/5, 5/5 coins>0,
+    PLAT=2(4)/9, FINE=2(4)/9, yrs={23:+0.34, 24:-0.04, 25:+1.72, 26:+2.60},
+    5/8 AP (7/8 AP/aP), WIN=730: aP (n=16, WR=75.00%, +2.107%, PF=3.41).
+    """
+    if not instrument_id.upper().endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-120:]
+    if len(wb) < 35:
+        return None
+    last = wb[-1]
+    rng = last.high - last.low
+    if rng <= 0.0:
+        return None
+    body = abs(last.close - last.open)
+    if body <= 0.0 or body / rng > 0.35:
+        return None
+    uw = last.high - max(last.open, last.close)
+    lw = min(last.open, last.close) - last.low
+    if lw < 2.0 * body or uw > 0.25 * rng:
+        return None
+    if not (last.close > last.open or last.close >= last.low + 0.65 * rng):
+        return None
+    vr = _vol_ratio_20(wb)
+    if vr is None or vr > 0.90:
+        return None
+    fv = _bpr_idsk_139(wb, 24)
+    if fv is None or not math.isfinite(fv) or fv > -0.78:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_bpr_idsk_24_lem78_dry90_hammer_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сдвиг междёц. лог-асимметрии позиции тела 24д (bpr_idsk = {fv:+.2f} ≤ -0.78)",
+            f"Тихий молот крипто 24/7 (vr={vr:.2f}× ≤ 0.90×, лонг)",
+        ),
+    )
+
+
 def detect_swing_abdr_m3mh_20_lem380_dry85_maru_grn_long(
     ticker: str,
     instrument_id: str,
@@ -41886,6 +42138,9 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_clmd_qskh_20_lem50_cc90_dry85_brk5_grn_long",
         "swing_rsdr_qsks_12_lem60_dry95_maru_grn_crypto_long",
         "swing_clmd_qsks_20_ge44_dry90_ib_red_crypto_short",
+        "swing_owsp_qskh_20_ge60_bc90_dry80_nr7_grn_long",
+        "swing_hlmx_wskh_20_lem69_gc85_dry90_mstar_long",
+        "swing_bpr_idsk_24_lem78_dry90_hammer_crypto_long",
     }
 )
 
@@ -42393,6 +42648,9 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_clmd_qskh_20_lem50_cc90_dry85_brk5_grn_long,
     detect_swing_rsdr_qsks_12_lem60_dry95_maru_grn_crypto_long,
     detect_swing_clmd_qsks_20_ge44_dry90_ib_red_crypto_short,
+    detect_swing_owsp_qskh_20_ge60_bc90_dry80_nr7_grn_long,
+    detect_swing_hlmx_wskh_20_lem69_gc85_dry90_mstar_long,
+    detect_swing_bpr_idsk_24_lem78_dry90_hammer_crypto_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

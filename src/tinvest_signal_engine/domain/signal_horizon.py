@@ -748,6 +748,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_clmd_qskh_20_lem50_cc90_dry85_brk5_grn_long",
         "swing_rsdr_qsks_12_lem60_dry95_maru_grn_crypto_long",
         "swing_clmd_qsks_20_ge44_dry90_ib_red_crypto_short",
+        "swing_owsp_qskh_20_ge60_bc90_dry80_nr7_grn_long",
+        "swing_hlmx_wskh_20_lem69_gc85_dry90_mstar_long",
+        "swing_bpr_idsk_24_lem78_dry90_hammer_crypto_long",
     }
     | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
@@ -1376,6 +1379,9 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_clmd_qskh_20_lem50_cc90_dry85_brk5_grn_long": "Сдвиг квартильной асимметрии отклонения закрытия (20д, ≤−0.50) × CC90 + DRY85 + пробой 5д макс. (TQBR, лонг)",
     "swing_rsdr_qsks_12_lem60_dry95_maru_grn_crypto_long": "Сдвиг квантильной хвостатости RS/диапазон (12д, ≤−0.60) + DRY95 + зелёный марубозу, крипто (лонг)",
     "swing_clmd_qsks_20_ge44_dry90_ib_red_crypto_short": "Сдвиг квантильной хвостатости отклонения закрытия (20д, ≥+0.44) + DRY90 + красный внутр. бар, крипто (шорт)",
+    "swing_owsp_qskh_20_ge60_bc90_dry80_nr7_grn_long": "Сдвиг квартильной асимметрии сжатия тела (20д, ≥+0.60) × BC90 + DRY80 + зелёный NR7 (TQBR, лонг)",
+    "swing_hlmx_wskh_20_lem69_gc85_dry90_mstar_long": "Сдвиг 10%-винзор. асимметрии отношения теней/размаха (20д, ≤−0.69) × GC85 + DRY90 + утренняя звезда (TQBR, лонг)",
+    "swing_bpr_idsk_24_lem78_dry90_hammer_crypto_long": "Сдвиг междёц. лог-асимметрии позиции тела (24д, ≤−0.78) + DRY90 + молот, крипто (лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
