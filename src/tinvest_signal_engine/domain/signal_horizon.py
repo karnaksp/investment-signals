@@ -781,6 +781,13 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_brsk_m3mh_15_lem5672_atgk_lo_maru_red_short",
         "swing_rasy_md3s_24_ge0887_rsgk_hi_dry95_nr4_grn_crypto_long",
         "swing_wker_lch4_24_lem0253_pkgk_lo_bull_eng_crypto_long",
+        "swing_swk_hbah_20_ge1115_onsh_hi_dry90_out_grn_long",
+        "swing_swk_gadh_15_ge1273_yzrs_hi_dry90_nr4_grn_long",
+        "swing_shrt_iqah_25_lem0994_yzrs_hi_dry85_bull_harami_long",
+        "swing_rsdr_iqah_20_lem1125_yzgk_lo_dry85_brk5_grn_long",
+        "swing_swk_sm3h_12_ge3119_yzrs_hi_dry85_bull_eng_long",
+        "swing_rsdr_lch4_15_lem4427_onsh_hi_evstar_short",
+        "swing_rsdr_qdma_12_lem1543_yzrs_hi_dry90_shoot_short",
     }
     | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
@@ -1442,6 +1449,13 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_brsk_m3mh_15_lem5672_atgk_lo_maru_red_short": "Сдвиг медианного 3-го момента перекоса тела (15д, ≤−5.67) × ATR/GK≤1.40 + красное марубозу (TQBR, шорт)",
     "swing_rasy_md3s_24_ge0887_rsgk_hi_dry95_nr4_grn_crypto_long": "Сдвиг третей MAD-асимметрии диапазона (24д, ≥+0.89) × RS/GK≥1.025 + DRY95 + зелёный NR4, крипто (лонг)",
     "swing_wker_lch4_24_lem0253_pkgk_lo_bull_eng_crypto_long": "Сдвиг log-cosh² энергии теней (24д, ≤−0.25) × PK/GK≤0.945 + бычье поглощение, крипто (лонг)",
+    "swing_swk_hbah_20_ge1115_onsh_hi_dry90_out_grn_long": "Сдвиг Huber-асимметрии баланса теней (20д, ≥+1.12) × доля ночных гэпов YZ≥8.8% + DRY90 + зелёный внешний бар (TQBR, лонг)",
+    "swing_swk_gadh_15_ge1273_yzrs_hi_dry90_nr4_grn_long": "Сдвиг GMD-асимметрии баланса теней (15д, ≥+1.27) × YZ/RS≥1.055 + DRY90 + зелёный NR4 (TQBR, лонг)",
+    "swing_shrt_iqah_25_lem0994_yzrs_hi_dry85_bull_harami_long": "Сдвиг IQR-асимметрии отношения тень/тело (25д, ≤−0.99) × YZ/RS≥1.055 + DRY85 + бычье харами (TQBR, лонг)",
+    "swing_rsdr_iqah_20_lem1125_yzgk_lo_dry85_brk5_grn_long": "Сдвиг IQR-асимметрии RS/диапазон (20д, ≤−1.13) × YZ/GK≤1.000 + DRY85 + зелёный пробой 5д макс. (TQBR, лонг)",
+    "swing_swk_sm3h_12_ge3119_yzrs_hi_dry85_bull_eng_long": "Сдвиг кубич. полумомента баланса теней (12д, ≥+3.12) × YZ/RS≥1.055 + DRY85 + бычье поглощение (TQBR, лонг)",
+    "swing_rsdr_lch4_15_lem4427_onsh_hi_evstar_short": "Сдвиг log-cosh² хвостатости RS/диапазон (15д, ≤−4.43) × доля ночных гэпов YZ≥8.8% + вечерняя звезда (TQBR, шорт)",
+    "swing_rsdr_qdma_12_lem1543_yzrs_hi_dry90_shoot_short": "Сдвиг квантильной полуасимметрии RS/диапазон (12д, ≤−1.54) × YZ/RS≥1.055 + DRY90 + падающая звезда (TQBR, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
