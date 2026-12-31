@@ -12,6 +12,10 @@ from tinvest_signal_engine.domain.session_open import SessionBoundary, require_a
 logger = logging.getLogger(__name__)
 
 
+class SessionCoverageExpiredError(ValueError):
+    """Raised when a session day falls outside verified calendar coverage."""
+
+
 class ExchangeSessionCalendar:
     def __init__(self, policy: dict) -> None:
         if policy.get("version") != 2 or type(policy.get("enabled")) is not bool:
@@ -40,7 +44,13 @@ class ExchangeSessionCalendar:
         self._forex = calendars.get_calendar("FOREX")
         self._cache: dict[tuple[str, date], tuple[SessionBoundary, ...]] = {}
         self._failed: set[tuple[str, date]] = set()
+        self._expired: set[tuple[str, date]] = set()
         self.unavailable: tuple[str, ...] = ()
+        self.unexpected_unavailable: tuple[str, ...] = ()
+
+    @property
+    def session_count(self) -> int:
+        return len(self._specs)
 
     def boundaries(self, *, now: datetime) -> tuple[SessionBoundary, ...]:
         require_aware(now)
@@ -48,21 +58,35 @@ class ExchangeSessionCalendar:
             return ()
         self._cache = {key: value for key, value in self._cache.items() if abs((key[1]-now.date()).days) <= 7}
         self._failed.intersection_update(self._cache)
-        result, unavailable = [], []
+        self._expired.intersection_update(self._cache)
+        result, unavailable, unexpected_unavailable = [], [], []
         for spec in self._specs:
             day = now.astimezone(ZoneInfo(spec["timezone"])).date()
             key = spec["id"], day
             if key not in self._cache:
                 try:
                     self._cache[key] = self._day_boundaries(spec, day)
+                except SessionCoverageExpiredError as error:
+                    self._cache[key] = ()
+                    self._failed.add(key)
+                    self._expired.add(key)
+                    logger.warning(
+                        "Session calendar outside verified coverage: session=%s day=%s reason=%s",
+                        spec["id"],
+                        day.isoformat(),
+                        error,
+                    )
                 except Exception as error:
                     self._cache[key] = ()
                     self._failed.add(key)
                     logger.exception("Session calendar unavailable: session=%s reason=%s", spec["id"], type(error).__name__)
             if key in self._failed:
                 unavailable.append(spec["id"])
+                if key not in self._expired:
+                    unexpected_unavailable.append(spec["id"])
             result.extend(self._cache[key])
         self.unavailable = tuple(unavailable)
+        self.unexpected_unavailable = tuple(unexpected_unavailable)
         # Dedupe equivalent boundaries when querying overlapping overnight windows.
         unique = {(e.session_id, e.event_kind, e.event_at): e for e in result}
         return tuple(sorted(unique.values(), key=lambda e: (e.event_at, e.event_kind, e.session_id)))
@@ -79,7 +103,7 @@ class ExchangeSessionCalendar:
     def _day_boundaries(self, spec: dict, day: date) -> tuple[SessionBoundary, ...]:
         if ((spec.get("valid_through") and day > date.fromisoformat(spec["valid_through"]))
                 or (spec.get("valid_from") and day < date.fromisoformat(spec["valid_from"]))):
-            raise ValueError("exchange calendar is outside verified coverage")
+            raise SessionCoverageExpiredError("exchange calendar is outside verified coverage")
         zone = ZoneInfo(spec["timezone"])
         mode = spec.get("mode", "calendar")
         result = []
@@ -123,7 +147,7 @@ class ExchangeSessionCalendar:
                        datetime.combine(special, time.fromisoformat(override["close"]), zone), override.get("note", ""))
         elif mode == "moex":
             if day.year != 2026:
-                raise ValueError("MOEX calendar needs annual renewal")
+                raise SessionCoverageExpiredError("MOEX calendar needs annual renewal")
             raw = day.isoformat()
             if raw in self._moex["closed_dates"]:
                 return ()

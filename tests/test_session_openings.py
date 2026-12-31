@@ -33,7 +33,10 @@ from tinvest_signal_engine.domain.reliable_processing import (
     DeliveryTask,
 )
 from tinvest_signal_engine.domain.session_open import session_boundary_freshness
-from tinvest_signal_engine.services.session_open_worker import session_delivery_target
+from tinvest_signal_engine.services.session_open_worker import (
+    classify_session_calendar_health,
+    session_delivery_target,
+)
 from tinvest_signal_engine.sinks import TelegramAlertSink
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -112,7 +115,31 @@ def test_unknown_calendar_coverage_blocks_only_affected_sessions(calendar):
     assert "us_stocks" in {item.session_id for item in openings}
     assert "moex" in calendar.unavailable
     assert "china_stocks" in calendar.unavailable
+    assert calendar.unexpected_unavailable == ()
     assert not {"moex", "shfe_day", "shfe_night", "china_stocks"} & {item.session_id for item in openings}
+
+
+def test_classify_session_calendar_health_handles_partial_and_full_outages():
+    assert classify_session_calendar_health(
+        unavailable=("china_stocks", "shfe_day", "shfe_night"),
+        unexpected_unavailable=(),
+        session_count=14,
+    ) == (True, None)
+    assert classify_session_calendar_health(
+        unavailable=("china_stocks",),
+        unexpected_unavailable=("china_stocks",),
+        session_count=14,
+    ) == (False, "session_calendar_unavailable")
+    assert classify_session_calendar_health(
+        unavailable=("a", "b"),
+        unexpected_unavailable=(),
+        session_count=2,
+    ) == (False, "session_calendar_unavailable")
+    assert classify_session_calendar_health(
+        unavailable=(),
+        unexpected_unavailable=(),
+        session_count=0,
+    ) == (False, "session_calendar_unavailable")
 
 
 @pytest.fixture

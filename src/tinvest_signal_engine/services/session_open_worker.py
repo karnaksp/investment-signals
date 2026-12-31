@@ -40,6 +40,24 @@ def load_calendar() -> ExchangeSessionCalendar:
     return ExchangeSessionCalendar(json.loads(path.read_text()))
 
 
+def classify_session_calendar_health(
+    *,
+    unavailable: tuple[str, ...],
+    unexpected_unavailable: tuple[str, ...],
+    session_count: int,
+) -> tuple[bool, str | None]:
+    """Treat partial expired coverage as healthy degraded-free partial service.
+
+    Mark the worker unhealthy only on unexpected calendar failures or when no
+    configured session remains covered.
+    """
+    if unexpected_unavailable:
+        return False, "session_calendar_unavailable"
+    if session_count <= 0 or len(unavailable) >= session_count:
+        return False, "session_calendar_unavailable"
+    return True, None
+
+
 def session_delivery_target(settings: RuntimeSettings) -> DeliveryTarget:
     if settings.session_alert_telegram_enabled:
         chat_id = settings.session_alert_telegram_chat_id
@@ -118,6 +136,7 @@ def main() -> None:
             os.getenv("SESSION_OPEN_HEALTH_PATH")
             or (Path(tempfile.gettempdir()) / "session-open-worker.json")
         )), stale_after_seconds=60)
+    last_unavailable: tuple[str, ...] = ()
     try:
         with graceful_shutdown_event(logger=logger, worker="session_open_worker") as stop:
             while not stop.is_set():
@@ -127,10 +146,21 @@ def main() -> None:
                     # timestamp, so cold-start computation cannot backdate alerts.
                     calendar.boundaries(now=datetime.now(UTC))
                     queued = use_case.execute(now=datetime.now(UTC))
-                    if calendar.unavailable:
-                        health.failed("session_calendar_unavailable")
+                    is_healthy, reason_code = classify_session_calendar_health(
+                        unavailable=calendar.unavailable,
+                        unexpected_unavailable=calendar.unexpected_unavailable,
+                        session_count=calendar.session_count,
+                    )
+                    if not is_healthy:
+                        health.failed(reason_code or "session_calendar_unavailable")
                     else:
+                        if calendar.unavailable and calendar.unavailable != last_unavailable:
+                            logger.warning(
+                                "Session worker healthy with partial coverage; suppressed expired sessions: %s",
+                                ",".join(calendar.unavailable),
+                            )
                         health.succeeded(force=bool(queued))
+                    last_unavailable = calendar.unavailable
                     if queued:
                         logger.info("Session boundary notices queued: %s", queued)
                 except Exception:
