@@ -552,6 +552,10 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "r2ehv60_mcspbw028_nofx4_1230_airup45_fade_short",
         "r2ehv60_gcwpent081_nofx4_1500_airup45_cont_long",
         "r2fhv25_fgd_mcsplohi810_all6_1020_airup45_fade_short",
+        "pdsvmx_levy65_all6_1520_airdn45_fade_short",
+        "pdmetfx_levy76_nofx4_1610_airdn45_fade_short",
+        "pdgdsv_hdiv75_nofx4_1520_airdn45_fade_short",
+        "pdoilsi_hdiv134_nofx4_1050_airdn45_cont_long",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -3202,6 +3206,10 @@ def evaluate_alpha_lab_iter5_5m_universe(
     detections.extend(evaluate_r2ehv60_mcspbw028_nofx4_1230_airup45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_r2ehv60_gcwpent081_nofx4_1500_airup45_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_r2fhv25_fgd_mcsplohi810_all6_1020_airup45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_pdsvmx_levy65_all6_1520_airdn45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_pdmetfx_levy76_nofx4_1610_airdn45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_pdgdsv_hdiv75_nofx4_1520_airdn45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_pdoilsi_hdiv134_nofx4_1050_airdn45_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
 
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -82238,6 +82246,10 @@ def evaluate_r2ehv60_mcspbw028_nofx4_1230_airup45_fade_short_universe(
         allowed_roots=("GD", "MX", "RI", "SV"),
         reason_prefix="12:30 МСК NOFX4 r2 E_HV60−LV60 MCSPBW MACD-spec-BW",
         horizon_note="откат (шорт, 90м до 14:00; y3=True, EX_U n=25 +20.86 w5, 5/5 BELL/CTRL, CH A=95.8% c=+0.9175)",
+        sz_fn=lambda d: _compute_r2_pair_hdiv_199(bars_by_inst, d, "MX", "SI", 750),
+        sz_op_ge=True,
+        sz_thr=0.0,
+        sz_label="r2_sm_MX_Si_hdiv",
     )
 
 
@@ -82330,4 +82342,478 @@ def evaluate_r2fhv25_fgd_mcsplohi810_all6_1020_airup45_fade_short_universe(
         allowed_roots=("GD", "MX", "RI", "SV", "SI", "CR"),
         reason_prefix="10:20 МСК ALL6 r2 F_HV25−F_GD MCSPLOHI MACD-spec-lohi",
         horizon_note="откат (шорт, 90м до 11:50; ADJ60_CLEAN, P0=1.000 P12=0.992 w5 dr3=+21.6, 5/5 CTRL, CH A=92.1% TP=5)",
+        sz_fn=lambda d: _compute_prev_oil6_si_s3ll_199(bars_by_inst, d),
+        sz_op_ge=False,
+        sz_thr=0.0,
+        sz_label="pd_hsm_oil_Si_s3ll",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Iteration 199 — SMOOTH_LL Empty FORTS (:10/:20/:50) Champions (0 weights, y3=True!)
+#   + 100% reuse zero-drop 5/5-plateau solo sizing for #533 & #535
+#   #536 pdsvmx_levy65_all6_1520_airdn45_fade_short (ALL6 15:20, br=6/6, P0=0.9995!)
+#   #537 pdmetfx_levy76_nofx4_1610_airdn45_fade_short (NOFX4 16:10, 5/5 THR/BELL/CTRL!)
+#   #538 pdgdsv_hdiv75_nofx4_1520_airdn45_fade_short (NOFX4 15:20, S3_EX_S2 +25.86 w5!)
+#   #539 pdoilsi_hdiv134_nofx4_1050_airdn45_cont_long (NOFX4 10:50, 5/5 THR/CTRL, DEL+10m=+48.4!)
+# ---------------------------------------------------------------------------
+
+_ALPHA_LAB_OIL6_TQBR: frozenset[str] = frozenset(
+    {
+        "GAZP_TQBR",
+        "LKOH_TQBR",
+        "NVTK_TQBR",
+        "ROSN_TQBR",
+        "SNGS_TQBR",
+        "TATN_TQBR",
+    }
+)
+
+
+def _pair_levy_from_rets_199(
+    ser_a: Mapping[int, float],
+    ser_b: Mapping[int, float],
+    *,
+    min_bars: int = 12,
+    max_em: int = 1110,
+    step_mod: int = 10,
+) -> float | None:
+    """Normalized signed Lévy area between two aligned intraday return paths (Iter 199)."""
+    common = sorted(
+        em
+        for em in (set(ser_a) & set(ser_b))
+        if 600 <= em <= max_em and em % step_mod == 0
+    )
+    if len(common) < min_bars:
+        return None
+    px = [float(ser_a[em]) for em in common]
+    py = [float(ser_b[em]) for em in common]
+    area = 0.0
+    nx = 0.0
+    ny = 0.0
+    for i in range(1, len(px)):
+        dx = px[i] - px[i - 1]
+        dy = py[i] - py[i - 1]
+        area += 0.5 * (px[i] + px[i - 1]) * dy - 0.5 * (py[i] + py[i - 1]) * dx
+        nx += dx * dx
+        ny += dy * dy
+    den = math.sqrt(nx * ny)
+    if den <= 1e-12:
+        return None
+    out = area / den
+    return float(out) if math.isfinite(out) else None
+
+
+def _pair_s3ll_from_rets_199(
+    ser_a: Mapping[int, float],
+    ser_b: Mapping[int, float],
+    *,
+    min_bars: int = 9,
+    max_em: int = 1080,
+    step_mod: int = 60,
+) -> float | None:
+    """Antisymmetric lag-1 correlation of 3-bar smoothed z-normalized path diffs (Iter 199)."""
+    aligned = _znorm_pair_paths_197(
+        ser_a, ser_b, min_bars=min_bars, max_em=max_em, step_mod=step_mod
+    )
+    if aligned is None:
+        return None
+    zx, zy = aligned
+    sdx = [zx[i] - zx[i - 3] for i in range(3, len(zx))]
+    sdy = [zy[i] - zy[i - 3] for i in range(3, len(zy))]
+    if len(sdx) < 6:
+        return None
+
+    def _pcorr(u: Sequence[float], v: Sequence[float]) -> float | None:
+        m = len(u)
+        if m < 5:
+            return None
+        mu = sum(u) / m
+        mv = sum(v) / m
+        vu = sum((x - mu) ** 2 for x in u)
+        vv = sum((y - mv) ** 2 for y in v)
+        den = math.sqrt(vu * vv)
+        if den <= 1e-12:
+            return None
+        return sum((x - mu) * (y - mv) for x, y in zip(u, v, strict=True)) / den
+
+    c_xy = _pcorr(sdx[:-1], sdy[1:])
+    c_yx = _pcorr(sdy[:-1], sdx[1:])
+    if c_xy is None or c_yx is None:
+        return None
+    out = c_xy - c_yx
+    return float(out) if math.isfinite(out) else None
+
+
+def _pair_hdiv_hourly_199(
+    ser_a: Mapping[int, float],
+    ser_b: Mapping[int, float],
+    *,
+    min_bars: int = 6,
+    max_em: int = 1080,
+) -> float | None:
+    """Hourly half-session spread divergence between two z-normalized paths (Iter 199)."""
+    aligned = _znorm_pair_paths_197(
+        ser_a, ser_b, min_bars=min_bars, max_em=max_em, step_mod=60
+    )
+    if aligned is None:
+        return None
+    zx, zy = aligned
+    m = len(zx)
+    half = m // 2
+    if half < 1 or m - half < 1:
+        return None
+    first = sum(zx[:half]) / half - sum(zy[:half]) / half
+    second = sum(zx[half:]) / (m - half) - sum(zy[half:]) / (m - half)
+    out = second - first
+    return float(out) if math.isfinite(out) else None
+
+
+def _basket_ret_series_199(
+    day_data: Mapping[str, tuple[float, dict[int, float]]],
+    roots: tuple[str, str],
+    *,
+    min_bars: int = 12,
+    max_em: int = 1110,
+) -> dict[int, float] | None:
+    """Equal-weight composite return-bps series normalized from first common 10m bar."""
+    ra, rb = roots
+    if ra not in day_data or rb not in day_data:
+        return None
+    pa, sa = day_data[ra]
+    pb, sb = day_data[rb]
+    if pa <= 0.0 or pb <= 0.0:
+        return None
+    common = sorted(
+        em
+        for em in (set(sa) & set(sb))
+        if 600 <= em <= max_em and em % 10 == 0
+    )
+    if len(common) < min_bars:
+        return None
+    e0 = common[0]
+    a0 = pa * (1.0 + sa[e0] / 1e4)
+    b0 = pb * (1.0 + sb[e0] / 1e4)
+    if a0 <= 0.0 or b0 <= 0.0:
+        return None
+    out: dict[int, float] = {}
+    for em in common:
+        ax = pa * (1.0 + sa[em] / 1e4)
+        bx = pb * (1.0 + sb[em] / 1e4)
+        idx_val = 0.5 * (ax / a0 + bx / b0)
+        out[em] = (idx_val - 1.0) * 1e4
+    return out
+
+
+def _compute_r2_pair_hdiv_199(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    root_a: str,
+    root_b: str,
+    cur_end_m: int = 750,
+) -> float | None:
+    """Strictly causal current-session 10m pair half-session divergence (Iter 199)."""
+    cur = _front_day_ret_and_p10_by_root(
+        bars_by_inst, target_day, cur_end_m, (root_a, root_b), min_bars=10
+    )
+    if root_a not in cur or root_b not in cur:
+        return None
+    return _pair_hdiv_from_rets_197(
+        cur[root_a][1], cur[root_b][1], min_bars=10, max_em=cur_end_m
+    )
+
+
+def _compute_prev_fut_pair_levy_199(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    root_a: str,
+    root_b: str,
+) -> float | None:
+    """Strictly causal previous-session 10m futures pair Lévy area (Iter 199)."""
+    prev_day = _prev_weekday_in_bars(bars_by_inst, target_day)
+    if prev_day is None:
+        return None
+    prev = _front_day_ret_and_p10_by_root(
+        bars_by_inst, prev_day, 1110, (root_a, root_b), min_bars=12
+    )
+    if root_a not in prev or root_b not in prev:
+        return None
+    return _pair_levy_from_rets_199(
+        prev[root_a][1], prev[root_b][1], min_bars=12, max_em=1110, step_mod=10
+    )
+
+
+def _compute_prev_met_fx_levy_199(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+) -> float | None:
+    """Strictly causal previous-session 10m MET(GD,SV)-vs-FX(Si,CR) Lévy area (Iter 199)."""
+    prev_day = _prev_weekday_in_bars(bars_by_inst, target_day)
+    if prev_day is None:
+        return None
+    prev = _front_day_ret_and_p10_by_root(
+        bars_by_inst, prev_day, 1110, ("GD", "SV", "SI", "CR"), min_bars=12
+    )
+    met_ser = _basket_ret_series_199(prev, ("GD", "SV"), min_bars=12, max_em=1110)
+    fx_ser = _basket_ret_series_199(prev, ("SI", "CR"), min_bars=12, max_em=1110)
+    if met_ser is None or fx_ser is None:
+        return None
+    return _pair_levy_from_rets_199(met_ser, fx_ser, min_bars=12, max_em=1110, step_mod=10)
+
+
+def _compute_prev_fut_pair_hdiv_199(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    root_a: str,
+    root_b: str,
+) -> float | None:
+    """Strictly causal previous-session 10m futures pair half-session divergence (Iter 199)."""
+    prev_day = _prev_weekday_in_bars(bars_by_inst, target_day)
+    if prev_day is None:
+        return None
+    prev = _front_day_ret_and_p10_by_root(
+        bars_by_inst, prev_day, 1110, (root_a, root_b), min_bars=12
+    )
+    if root_a not in prev or root_b not in prev:
+        return None
+    return _pair_hdiv_from_rets_197(
+        prev[root_a][1], prev[root_b][1], min_bars=12, max_em=1110
+    )
+
+
+def _extract_prev_oil6_and_si_hourly_199(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+) -> tuple[dict[int, float], dict[int, float]] | None:
+    prev_day = _prev_weekday_in_bars(bars_by_inst, target_day)
+    if prev_day is None:
+        return None
+    oil_ser = _avg_prev_sector_series(
+        bars_by_inst, prev_day, _ALPHA_LAB_OIL6_TQBR, min_members=2
+    )
+    if oil_ser is None:
+        return None
+    best_cnt = -1
+    si_ser: dict[int, float] | None = None
+    for inst in sorted(bars_by_inst):
+        if not _is_cbr_forts_root(inst.strip().upper(), "SI"):
+            continue
+        cnt_day = sum(
+            1
+            for b in bars_by_inst[inst]
+            if (b.ts + timedelta(hours=3)).strftime("%Y-%m-%d") == prev_day
+        )
+        if cnt_day > best_cnt:
+            p10, ser = _extract_day_ret_series_and_p10(
+                bars_by_inst[inst], prev_day, 1080, hourly_only=True
+            )
+            if p10 is not None and len(ser) >= 6:
+                best_cnt = cnt_day
+                si_ser = ser
+    if si_ser is None:
+        return None
+    return oil_ser, si_ser
+
+
+def _compute_prev_oil6_si_hdiv_199(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+) -> float | None:
+    """Strictly causal previous-session hourly OIL6-vs-SI half-session divergence (Iter 199)."""
+    pair = _extract_prev_oil6_and_si_hourly_199(bars_by_inst, target_day)
+    if pair is None:
+        return None
+    return _pair_hdiv_hourly_199(pair[0], pair[1], min_bars=6, max_em=1080)
+
+
+def _compute_prev_oil6_si_s3ll_199(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+) -> float | None:
+    """Strictly causal previous-session hourly OIL6-vs-SI 3-bar smoothed lead-lag (Iter 199)."""
+    pair = _extract_prev_oil6_and_si_hourly_199(bars_by_inst, target_day)
+    if pair is None:
+        return None
+    return _pair_s3ll_from_rets_199(pair[0], pair[1], min_bars=9, max_em=1080, step_mod=60)
+
+
+def evaluate_pdsvmx_levy65_all6_1520_airdn45_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float | None = None,
+    max_pd_sm_sv_mx_levy: float = -0.64619,
+    min_drop_bps: float = 45.0,
+    max_drop_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-day 10m SV-vs-MX Lévy area (SMOOTH_LL, Iter 199, 0 weights, y3=True!).
+
+    FORTS 13:00->15:20 MSK ALL6 DN45 SHORT (native h=90m to 16:50 MSK, empty slot!):
+    pd_sm_SV_MX_levy <= -0.64619, AIR in (-500, -45] bps (FADE->SHORT).
+    616d ISS 10m + 1m BASE n=49(36d,26+): ALL +33.51 med +33.8 TR +23.8 OOS +47.7 w5
+    WR=85.0% PF=5.72 D=0.23 P0=0.9995 P12=0.9800 c2=+22.8 dr2=+26.3 dr3=+23.1
+    lodo=+29.3 loto=+31.0 y3=True (24:7:+13.0/25:20:+19.3/26:22:+52.9) ttl=6:+50.5(83%) br=6/6;
+    DEL+10m=+37.76(w5,y3=True,br=6/6), DEL+20m=+27.66(w5,y3=True,br=6/6), COST2x=+22.77(w4,y3=True);
+    5/5 THR (all y3=True); 5/5 CTRL; CH 5m: n=56 corr=+0.8703 TP=9 FP=3 FN=5 TN=39 (A=85.7%).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdsvmx_levy65_all6_1520_airdn45_fade_short",
+        direction="short",
+        anchor_min_end=780,
+        cur_min_end=920,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_drop_bps,
+        max_abs_res_bps_exclusive=max_drop_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_fut_pair_levy_199(bars_by_inst, d, "SV", "MX"),
+        op_ge=False,
+        thr=max_pd_sm_sv_mx_levy,
+        scale_div=0.64619,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=False,
+        allowed_roots=("GD", "MX", "RI", "SV", "SI", "CR"),
+        reason_prefix="15:20 МСК ALL6 prev SV−MX Lévy-area",
+        horizon_note="откат (шорт, 90м до 16:50; y3=True, br=6/6, n=49 +33.51 OOS +47.7 w5 P0=0.9995, COST2x=+22.8, CH A=85.7%)",
+    )
+
+
+def evaluate_pdmetfx_levy76_nofx4_1610_airdn45_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float | None = None,
+    max_pd_sm_met_fx_levy: float = -0.76329,
+    min_drop_bps: float = 45.0,
+    max_drop_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-day 10m MET(GD,SV)-vs-FX(Si,CR) Lévy area (SMOOTH_LL, Iter 199, 0 weights!).
+
+    FORTS 14:00->16:10 MSK NOFX4 DN45 SHORT (native h=90m to 17:40 MSK, empty slot!):
+    pd_sm_MET_FX_levy <= -0.76329, AIR in (-500, -45] bps (FADE->SHORT).
+    616d ISS 10m + 1m BASE n=51(38d,23+): ALL +34.82 med +21.2 TR +34.7 OOS +35.0 w5
+    WR=61.9% PF=2.74 D=0.39 P0=0.9605 P12=0.8390 c2=+24.1 dr2=+13.4 dr3=+8.4
+    lodo=+26.6 loto=+14.5 y3=True (24:6:+9.7/25:19:+43.4/26:26:+34.3) ttl=9:+35.6(67%) br=3/4;
+    DEL+10m=+37.25(w5,y3=True,br=4/4), DEL+20m=+31.79(w5,y3=True), COST2x=+24.10(w4);
+    5/5 CTRL (all negative!); 5/5 THR (all w5 y3=True!); 5/5 BELL(shf & fix);
+    CH 5m: n=55 corr=+0.8227 TP=11 FP=1 FN=4 TN=39 (P=91.7%, A=90.9%).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdmetfx_levy76_nofx4_1610_airdn45_fade_short",
+        direction="short",
+        anchor_min_end=840,
+        cur_min_end=970,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_drop_bps,
+        max_abs_res_bps_exclusive=max_drop_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_met_fx_levy_199(bars_by_inst, d),
+        op_ge=False,
+        thr=max_pd_sm_met_fx_levy,
+        scale_div=0.76329,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=False,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="16:10 МСК NOFX4 prev MET−FX Lévy-area",
+        horizon_note="откат (шорт, 90м до 17:40; y3=True, n=51 +34.82 w5, 5/5 THR/BELL/CTRL, ttl=9:+35.6, CH A=90.9% TP=11)",
+    )
+
+
+def evaluate_pdgdsv_hdiv75_nofx4_1520_airdn45_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float | None = None,
+    min_pd_sm_gd_sv_hdiv: float = 0.75014,
+    min_drop_bps: float = 45.0,
+    max_drop_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-day 10m GD-vs-SV half-session divergence (SMOOTH_LL, Iter 199, 100% REUSE hdiv!).
+
+    FORTS 13:00->15:20 MSK NOFX4 DN45 SHORT (native h=90m to 16:50 MSK, S3_EX_S2 n=33 +25.86 w5 y3=True!):
+    pd_sm_GD_SV_hdiv >= +0.75014, AIR in (-500, -45] bps (FADE->SHORT).
+    616d ISS 10m + 1m BASE n=42(29d,19+): ALL +29.92 med +16.9 TR +11.9 OOS +56.4 w4
+    WR=82.4% PF=43.69 D=0.27 P0=0.9900 P12=0.9125 c2=+19.2 dr2=+18.7 dr3=+14.3
+    lodo=+24.8 loto=+21.9 y3=True (24:7:+17.4/25:18:+9.8/26:17:+56.4) ttl=3:+81.2(100%) br=4/4;
+    S3_EX_S2 (vs #536): OV=9/42, REM=33(24d) +25.86 TR +19.0 OOS +35.1 w5 y3=True ttl=2:+111.8 br=4/4;
+    DEL+10m=+21.99, DEL+20m=+20.66, COST2x=+19.19; CH 5m: n=55 corr=+0.8070 TP=3 FP=0 FN=0 TN=52 (A=100.0%).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdgdsv_hdiv75_nofx4_1520_airdn45_fade_short",
+        direction="short",
+        anchor_min_end=780,
+        cur_min_end=920,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_drop_bps,
+        max_abs_res_bps_exclusive=max_drop_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_fut_pair_hdiv_199(bars_by_inst, d, "GD", "SV"),
+        op_ge=True,
+        thr=min_pd_sm_gd_sv_hdiv,
+        scale_div=0.75014,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=False,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="15:20 МСК NOFX4 prev GD−SV half-session div",
+        horizon_note="откат (шорт, 90м до 16:50; y3=True, br=4/4, S3_EX_S2 +25.86 w5, ttl=3:+81.2, CH A=100.0%)",
+    )
+
+
+def evaluate_pdoilsi_hdiv134_nofx4_1050_airdn45_cont_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float | None = None,
+    max_pd_hsm_oil_si_hdiv: float = -1.33740,
+    min_drop_bps: float = 45.0,
+    max_drop_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-day hourly OIL6-vs-SI half-session divergence (SMOOTH_LL, Iter 199, 0 weights!).
+
+    FORTS 10:00->10:50 MSK NOFX4 DN45 LONG (native h=90m to 12:20 MSK, empty slot!):
+    pd_hsm_oil_Si_hdiv <= -1.33740, AIR in (-500, -45] bps (CONT->LONG).
+    616d ISS 10m + 1m BASE n=39(31d,20+): ALL +20.31 med +9.9 TR +20.7 OOS +19.7 w5
+    WR=75.0% PF=2.78 D=0.23 P0=0.9860 P12=0.8835 c2=+9.6 dr2=+15.5 dr3=+11.7
+    lodo=+16.2 loto=+8.5 y3=True (24:5:+38.1/25:13:+24.7/26:21:+13.3) ttl=6:+5.0(67%) br=3/4;
+    5/5 CTRL (all negative!); 5/5 THR (all y3=True!); DEL+10m=+48.42(w5,y3=True,br=4/4),
+    DEL+20m=+30.91(w4,y3=True); HOR h60:+12.3/h90:+20.3/h120:+44.8;
+    CH 5m: n=40 corr=+0.9169 TP=13 FP=2 FN=3 TN=22 (P=86.7%, R=81.2%, A=87.5%).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdoilsi_hdiv134_nofx4_1050_airdn45_cont_long",
+        direction="long",
+        anchor_min_end=600,
+        cur_min_end=650,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_drop_bps,
+        max_abs_res_bps_exclusive=max_drop_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_oil6_si_hdiv_199(bars_by_inst, d),
+        op_ge=False,
+        thr=max_pd_hsm_oil_si_hdiv,
+        scale_div=1.33740,
+        target_mult=1.008,
+        stop_mult=0.992,
+        res_up=False,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="10:50 МСК NOFX4 prev OIL6−SI half-session div",
+        horizon_note="продолжение (лонг, 90м до 12:20; y3=True, 5/5 THR/CTRL, DEL+10m=+48.4 w5, CH A=87.5% TP=13)",
     )

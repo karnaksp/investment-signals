@@ -3295,7 +3295,7 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
     "r2ehv60_mcspbw028_nofx4_1230_airup45_fade_short": (
         GROUP_SHADOW,
         "Шорт",
-        "MCSPBW (спектральная ширина полосы z-нормированной MACD(0.25,0.08) кривой, Probe-197, Итерация 198, 0 весов, не-ЦБ будни, y3=True, 5/5 BELL/CTRL!) FORTS 11:00→12:30 МСК NOFX4 UP45 SHORT: r2_E_hv60_minus_lv60_mcspbw ≥ +0.02816, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 90м до 14:00 МСК). BASE n=32(24d,18+): ALL +24.41 TR +28.9 OOS +17.8 w5 WR 76.9% PF 2.10 D=0.42 P0=0.9815 y3=True (24:3:+26.5/25:8:+40.1/26:21:+18.1) ttl=6:+12.7(67%) br=4/4. EX_U(gcluc13:7): n=25(19d,14+) ALL +20.86 TR +21.2 OOS +20.4 w5 y3=True ttl=6:+12.7(67%). 5/5 CTRL; 5/5 BELL; HOR h30:+5.9/h60:+24.9/h90:+24.4/h120:+26.2 (все y3=True); CH 5m @1230: n=24 corr=+0.9175 TP=2 FP=1 FN=0 TN=21 (P=66.7%, R=100.0%, A=95.8%). Строго SHADOW 0/5.",
+        "MCSPBW (спектральная ширина полосы z-нормированной MACD(0.25,0.08) кривой, Probe-197, Итерация 198, 0 весов, не-ЦБ будни, y3=True, 5/5 BELL/CTRL!) FORTS 11:00→12:30 МСК NOFX4 UP45 SHORT: r2_E_hv60_minus_lv60_mcspbw ≥ +0.02816, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 90м до 14:00 МСК). BASE n=32(24d,18+): ALL +24.41 TR +28.9 OOS +17.8 w5 WR 76.9% PF 2.10 D=0.42 P0=0.9815 y3=True (24:3:+26.5/25:8:+40.1/26:21:+18.1) ttl=6:+12.7(67%) br=4/4. EX_U(gcluc13:7): n=25(19d,14+) ALL +20.86 TR +21.2 OOS +20.4 w5 y3=True ttl=6:+12.7(67%). Zero-drop solo sizing (Ит. 199, 100% reuse _pair_hdiv_from_rets_197): r2_sm_MX_Si_hdiv ≥ 0.0 (5/5 na=0 hi=23:+31.0 / lo=9:+7.5 d=+8.07 P=0.9855 WF3=[12.62,5.31,6.71] 3/3 yrs+ lodo_d=+6.11 ttl=6:+11.32 CH A=96.1% c=+0.9820 TP=23 FP=0 TN=26). 5/5 CTRL; 5/5 BELL; HOR h30:+5.9/h60:+24.9/h90:+24.4/h120:+26.2 (все y3=True); CH 5m @1230: n=24 corr=+0.9175 TP=2 FP=1 FN=0 TN=21 (P=66.7%, R=100.0%, A=95.8%). Строго SHADOW 0/5.",
     ),
     "r2ehv60_gcwpent081_nofx4_1500_airup45_cont_long": (
         GROUP_SHADOW,
@@ -3305,7 +3305,27 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
     "r2fhv25_fgd_mcsplohi810_all6_1020_airup45_fade_short": (
         GROUP_SHADOW,
         "Шорт",
-        "MCSPLOHI (логарифм отношения низко-/высокочастотной спектральной энергии MACD(0.25,0.08) кривой, Probe-197, Итерация 198, 0 весов, не-ЦБ будни, ADJ60_CLEAN, P0=1.000!) FORTS 10:00→10:20 МСК ALL6 UP45 SHORT: r2_F_hv25_minus_f_gd_mcsplohi ≤ -0.80976, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 90м до 11:50 МСК). ONLY1M BASE n=26(18d,14+): ALL +28.71 med +29.7 TR +23.2 OOS +36.3 w5 WR 72.7% PF 5.83 D=0.28 P0=1.0000 P12=0.9920 dr2=+24.5 dr3=+21.6 lodo=+25.3 loto=+19.7 ttl=1:+30.7 br=4/4. 5/5 CTRL=[-12.7/-9.6/-1.2/-49.5/-4.0]; DEL+10m=+30.58(w5), DEL+20m=+17.44(w5); CH 5m @1020: n=38 corr=+0.8396 TP=5 FP=2 FN=1 TN=30 (P=71.4%, R=83.3%, A=92.1%). Оговорка: 2024:n=0 (25:20:+29.5/26:6:+26.2), ttl=1, острый пик 1020 — строго SHADOW 0/5.",
+        "MCSPLOHI (логарифм отношения низко-/высокочастотной спектральной энергии MACD(0.25,0.08) кривой, Probe-197, Итерация 198, 0 весов, не-ЦБ будни, ADJ60_CLEAN, P0=1.000!) FORTS 10:00→10:20 МСК ALL6 UP45 SHORT: r2_F_hv25_minus_f_gd_mcsplohi ≤ -0.80976, AIR ∈ [+45, +500) б.п. (FADE→SHORT, удержание 90м до 11:50 МСК). ONLY1M BASE n=26(18d,14+): ALL +28.71 med +29.7 TR +23.2 OOS +36.3 w5 WR 72.7% PF 5.83 D=0.28 P0=1.0000 P12=0.9920 dr2=+24.5 dr3=+21.6 lodo=+25.3 loto=+19.7 ttl=1:+30.7 br=4/4. Zero-drop solo sizing (Ит. 199): pd_hsm_oil_Si_s3ll ≤ 0.0 (5/5 na=0 hi=18:+36.5 / lo=8:+11.3 d=+8.70 P=0.9945 WF3=[2.59,8.98,13.86] 2/2 yrs+ lodo_d=+7.15 ttl=1:+12.29 CH A=86.4% c=+0.8448 TP=10 FP=2 FN=1 TN=9). 5/5 CTRL=[-12.7/-9.6/-1.2/-49.5/-4.0]; DEL+10m=+30.58(w5), DEL+20m=+17.44(w5); CH 5m @1020: n=38 corr=+0.8396 TP=5 FP=2 FN=1 TN=30 (P=71.4%, R=83.3%, A=92.1%). Оговорка: 2024:n=0 (25:20:+29.5/26:6:+26.2), ttl=1, острый пик 1020 — строго SHADOW 0/5.",
+    ),
+    "pdsvmx_levy65_all6_1520_airdn45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PD_SV_MX_LEVY (знаковая площадь Леви между 10m путями SV и MX предыдущего дня, SMOOTH_LL, Итерация 199, 0 весов, не-ЦБ будни, y3=True, br=6/6!) FORTS 13:00→15:20 МСК ALL6 DN45 SHORT: pd_sm_SV_MX_levy ≤ -0.64619, AIR ∈ (-500, -45] б.п. (FADE→SHORT, удержание 90м до 16:50 МСК). 616d ISS 10m + 1m BASE n=49(36d,26+): ALL +33.51 med +33.8 TR +23.8 OOS +47.7 w5 WR 85.0% PF 5.72 D=0.23 P0=0.9995 P12=0.9800 c2=+22.8 dr2=+26.3 dr3=+23.1 lodo=+29.3 loto=+31.0 y3=True (24:7:+13.0/25:20:+19.3/26:22:+52.9) ttl=6:+50.5(83%) br=6/6. DEL+10m=+37.76(w5,y3=True,br=6/6), DEL+20m=+27.66(w5,y3=True,br=6/6), COST2x=+22.77(w4,y3=True); 5/5 THR (все y3=True); 5/5 CTRL; CH 5m: n=56 corr=+0.8703 TP=9 FP=3 FN=5 TN=39 (A=85.7%). Строго SHADOW 0/5.",
+    ),
+    "pdmetfx_levy76_nofx4_1610_airdn45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PD_MET_FX_LEVY (знаковая площадь Леви между 10m композитами MET(GD,SV) и FX(Si,CR) предыдущего дня, SMOOTH_LL, Итерация 199, 0 весов, не-ЦБ будни, y3=True, 5/5 THR/BELL/CTRL!) FORTS 14:00→16:10 МСК NOFX4 DN45 SHORT: pd_sm_MET_FX_levy ≤ -0.76329, AIR ∈ (-500, -45] б.п. (FADE→SHORT, удержание 90м до 17:40 МСК). 616d ISS 10m + 1m BASE n=51(38d,23+): ALL +34.82 med +21.2 TR +34.7 OOS +35.0 w5 WR 61.9% PF 2.74 D=0.39 P0=0.9605 P12=0.8390 c2=+24.1 dr2=+13.4 dr3=+8.4 lodo=+26.6 loto=+14.5 y3=True (24:6:+9.7/25:19:+43.4/26:26:+34.3) ttl=9:+35.6(67%) br=3/4. DEL+10m=+37.25(w5,y3=True,br=4/4), DEL+20m=+31.79(w5,y3=True), COST2x=+24.10(w4); 5/5 CTRL (все <0!); 5/5 THR (все w5 y3=True!); 5/5 BELL; CH 5m: n=55 corr=+0.8227 TP=11 FP=1 FN=4 TN=39 (P=91.7%, A=90.9%). Строго SHADOW 0/5.",
+    ),
+    "pdgdsv_hdiv75_nofx4_1520_airdn45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PD_GD_SV_HDIV (дивергенция первой/второй половины дня 10m GD−SV предыдущего дня, SMOOTH_LL, Итерация 199, 0 весов, 100% reuse _pair_hdiv_from_rets_197, y3=True!) FORTS 13:00→15:20 МСК NOFX4 DN45 SHORT: pd_sm_GD_SV_hdiv ≥ +0.75014, AIR ∈ (-500, -45] б.п. (FADE→SHORT, удержание 90м до 16:50 МСК). 616d ISS 10m + 1m BASE n=42(29d,19+): ALL +29.92 med +16.9 TR +11.9 OOS +56.4 w4 WR 82.4% PF 43.69 D=0.27 P0=0.9900 P12=0.9125 c2=+19.2 dr2=+18.7 dr3=+14.3 lodo=+24.8 loto=+21.9 y3=True (24:7:+17.4/25:18:+9.8/26:17:+56.4) ttl=3:+81.2(100%) br=4/4. S3_EX_S2 (vs #536): OV=9/42 REM=33(24d) +25.86 w5 y3=True ttl=2:+111.8 br=4/4. DEL+10m=+21.99, DEL+20m=+20.66, COST2x=+19.19; CH 5m: n=55 corr=+0.8070 TP=3 FP=0 FN=0 TN=52 (A=100.0%). Строго SHADOW 0/5.",
+    ),
+    "pdoilsi_hdiv134_nofx4_1050_airdn45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "PD_OIL6_SI_HDIV (дивергенция первой/второй половины дня часовых путей сектора OIL6 и фьючерса Si предыдущего дня, SMOOTH_LL, Итерация 199, 0 весов, не-ЦБ будни, y3=True, 5/5 THR/CTRL!) FORTS 10:00→10:50 МСК NOFX4 DN45 LONG: pd_hsm_oil_Si_hdiv ≤ -1.33740, AIR ∈ (-500, -45] б.п. (CONT→LONG, удержание 90м до 12:20 МСК). 616d ISS 10m + 1m BASE n=39(31d,20+): ALL +20.31 med +9.9 TR +20.7 OOS +19.7 w5 WR 75.0% PF 2.78 D=0.23 P0=0.9860 P12=0.8835 c2=+9.6 dr2=+15.5 dr3=+11.7 lodo=+16.2 loto=+8.5 y3=True (24:5:+38.1/25:13:+24.7/26:21:+13.3) ttl=6:+5.0(67%) br=3/4. 5/5 CTRL (все <0!); 5/5 THR (все y3=True!); DEL+10m=+48.42(w5,y3=True,br=4/4), DEL+20m=+30.91(w4,y3=True); HOR h60:+12.3/h90:+20.3/h120:+44.8; CH 5m: n=40 corr=+0.9169 TP=13 FP=2 FN=3 TN=22 (A=87.5%). Строго SHADOW 0/5.",
     ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
