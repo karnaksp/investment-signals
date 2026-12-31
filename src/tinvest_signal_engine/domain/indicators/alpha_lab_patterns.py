@@ -566,6 +566,7 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "r2mxri_hwr2164_nofx4_1240_airup45_cont_long",
         "pdmetfx_zlin28_nofx4_1020_airdn35_cont_long",
         "r2svmx_hwr2245_nofx4_1310_airdn35_fade_short",
+        "pdhbnkmet_zhrgap046_nofx4_1420_airup35_cont_long",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -3225,6 +3226,7 @@ def evaluate_alpha_lab_iter5_5m_universe(
         detections.extend(evaluate_r2mxri_hwr2164_nofx4_1240_airup45_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
         detections.extend(evaluate_pdmetfx_zlin28_nofx4_1020_airdn35_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
         detections.extend(evaluate_r2svmx_hwr2245_nofx4_1310_airdn35_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_pdhbnkmet_zhrgap046_nofx4_1420_airup35_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
 
         # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
         grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -82126,8 +82128,6 @@ def evaluate_pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short_universe(
         sz_thr=0.10,
         sz_label="pd_hs34_met_SV_dctp",
     )
-
-
 # ---------------------------------------------------------------------------
 # Iteration 202 (SMOOTH3 smooth sigmoid-CDF tail-copula family 'copu', 0 weights):
 #   #545 r2svmx_copu03_eq_1700_resup100_fade_short (EQ 15:00->17:00 h=60m,
@@ -82728,6 +82728,12 @@ def evaluate_pdmetfx_zlin28_nofx4_1020_airdn35_cont_long_universe(
         allowed_roots=("GD", "MX", "RI", "SV"),
         reason_prefix="10:20 МСК NOFX4 prev MET−FX zlin",
         horizon_note="продолжение (лонг, 120м до 12:20; y3=True, TRUE 22d OV=13/39 REM=26 +30.37 w5 P0=0.9930, ttl=2:+23.7, CH A=91.2%)",
+        sz_fn=lambda d: _compute_prev_sec_minus_fut_hdiv_201(
+            bars_by_inst, d, _ALPHA_LAB_BANK4_TQBR, "Si"
+        ),
+        sz_op_ge=False,
+        sz_thr=0.0,
+        sz_label="pd_hsm_bank_Si_hdiv",
     )
 
 
@@ -82782,4 +82788,187 @@ def evaluate_r2svmx_hwr2245_nofx4_1310_airdn35_fade_short_universe(
         sz_op_ge=True,
         sz_thr=0.10,
         sz_label="pd_hs34_met_SV_dctp",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Iteration 205 (SMOOTH6 soft-binned Renyi entropy gap 'zhrgap' + 100% REUSE
+#   hdiv/levy zero-drop na=0 solo sizing, 0 weights):
+#   #549 pdhbnkmet_zhrgap046_nofx4_1420_airup35_cont_long (FORTS 12:00->14:20 h=120m,
+#        FIRST SMOOTH6 Renyi-0.5 minus Renyi-2 tail-concentration entropy gap,
+#        max|r_prev|=0.5500! TRUE 22d EX_ADJ30 OV=12/39 REM=27 +21.53 w5 P0=0.9915
+#        + 100% REUSE pd_hsm_dom_MX_levy <= -0.10 na=0 5/5 ttl=4:+51.99 CH A=89.5%!)
+#   #547 solo sizing (100% REUSE _compute_prev_sec_minus_fut_hdiv_201):
+#        pd_hsm_bank_Si_hdiv <= 0.0 (na=0, 5/5, d=+17.00, P=1.0000, ttl=2:+33.12,
+#        CH 5m corr=+0.9336 A=90.0% FP=0).
+# ---------------------------------------------------------------------------
+
+
+def _soft_hist_probs_205(
+    xs: Sequence[float],
+    centers: tuple[float, ...] = (-1.6, -0.8, 0.0, 0.8, 1.6),
+    bw: float = 0.6,
+) -> list[float]:
+    inv = 1.0 / (2.0 * bw * bw)
+    k = len(centers)
+    acc = [0.0] * k
+    for x in xs:
+        ws = [math.exp(-((x - c) ** 2) * inv) for c in centers]
+        sw = sum(ws)
+        if sw > 1e-12:
+            for j in range(k):
+                acc[j] += ws[j] / sw
+    tot = sum(acc)
+    if tot <= 1e-12:
+        return [1.0 / k] * k
+    return [a / tot for a in acc]
+
+
+def _renyi_ent_205(ps: Sequence[float], alpha: float) -> float:
+    s = sum((p**alpha) for p in ps if p > 1e-12)
+    return math.log(max(s, 1e-12)) / (1.0 - alpha)
+
+
+def _pair_zhrgap_from_rets_205(
+    rets_a: Mapping[int, float],
+    rets_b: Mapping[int, float],
+    *,
+    min_bars: int = 6,
+    max_em: int = 1080,
+    step_mod: int = 60,
+) -> float | None:
+    """Difference of (Renyi-0.5 - Renyi-2) tail-concentration entropy on soft-binned z-levels."""
+    pair = _znorm_pair_204(
+        rets_a, rets_b, min_bars=min_bars, max_em=max_em, step_mod=step_mod
+    )
+    if pair is None:
+        return None
+    za, zb = pair
+    pa = _soft_hist_probs_205(za)
+    pb = _soft_hist_probs_205(zb)
+    gap_a = _renyi_ent_205(pa, 0.5) - _renyi_ent_205(pa, 2.0)
+    gap_b = _renyi_ent_205(pb, 0.5) - _renyi_ent_205(pb, 2.0)
+    val = gap_a - gap_b
+    return val if math.isfinite(val) else None
+
+
+def _compute_prev_sec_pair_zhrgap_205(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    sec_a: frozenset[str],
+    sec_b: frozenset[str],
+) -> float | None:
+    pair = _extract_prev_sec_pair_200(bars_by_inst, target_day, sec_a, sec_b)
+    if pair is None:
+        return None
+    return _pair_zhrgap_from_rets_205(
+        pair[0], pair[1], min_bars=6, max_em=1080, step_mod=60
+    )
+
+
+def _compute_prev_sec_minus_fut_levy_205(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    sec_tqbr: frozenset[str],
+    fut_root: str,
+) -> float | None:
+    """Strictly causal previous-session hourly sector-vs-FORTS-root levy (REUSE _pair_levy_from_rets_199)."""
+    prev_day = _prev_weekday_in_bars(bars_by_inst, target_day)
+    if prev_day is None:
+        return None
+    sec_ser = _avg_prev_sector_series(bars_by_inst, prev_day, sec_tqbr, min_members=2)
+    if sec_ser is None:
+        return None
+    root_u = fut_root.strip().upper()
+    best_cnt = -1
+    fut_ser: dict[int, float] | None = None
+    for inst in sorted(bars_by_inst):
+        if not _is_cbr_forts_root(inst.strip().upper(), root_u):
+            continue
+        cnt_day = sum(
+            1
+            for b in bars_by_inst[inst]
+            if (b.ts + timedelta(hours=3)).strftime("%Y-%m-%d") == prev_day
+        )
+        if cnt_day > best_cnt:
+            p10, ser = _extract_day_ret_series_and_p10(
+                bars_by_inst[inst], prev_day, 1080, hourly_only=True
+            )
+            if p10 is not None and len(ser) >= 6:
+                best_cnt = cnt_day
+                fut_ser = ser
+    if fut_ser is None:
+        return None
+    common = sorted(
+        em
+        for em in (set(sec_ser) & set(fut_ser))
+        if 600 <= em <= 1080 and em % 60 == 0
+    )
+    if len(common) < 6:
+        return None
+    em0 = common[0]
+    a0 = 1.0 + float(sec_ser[em0]) / 1e4
+    b0 = 1.0 + float(fut_ser[em0]) / 1e4
+    if a0 <= 0.0 or b0 <= 0.0:
+        return None
+    ra = {em: ((1.0 + float(sec_ser[em]) / 1e4) / a0 - 1.0) * 1e4 for em in common}
+    rb = {em: ((1.0 + float(fut_ser[em]) / 1e4) / b0 - 1.0) * 1e4 for em in common}
+    return _pair_levy_from_rets_199(ra, rb, min_bars=6, max_em=1080, step_mod=60)
+
+
+def evaluate_pdhbnkmet_zhrgap046_nofx4_1420_airup35_cont_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    max_pd_bank_met_zhrgap: float = -0.04556,
+    min_up_bps: float = 35.0,
+    max_up_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-session BANK(4)-vs-MET(7) soft-binned Renyi entropy gap zhrgap (SMOOTH6, Iter 205).
+
+    FORTS 12:00->14:20 MSK NOFX4 UP35 CONT->LONG (native h=120m to 16:20 MSK):
+    pd_h_bank_met_s6_zhrgap <= -0.04556 (train mu - 0.9*sd), AIR in [+35, +500) bps.
+    BASE n=39(28d): ALL +26.79 w5 WR=56.2% PF=3.92 D=0.32 P0=0.9955 dr3=+13.8 ttl=4:+109.6;
+    ALL6 n=59 +10.06(w4); 5/5 CTRL (all <= -7.31); 4/5 THR; 4/4 NOFX4+ (GD+22.5/MX+28.1/RI+2.2/SV+42.6);
+    DEL+0..+20m: +26.8..+19.2; HOR h60:+3.9->h90:+18.2->h120:+26.8(w5)->h150:+31.9(w4);
+    TRUE 22d EX_ADJ30 (15 riv, self-tested #537 44/51 & #540 41/48!):
+    OV=12/39 REM=27(23d,15+) ALL +21.53 med +13.2 TR +13.2 OOS +33.6 w5 WR=63.6% PF=4.61
+    D=0.37 P0=0.9915 c2=+10.8 dr3=+7.9 lodo=+15.6 loto=+13.1
+    y3=True (24:10:+11.3/25:10:+14.0/26:7:+46.9) ttl=2:+61.7;
+    CH 5m: A=95.5% corr=+0.7966 TP=2; max|r_prev|=0.5500!
+    Sizing (100% REUSE levy, na=0, 5/5): pd_hsm_dom_MX_levy <= -0.10 (d=+11.30 P=0.9940
+    hi=14:+76.7 lo=25:-1.1 lodo=+8.51 ttl=4:+51.99 CH A=89.5% corr=+0.8712).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdhbnkmet_zhrgap046_nofx4_1420_airup35_cont_long",
+        direction="long",
+        anchor_min_end=720,
+        cur_min_end=860,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_up_bps,
+        max_abs_res_bps_exclusive=max_up_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_sec_pair_zhrgap_205(
+            bars_by_inst, d, _ALPHA_LAB_BANK4_TQBR, _ALPHA_LAB_MET7_TQBR
+        ),
+        op_ge=False,
+        thr=max_pd_bank_met_zhrgap,
+        scale_div=0.04556,
+        target_mult=1.008,
+        stop_mult=0.992,
+        res_up=True,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="14:20 МСК NOFX4 prev BANK−MET zhrgap",
+        horizon_note="продолжение (лонг, 120м до 16:20; y3=True, TRUE 22d OV=12/39 REM=27 +21.53 w5 P0=0.9915, ttl=2:+61.7, CH A=95.5%)",
+        sz_fn=lambda d: _compute_prev_sec_minus_fut_levy_205(
+            bars_by_inst, d, _ALPHA_LAB_DOM7_TQBR, "MX"
+        ),
+        sz_op_ge=False,
+        sz_thr=-0.10,
+        sz_label="pd_hsm_dom_MX_levy",
     )
