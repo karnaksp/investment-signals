@@ -40322,6 +40322,115 @@ def detect_swing_bpr_idsk_24_lem78_dry90_hammer_crypto_long(
     )
 
 
+def _mad_asym_140(seg: Sequence[float]) -> float | None:
+    if len(seg) < 6:
+        return None
+    sv = sorted(seg)
+    rng = sv[-1] - sv[0]
+    if rng <= 1e-12:
+        return None
+    med = _median_sorted_138(sv)
+    up = sorted(x - med for x in seg if x > med)
+    dn = sorted(med - x for x in seg if x < med)
+    if not up or not dn:
+        return None
+    eps = 0.05 * rng
+    return max(-3.0, min(3.0, math.log((_median_sorted_138(up) + eps) / (_median_sorted_138(dn) + eps))))
+
+
+def _cs_mdah_140(bars: Sequence[DailyBar], window: int) -> float | None:
+    """Half-window shift (h2 - h1) of one-sided MAD log-asymmetry of Corwin-Schultz spread."""
+    if len(bars) < window + 2 or window < 12:
+        return None
+    sub = bars[-(window + 1) :]
+    k1 = 3.0 - 2.0 * math.sqrt(2.0)
+    vals: list[float] = []
+    for k in range(1, len(sub)):
+        p, c = sub[k - 1], sub[k]
+        if p.high <= 0.0 or p.low <= 0.0 or c.high <= 0.0 or c.low <= 0.0:
+            vals.append(0.0)
+            continue
+        hl_p = math.log(p.high / p.low)
+        hl_c = math.log(c.high / c.low)
+        beta = hl_p * hl_p + hl_c * hl_c
+        h2 = max(p.high, c.high)
+        l2 = min(p.low, c.low)
+        g = math.log(h2 / l2) ** 2
+        alpha = (math.sqrt(2.0 * beta) - math.sqrt(beta)) / k1 - math.sqrt(g / k1)
+        alpha = max(0.0, alpha)
+        ea = math.exp(min(alpha, 50.0))
+        vals.append((ea - 1.0) / (ea + 1.0))
+    if len(vals) < 12:
+        return None
+    h = len(vals) // 2
+    a1 = _mad_asym_140(vals[:h])
+    a2 = _mad_asym_140(vals[len(vals) - h :])
+    return None if (a1 is None or a2 is None) else (a2 - a1)
+
+
+def detect_swing_cs_mdah_12_lem198_bc90_dry90_bull_eng_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a quiet bullish engulfing under BC90, DRY90 & mdah(cs, 12) <= -1.98 (TQBR).
+
+    Iter 140 (exact 587-AP CD5, smooth non-gap Corwin-Schultz spread x one-sided MAD
+    log-asymmetry half-shift mdah, max|r|=0.251 vs _cs_spread_time_slope, |r|<=0.019 vs Iter 138/139):
+    n=33(T=25, mo=22), WR=57.58%, +0.537%, PF=1.58, tr=+0.321, oo=+0.831(64.3%, PF=2.38),
+    H=(+0.39,+0.67), sh=0.091, psh=0.155, ovA=ovD=0.424, uqA=uqD=19/+0.234, tCl=+1.09,
+    dSR=-0.002, dDD=+0.00pp, ctrl=4/4 (no_feat=-0.357%, opp_feat=-0.546%, no_bc90=+0.097%,
+    no_dry90=+0.353%), PLAT=9(9)/27, FINE=3(3)/9 (w=12 th=-2.20..-1.80: 9/9 AP +0.54..+1.08%),
+    yrs={23:+7.47, 24:-1.93, 25:+1.52, 26:+0.63}, 7/8 AP stresses (HZ10:--),
+    WIN=730: AP (n=25, WR=64.00%, +0.950%, PF=2.81, oo=+1.446%).
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-120:])
+    if len(wb) < 35:
+        return None
+    last, p1 = wb[-1], wb[-2]
+    rng = last.high - last.low
+    if rng <= 0.0:
+        return None
+    body = abs(last.close - last.open)
+    p1_body = abs(p1.close - p1.open)
+    if not (
+        p1.close < p1.open
+        and last.close > last.open
+        and last.close >= p1.open
+        and last.open <= p1.close
+        and body > p1_body
+    ):
+        return None
+    bc = _body_coil_5_20(wb)
+    vr = _vol_ratio_20(wb)
+    if bc is None or bc > 0.90 or vr is None or vr > 0.90:
+        return None
+    fv = _cs_mdah_140(wb, 12)
+    if fv is None or not math.isfinite(fv) or fv > -1.98:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_cs_mdah_12_lem198_bc90_dry90_bull_eng_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=(
+            f"Сдвиг одностор. MAD-асимметрии спреда CS 12д (cs_mdah = {fv:+.2f} ≤ -1.98)",
+            f"Тихое бычье поглощение (bc={bc:.2f} ≤ 0.90, vr={vr:.2f}× ≤ 0.90×, лонг)",
+        ),
+    )
+
+
 def detect_swing_abdr_m3mh_20_lem380_dry85_maru_grn_long(
     ticker: str,
     instrument_id: str,
@@ -42141,6 +42250,7 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_owsp_qskh_20_ge60_bc90_dry80_nr7_grn_long",
         "swing_hlmx_wskh_20_lem69_gc85_dry90_mstar_long",
         "swing_bpr_idsk_24_lem78_dry90_hammer_crypto_long",
+        "swing_cs_mdah_12_lem198_bc90_dry90_bull_eng_long",
     }
 )
 
@@ -42651,6 +42761,7 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_owsp_qskh_20_ge60_bc90_dry80_nr7_grn_long,
     detect_swing_hlmx_wskh_20_lem69_gc85_dry90_mstar_long,
     detect_swing_bpr_idsk_24_lem78_dry90_hammer_crypto_long,
+    detect_swing_cs_mdah_12_lem198_bc90_dry90_bull_eng_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (

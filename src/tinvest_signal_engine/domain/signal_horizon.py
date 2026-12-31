@@ -751,6 +751,7 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_owsp_qskh_20_ge60_bc90_dry80_nr7_grn_long",
         "swing_hlmx_wskh_20_lem69_gc85_dry90_mstar_long",
         "swing_bpr_idsk_24_lem78_dry90_hammer_crypto_long",
+        "swing_cs_mdah_12_lem198_bc90_dry90_bull_eng_long",
     }
     | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
@@ -1382,6 +1383,7 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_owsp_qskh_20_ge60_bc90_dry80_nr7_grn_long": "Сдвиг квартильной асимметрии сжатия тела (20д, ≥+0.60) × BC90 + DRY80 + зелёный NR7 (TQBR, лонг)",
     "swing_hlmx_wskh_20_lem69_gc85_dry90_mstar_long": "Сдвиг 10%-винзор. асимметрии отношения теней/размаха (20д, ≤−0.69) × GC85 + DRY90 + утренняя звезда (TQBR, лонг)",
     "swing_bpr_idsk_24_lem78_dry90_hammer_crypto_long": "Сдвиг междёц. лог-асимметрии позиции тела (24д, ≤−0.78) + DRY90 + молот, крипто (лонг)",
+    "swing_cs_mdah_12_lem198_bc90_dry90_bull_eng_long": "Сдвиг одностор. MAD-асимметрии спреда CS (12д, ≤−1.98) × BC90 + DRY90 + бычье поглощение (TQBR, лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
