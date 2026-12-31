@@ -560,6 +560,7 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "r2svcr_hdiv129_eq_1500_resup100_cont_long",
         "pdgdsv_levy46_eq_1600_resdn100_cont_long",
         "pdbnkdom_levy58_all6_1040_airup45_fade_short",
+        "pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -3218,6 +3219,7 @@ def evaluate_alpha_lab_iter5_5m_universe(
     detections.extend(evaluate_r2svcr_hdiv129_eq_1500_resup100_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_pdgdsv_levy46_eq_1600_resdn100_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_pdbnkdom_levy58_all6_1040_airup45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
 
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -82900,10 +82902,11 @@ def _pair_ddcor_10m_200(
     *,
     min_bars: int = 10,
     max_em: int = 920,
+    step_mod: int = 10,
 ) -> float | None:
-    """Pearson correlation between running-max drawdown curves of two 10m paths (Iter 200)."""
+    """Pearson correlation between running-max drawdown curves of two aligned paths (Iter 200/201)."""
     aligned = _znorm_pair_paths_197(
-        ser_a, ser_b, min_bars=min_bars, max_em=max_em, step_mod=10
+        ser_a, ser_b, min_bars=min_bars, max_em=max_em, step_mod=step_mod
     )
     if aligned is None:
         return None
@@ -83013,6 +83016,55 @@ def _compute_r2_met_fx_levy_200(
     return _pair_levy_from_rets_199(met_ser, fx_ser, min_bars=10, max_em=cur_end_m, step_mod=10)
 
 
+def _compute_prev_sec_pair_ddcor_201(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    sec_a: frozenset[str],
+    sec_b: frozenset[str],
+) -> float | None:
+    """Strictly causal previous-session hourly sector-pair drawdown correlation (Iter 201)."""
+    pair = _extract_prev_sec_pair_200(bars_by_inst, target_day, sec_a, sec_b)
+    if pair is None:
+        return None
+    return _pair_ddcor_10m_200(pair[0], pair[1], min_bars=6, max_em=1080, step_mod=60)
+
+
+def _compute_prev_sec_minus_fut_hdiv_201(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    sec_tqbr: frozenset[str],
+    fut_root: str,
+) -> float | None:
+    """Strictly causal previous-session hourly sector-vs-FORTS-root hdiv (Iter 201)."""
+    prev_day = _prev_weekday_in_bars(bars_by_inst, target_day)
+    if prev_day is None:
+        return None
+    sec_ser = _avg_prev_sector_series(bars_by_inst, prev_day, sec_tqbr, min_members=2)
+    if sec_ser is None:
+        return None
+    root_u = fut_root.strip().upper()
+    best_cnt = -1
+    fut_ser: dict[int, float] | None = None
+    for inst in sorted(bars_by_inst):
+        if not _is_cbr_forts_root(inst.strip().upper(), root_u):
+            continue
+        cnt_day = sum(
+            1
+            for b in bars_by_inst[inst]
+            if (b.ts + timedelta(hours=3)).strftime("%Y-%m-%d") == prev_day
+        )
+        if cnt_day > best_cnt:
+            p10, ser = _extract_day_ret_series_and_p10(
+                bars_by_inst[inst], prev_day, 1080, hourly_only=True
+            )
+            if p10 is not None and len(ser) >= 6:
+                best_cnt = cnt_day
+                fut_ser = ser
+    if fut_ser is None:
+        return None
+    return _pair_hdiv_hourly_199(sec_ser, fut_ser, min_bars=6, max_em=1080)
+
+
 def evaluate_pdhoilmet_zarea26_eq_1500_resup100_cont_long_universe(
     bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
     *,
@@ -83059,6 +83111,12 @@ def evaluate_pdhoilmet_zarea26_eq_1500_resup100_cont_long_universe(
         res_up=True,
         reason_prefix="CORE-25 15:00 prev OIL6−MET7 zarea",
         horizon_note="продолжение (лонг, 120м до 17:00; y3=True, +60.74 w5, HR00 +38.87 w5, EX_U REM=30 +53.13, CH A=89.7%)",
+        sz_fn=lambda d: _compute_prev_sec_minus_fut_hdiv_201(
+            bars_by_inst, d, _ALPHA_LAB_MET7_TQBR, "GD"
+        ),
+        sz_op_ge=False,
+        sz_thr=0.0,
+        sz_label="pd_hsm_met_GD_hdiv",
     )
 
 
@@ -83105,6 +83163,12 @@ def evaluate_r2svcr_hdiv129_eq_1500_resup100_cont_long_universe(
         res_up=True,
         reason_prefix="CORE-25 15:00 r2 SV−CR half-session div",
         horizon_note="продолжение (лонг, 120м до 17:00; y3=True, +50.59 w5, HR00 +38.32, EX_U REM=49 +46.22, CH A=98.2% FP=0)",
+        sz_fn=lambda d: _compute_prev_sec_pair_hdiv_200(
+            bars_by_inst, d, _ALPHA_LAB_OIL6_TQBR, _ALPHA_LAB_MET7_TQBR
+        ),
+        sz_op_ge=True,
+        sz_thr=0.0,
+        sz_label="pd_hsm_oil_met_hdiv",
     )
 
 
@@ -83198,4 +83262,64 @@ def evaluate_pdbnkdom_levy58_all6_1040_airup45_fade_short_universe(
         allowed_roots=("GD", "MX", "RI", "SV", "SI", "CR"),
         reason_prefix="10:40 МСК ALL6 prev BANK4−DOM7 Lévy-area",
         horizon_note="откат (шорт, 120м до 12:40; y3=True, OV=0/35, 5/5 THR/CTRL, DEL+10/+20 +39.5/+38.0 w5, CH A=94.9%)",
+        sz_fn=lambda d: _compute_prev_sec_pair_ddcor_201(
+            bars_by_inst, d, _ALPHA_LAB_BANK4_TQBR, _ALPHA_LAB_DOM7_TQBR
+        ),
+        sz_op_ge=True,
+        sz_thr=0.30,
+        sz_label="pd_hsm_bank_dom_ddcor",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Iteration 201 (TRUE 22d EX_ADJ30 OV=0/34 champion, 100% REUSE zarea, 0 weights):
+#   #544 pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short (NOFX4 10:40, +26.31 w4 y3=True!)
+#   Zero-drop na=0 5/5-plateau solo sizing for #540/#541/#543 (100% REUSE hdiv/ddcor).
+# ---------------------------------------------------------------------------
+
+
+def evaluate_pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float | None = None,
+    max_pd_hsm_oil_met_zarea: float = -0.26267,
+    min_drop_bps: float = 45.0,
+    max_drop_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-day hourly OIL6-vs-MET7 z-area (100% REUSE zarea, Iter 201, TRUE OV=0/34!).
+
+    FORTS 10:00->10:40 MSK NOFX4 DN45 SHORT (native h=120m to 12:40 MSK):
+    pd_hsm_oil_met_zarea <= -0.26267, AIR in (-500, -45] bps (FADE->SHORT).
+    BASE n=34(29d,18+): ALL +26.31 med +40.4 TR +24.0 OOS +29.6 w4 WR=64.3% PF=1.98
+    D=0.27 P0=0.9505 c2=+15.6 dr3=+6.8 lodo=+20.0 loto=+6.5
+    y3=True (24:7:+24.5/25:17:+17.9/26:10:+41.9) ttl=4:+53.4;
+    5/5 CTRL (<0); 4/5 THR (w4..5 y3=True); DEL+10m=+16.01(w4 y3=True);
+    TRUE 22d EX_ADJ30 (15 rivals, self-tested!): OV=0/34 REM=34 top=[];
+    CH 5m: n=39 corr=+0.9026 TP=9 FP=1 FN=2 TN=27 (P=90.0%, A=92.3%). Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short",
+        direction="short",
+        anchor_min_end=600,
+        cur_min_end=640,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_drop_bps,
+        max_abs_res_bps_exclusive=max_drop_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_sec_pair_zarea_200(
+            bars_by_inst, d, _ALPHA_LAB_OIL6_TQBR, _ALPHA_LAB_MET7_TQBR
+        ),
+        op_ge=False,
+        thr=max_pd_hsm_oil_met_zarea,
+        scale_div=0.26267,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=False,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="10:40 МСК NOFX4 prev OIL6−MET7 zarea",
+        horizon_note="откат (шорт, 120м до 12:40; y3=True, TRUE 22d OV=0/34, 5/5 CTRL, 4/5 THR, DEL+10=+16.0 w4, CH A=92.3%)",
     )
