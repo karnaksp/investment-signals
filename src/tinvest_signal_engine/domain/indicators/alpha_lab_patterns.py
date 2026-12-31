@@ -548,6 +548,10 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short",
         "r2svcr_hdiv125_hb115_eq_1600_resup100_fade_short",
         "pddom7_fsi_ddcor031_lb85_eq_1400_resup100_fade_short",
+        "r2ehv60_rwpfdz006_nofx4_1040_airdn45_cont_long",
+        "r2ehv60_mcspbw028_nofx4_1230_airup45_fade_short",
+        "r2ehv60_gcwpent081_nofx4_1500_airup45_cont_long",
+        "r2fhv25_fgd_mcsplohi810_all6_1020_airup45_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -3194,6 +3198,10 @@ def evaluate_alpha_lab_iter5_5m_universe(
     detections.extend(evaluate_pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_r2svcr_hdiv125_hb115_eq_1600_resup100_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_pddom7_fsi_ddcor031_lb85_eq_1400_resup100_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_r2ehv60_rwpfdz006_nofx4_1040_airdn45_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_r2ehv60_mcspbw028_nofx4_1230_airup45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_r2ehv60_gcwpent081_nofx4_1500_airup45_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_r2fhv25_fgd_mcsplohi810_all6_1020_airup45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
 
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -81883,6 +81891,10 @@ def evaluate_r2svcr_hdiv125_hb115_eq_1600_resup100_fade_short_universe(
         min_beta=min_beta,
         reason_prefix="CORE-25 16:00 HB115 r2 SV−CR half-session div",
         horizon_note="откат (шорт, 120м до 18:00; OV=0/28 +52.63 OOS +82.5 y3=True ttl=3:+171.5 CH A=89.7% TP=13)",
+        sz_fn=lambda d: _compute_r2_mx_cr_hdiv_198(bars_by_inst, d, 960),
+        sz_op_ge=False,
+        sz_thr=0.0,
+        sz_label="r2_sm_MX_CR_hdiv",
     )
 
 
@@ -81931,4 +81943,391 @@ def evaluate_pddom7_fsi_ddcor031_lb85_eq_1400_resup100_fade_short_universe(
         max_beta=max_beta,
         reason_prefix="CORE-25 14:00 LB85 prev DOM7−F_SI drawdown corr",
         horizon_note="откат (шорт, 120м до 16:00; EX_U 26/30 +35.95 w5 y3=True ttl=2:+23.3 CH A=86.8% TP=17)",
+        sz_fn=lambda d: _compute_prev_mx_cr_hdiv_198(bars_by_inst, d),
+        sz_op_ge=False,
+        sz_thr=0.0,
+        sz_label="pd_sm_MX_CR_hdiv",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Iteration 198 — Probe-197 Spectral/Fractal/HaarWP Empty-Slot Champions
+#   + 100% reuse MX-CR half-session divergence solo sizing for #530 & #531
+#   #532 r2ehv60_rwpfdz006_nofx4_1040_airdn45_cont_long (ADJ60_CLEAN, TP=10 FP=0!)
+#   #533 r2ehv60_mcspbw028_nofx4_1230_airup45_fade_short (EX_U n=25 w5 y3=True!)
+#   #534 r2ehv60_gcwpent081_nofx4_1500_airup45_cont_long (ADJ60_CLEAN, WR=90.9%!)
+#   #535 r2fhv25_fgd_mcsplohi810_all6_1020_airup45_fade_short (ADJ60_CLEAN, P0=1.000!)
+# ---------------------------------------------------------------------------
+
+
+def _compute_r2_mx_cr_hdiv_198(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    cur_end_m: int = 960,
+) -> float | None:
+    """Strictly causal current-session 10m MX-vs-CR half-session divergence."""
+    cur = _front_day_ret_and_p10_by_root(
+        bars_by_inst, target_day, cur_end_m, ("MX", "CR"), min_bars=10
+    )
+    if "MX" not in cur or "CR" not in cur:
+        return None
+    return _pair_hdiv_from_rets_197(cur["MX"][1], cur["CR"][1], min_bars=10, max_em=cur_end_m)
+
+
+def _compute_prev_mx_cr_hdiv_198(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+) -> float | None:
+    """Strictly causal previous-session 10m MX-vs-CR half-session divergence."""
+    prev_day = _prev_weekday_in_bars(bars_by_inst, target_day)
+    if prev_day is None:
+        return None
+    prev = _front_day_ret_and_p10_by_root(
+        bars_by_inst, prev_day, 1110, ("MX", "CR"), min_bars=12
+    )
+    if "MX" not in prev or "CR" not in prev:
+        return None
+    return _pair_hdiv_from_rets_197(prev["MX"][1], prev["CR"][1], min_bars=12, max_em=1110)
+
+
+def _prep_vals_198(ser: Mapping[int, float], min_n: int = 8) -> list[float] | None:
+    if len(ser) < min_n:
+        return None
+    vals = [float(ser[k]) for k in sorted(ser)]
+    if max(vals) - min(vals) < 15.0:
+        return None
+    return vals
+
+
+def _z_norm_198(a: list[float]) -> list[float] | None:
+    n = len(a)
+    if n < 8:
+        return None
+    mu = sum(a) / n
+    var = sum((x - mu) ** 2 for x in a) / n
+    if var <= 1e-18:
+        return None
+    sd = math.sqrt(var)
+    return [(x - mu) / sd for x in a]
+
+
+def _mac_vec_198(vals: list[float]) -> list[float]:
+    e_f = vals[0]
+    e_s = vals[0]
+    out: list[float] = []
+    for x in vals[1:]:
+        e_f = 0.25 * x + 0.75 * e_f
+        e_s = 0.08 * x + 0.92 * e_s
+        out.append(e_f - e_s)
+    return out
+
+
+def _psd_198(xs: list[float]) -> list[float]:
+    n = len(xs)
+    if n < 6:
+        return []
+    mu = sum(xs) / n
+    xc = [x - mu for x in xs]
+    k_max = n // 2
+    two_pi_n = 2.0 * math.pi / n
+    out: list[float] = []
+    for k in range(1, k_max + 1):
+        ang = two_pi_n * k
+        re_s = 0.0
+        im_s = 0.0
+        for t, v in enumerate(xc):
+            ph = ang * t
+            re_s += v * math.cos(ph)
+            im_s -= v * math.sin(ph)
+        out.append(re_s * re_s + im_s * im_s)
+    return out
+
+
+def _rwpfdz_from_rets_198(ser: Mapping[int, float], min_n: int = 8) -> float | None:
+    """Petrosian fractal dimension of z-normalized raw return path (Probe-197)."""
+    v = _prep_vals_198(ser, min_n)
+    if v is None:
+        return None
+    a = v[1:]
+    if len(a) < 8:
+        return None
+    z = _z_norm_198(a)
+    if z is None:
+        return None
+    m = len(z)
+    n_delta = 0
+    for i in range(1, m):
+        if (z[i] > 0.0 and z[i - 1] < 0.0) or (z[i] < 0.0 and z[i - 1] > 0.0):
+            n_delta += 1
+    lm = math.log10(m + 1)
+    den = lm + math.log10((m + 1) / ((m + 1) + 0.4 * n_delta))
+    if abs(den) <= 1e-12:
+        return None
+    out = lm / den
+    return float(out) if math.isfinite(out) else None
+
+
+def _mcspbw_from_rets_198(ser: Mapping[int, float], min_n: int = 8) -> float | None:
+    """Spectral bandwidth of z-normalized MACD(0.25,0.08) curve (Probe-197)."""
+    v = _prep_vals_198(ser, min_n)
+    if v is None:
+        return None
+    a = _mac_vec_198(v)
+    if len(a) < 8:
+        return None
+    z = _z_norm_198(a)
+    if z is None:
+        return None
+    psd = _psd_198(z)
+    k = len(psd)
+    if k < 3:
+        return None
+    tot = sum(psd)
+    if tot <= 1e-18:
+        return 0.0
+    cent = sum((idx / k) * p for idx, p in enumerate(psd, 1)) / tot
+    out = math.sqrt(sum(((idx / k - cent) ** 2) * p for idx, p in enumerate(psd, 1)) / tot)
+    return float(out) if math.isfinite(out) else None
+
+
+def _mcsplohi_from_rets_198(ser: Mapping[int, float], min_n: int = 8) -> float | None:
+    """Log low-vs-high spectral energy ratio of z-normalized MACD(0.25,0.08) curve (Probe-197)."""
+    v = _prep_vals_198(ser, min_n)
+    if v is None:
+        return None
+    a = _mac_vec_198(v)
+    if len(a) < 8:
+        return None
+    z = _z_norm_198(a)
+    if z is None:
+        return None
+    psd = _psd_198(z)
+    k = len(psd)
+    if k < 3:
+        return None
+    tot = sum(psd)
+    if tot <= 1e-18:
+        return 0.0
+    half = max(1, k // 2)
+    elo = sum(psd[:half])
+    ehi = sum(psd[half:])
+    out = math.log(max(elo, 1e-15) / max(ehi, 1e-15))
+    return float(out) if math.isfinite(out) else None
+
+
+def _gcwpent_from_rets_198(ser: Mapping[int, float], min_n: int = 8) -> float | None:
+    """Normalized 2-level Haar wavelet-packet entropy of z-normalized GCM envelope (Probe-197)."""
+    v = _prep_vals_198(ser, min_n)
+    if v is None:
+        return None
+    a = _gcm_curve_147(v)[1:]
+    if len(a) < 8:
+        return None
+    z = _z_norm_198(a)
+    if z is None:
+        return None
+    n = (len(z) // 4) * 4
+    if n < 8:
+        return None
+    s = z[:n]
+    inv = 1.0 / math.sqrt(2.0)
+    l1 = [(s[2 * i] + s[2 * i + 1]) * inv for i in range(n // 2)]
+    h1 = [(s[2 * i] - s[2 * i + 1]) * inv for i in range(n // 2)]
+    m2 = len(l1) // 2
+    wp = (
+        sum(((l1[2 * i] + l1[2 * i + 1]) * inv) ** 2 for i in range(m2)),
+        sum(((l1[2 * i] - l1[2 * i + 1]) * inv) ** 2 for i in range(m2)),
+        sum(((h1[2 * i] + h1[2 * i + 1]) * inv) ** 2 for i in range(m2)),
+        sum(((h1[2 * i] - h1[2 * i + 1]) * inv) ** 2 for i in range(m2)),
+    )
+    tot = sum(wp)
+    if tot <= 1e-15:
+        return 0.0
+    out = -sum((e / tot) * math.log(e / tot) for e in wp if e > 0.0) / math.log(4.0)
+    return float(out) if math.isfinite(out) else None
+
+
+def evaluate_r2ehv60_rwpfdz006_nofx4_1040_airdn45_cont_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float | None = None,
+    max_r2_ehv60_rwpfdz: float = -0.00555,
+    min_drop_bps: float = 45.0,
+    max_drop_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """RWPFDZ (Petrosian FD of z-normalized raw path, Probe-197, Iter 198, 0 weights!).
+
+    FORTS 10:00->10:40 MSK NOFX4 DN45 LONG (native h=90m to 12:10 MSK, ADJ60_CLEAN!):
+    r2_E_hv60_minus_lv60_rwpfdz <= -0.00555, AIR in (-500, -45] bps (CONT->LONG).
+    ONLY1M BASE n=63(52d,34+): ALL +23.38 med +25.5 TR +15.6 OOS +34.4 w5 WR=69.2% PF=2.94
+    D=0.26 P0=0.9560 y3=True (24:7:+33.8/25:31:+14.2/26:25:+31.8) ttl=7:+11.3 dr2=+8.8 dr3=+6.5
+    lodo=+18.6 loto=+17.8 br=4/4; 5/5 CTRL=[-23.4/-3.9/-4.4/-44.8/-1.7]; 5/5 THR; 5/5 BELL;
+    DEL+10m=+15.88(w4,y3), DEL+20m=+26.43(w4,y3); HOR h30:+5.0->h60:+18.4->h90:+23.4->h120:+23.9;
+    CH 5m @1040: n=24 corr=+0.8782 TP=10 FP=0 FN=3 TN=11 (P=100.0%, R=76.9%, A=87.5%).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="r2ehv60_rwpfdz006_nofx4_1040_airdn45_cont_long",
+        direction="long",
+        anchor_min_end=600,
+        cur_min_end=640,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_drop_bps,
+        max_abs_res_bps_exclusive=max_drop_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_r2_core25_hv60_minus_lv60_from_fn_167(
+            bars_by_inst, d, 640, _rwpfdz_from_rets_198
+        ),
+        op_ge=False,
+        thr=max_r2_ehv60_rwpfdz,
+        scale_div=0.00555,
+        target_mult=1.008,
+        stop_mult=0.992,
+        res_up=False,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="10:40 МСК NOFX4 r2 E_HV60−LV60 RWPFDZ Petrosian-FD",
+        horizon_note="продолжение (лонг, 90м до 12:10; ADJ60_CLEAN, y3=True, n=63 +23.38 w5, 5/5 THR/BELL/CTRL, CH P=100% TP=10)",
+    )
+
+
+def evaluate_r2ehv60_mcspbw028_nofx4_1230_airup45_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float | None = None,
+    min_r2_ehv60_mcspbw: float = 0.02816,
+    min_rise_bps: float = 45.0,
+    max_rise_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """MCSPBW (spectral bandwidth of z-normalized MACD(0.25,0.08) curve, Probe-197, Iter 198, 0 weights!).
+
+    FORTS 11:00->12:30 MSK NOFX4 UP45 SHORT (native h=90m to 14:00 MSK):
+    r2_E_hv60_minus_lv60_mcspbw >= +0.02816, AIR in [+45, +500) bps (FADE->SHORT).
+    BASE n=32(24d,18+): ALL +24.41 TR +28.9 OOS +17.8 w5 WR=76.9% PF=2.10 D=0.42 P0=0.9815
+    y3=True (24:3:+26.5/25:8:+40.1/26:21:+18.1) ttl=6:+12.7(67%) br=4/4;
+    EX_U(gcluc13:7): n=25(19d,14+) ALL +20.86 TR +21.2 OOS +20.4 w5 y3=True ttl=6:+12.7(67%);
+    5/5 CTRL; 5/5 BELL(shf); HOR h30:+5.9/h60:+24.9/h90:+24.4/h120:+26.2 (all y3=True w4..5);
+    CH 5m @1230: n=24 corr=+0.9175 TP=2 FP=1 FN=0 TN=21 (P=66.7%, R=100.0%, A=95.8%).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="r2ehv60_mcspbw028_nofx4_1230_airup45_fade_short",
+        direction="short",
+        anchor_min_end=660,
+        cur_min_end=750,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_rise_bps,
+        max_abs_res_bps_exclusive=max_rise_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_r2_core25_hv60_minus_lv60_from_fn_167(
+            bars_by_inst, d, 750, _mcspbw_from_rets_198
+        ),
+        op_ge=True,
+        thr=min_r2_ehv60_mcspbw,
+        scale_div=0.02816,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=True,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="12:30 МСК NOFX4 r2 E_HV60−LV60 MCSPBW MACD-spec-BW",
+        horizon_note="откат (шорт, 90м до 14:00; y3=True, EX_U n=25 +20.86 w5, 5/5 BELL/CTRL, CH A=95.8% c=+0.9175)",
+    )
+
+
+def evaluate_r2ehv60_gcwpent081_nofx4_1500_airup45_cont_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float | None = None,
+    max_r2_ehv60_gcwpent: float = -0.08067,
+    min_rise_bps: float = 45.0,
+    max_rise_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """GCWPENT (2-level Haar wavelet-packet entropy of GCM envelope, Probe-197, Iter 198, 0 weights!).
+
+    FORTS 13:00->15:00 MSK NOFX4 UP45 LONG (native h=90m to 16:30 MSK, ADJ60_CLEAN!):
+    r2_E_hv60_minus_lv60_gcwpent <= -0.08067, AIR in [+45, +500) bps (CONT->LONG).
+    ONLY1M BASE n=26(24d,17+): ALL +25.97 TR +13.3 OOS +43.3 w4 WR=90.9% PF=10.24 D=0.37
+    P0=0.9985 P12=0.9295 dr2=+14.2 dr3=+9.7 lodo=+19.2 loto=+7.6 ttl=6:+75.5(100%) br=3/4;
+    5/5 CTRL=[-23.5/-6.2/-11.8/-47.6/-4.7]; 5/5 BELL(shf); DEL+10m=+21.88, DEL+20m=+18.03;
+    CH 5m @1500: n=24 corr=+0.8345 TP=4 FP=2 FN=0 TN=18 (P=66.7%, R=100.0%, A=91.7%).
+    Caveat: 2025:7:-1.9 (y3=False), THR step 0.85:+8.8 -> 1.00:+26.0 — strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="r2ehv60_gcwpent081_nofx4_1500_airup45_cont_long",
+        direction="long",
+        anchor_min_end=780,
+        cur_min_end=900,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_rise_bps,
+        max_abs_res_bps_exclusive=max_rise_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_r2_core25_hv60_minus_lv60_from_fn_167(
+            bars_by_inst, d, 900, _gcwpent_from_rets_198
+        ),
+        op_ge=False,
+        thr=max_r2_ehv60_gcwpent,
+        scale_div=0.08067,
+        target_mult=1.008,
+        stop_mult=0.992,
+        res_up=True,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="15:00 МСК NOFX4 r2 E_HV60−LV60 GCWPENT Haar-WP-ent",
+        horizon_note="продолжение (лонг, 90м до 16:30; ADJ60_CLEAN, WR=90.9% PF=10.24 ttl=6:+75.5, 5/5 BELL/CTRL, CH A=91.7%)",
+    )
+
+
+def evaluate_r2fhv25_fgd_mcsplohi810_all6_1020_airup45_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float | None = None,
+    max_r2_fhv25_fgd_mcsplohi: float = -0.80976,
+    min_rise_bps: float = 45.0,
+    max_rise_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """MCSPLOHI (log lo/hi spectral energy ratio of MACD(0.25,0.08) curve, Probe-197, Iter 198, 0 weights!).
+
+    FORTS 10:00->10:20 MSK ALL6 UP45 SHORT (native h=90m to 11:50 MSK, ADJ60_CLEAN!):
+    r2_F_hv25_minus_f_gd_mcsplohi <= -0.80976, AIR in [+45, +500) bps (FADE->SHORT).
+    ONLY1M BASE n=26(18d,14+): ALL +28.71 med +29.7 TR +23.2 OOS +36.3 w5 WR=72.7% PF=5.83
+    D=0.28 P0=1.0000 P12=0.9920 dr2=+24.5 dr3=+21.6 lodo=+25.3 loto=+19.7 ttl=1:+30.7 br=4/4;
+    5/5 CTRL=[-12.7/-9.6/-1.2/-49.5/-4.0]; DEL+10m=+30.58(w5), DEL+20m=+17.44(w5);
+    CH 5m @1020: n=38 corr=+0.8396 TP=5 FP=2 FN=1 TN=30 (P=71.4%, R=83.3%, A=92.1%).
+    Caveat: 2024:n=0 (25:20:+29.5/26:6:+26.2), ttl=1, sharp 1020 peak — strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="r2fhv25_fgd_mcsplohi810_all6_1020_airup45_fade_short",
+        direction="short",
+        anchor_min_end=600,
+        cur_min_end=620,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_rise_bps,
+        max_abs_res_bps_exclusive=max_rise_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_r2_all6_hv25_minus_froot_from_fn_153(
+            bars_by_inst, d, 620, _mcsplohi_from_rets_198, target_root="GD"
+        ),
+        op_ge=False,
+        thr=max_r2_fhv25_fgd_mcsplohi,
+        scale_div=0.80976,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=True,
+        allowed_roots=("GD", "MX", "RI", "SV", "SI", "CR"),
+        reason_prefix="10:20 МСК ALL6 r2 F_HV25−F_GD MCSPLOHI MACD-spec-lohi",
+        horizon_note="откат (шорт, 90м до 11:50; ADJ60_CLEAN, P0=1.000 P12=0.992 w5 dr3=+21.6, 5/5 CTRL, CH A=92.1% TP=5)",
     )
