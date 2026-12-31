@@ -3472,6 +3472,31 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "PDMETFX_ZRADS3 (радиальная энергия sqrt(za²+zb²)·sin(3πu) между корзинами MET и FX прошлой сессии, SMOOTH8 zrad_s3, Итерация 209, 0 весов!) FORTS 14:00→16:40 МСК NOFX4 DN45 LONG: pd_MET_FX_s8_zrad_s3 ≤ +0.450527 (train mu-0.9*sd), AIR ∈ (-500, -45] б.п. (FADE→LONG, 90м до 18:10 МСК). TRUE 22d EX_ADJ30 vs 563: OV=7/49 REM=42(30d,16+) ALL +31.47 med +8.9 TR +29.6 OOS +34.3 w4 WR 70.6% PF 2.66 D=0.34 P0=0.9725 dr3=+5.0 lodo=+19.3 loto=+15.2 y3=True (24:2:+9.2/25:16:+1.5/26:24:+53.3) ttl=6:+54.1. CH 5m: A=86.0% corr=+0.8185 TP=7. Sizing (100% REUSE zdiv_c2, na=0, 5/5): pd_MET_IDX_s7_zdiv_c2 ≥ +0.00 (d=+19.50, P=1.0000, hi=39:+52.5, lo=10:-34.3, lodo=+15.67, ttl=8:+21.48, CH A=96.5% corr=+0.8763). Строго SHADOW 0/5.",
     ),
+    "pdgdsvcr_zl3c222_nofx4_1020_airdn35_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "PDGDSVCR_ZL3C2SQ (L-асимметрия Хоскинга (hi−2·md+lo)·cos(2πu²) для 10m путей GD·SV·CR прошлой сессии, ПЕРВЫЙ SMOOTH11 zl3_c2sq, Итерация 210, 0 весов!) FORTS 10:00→10:20 МСК NOFX4 DN35 LONG: pd_GD_SV_CR_s11_zl3_c2sq ≤ -0.217116 (train mu-0.9*sd), AIR ∈ (-500, -35] б.п. (FADE→LONG, 120м до 12:20 МСК). TRUE 22d EX_ADJ30 vs 568: OV=0/36! n=36(28d,21+) ALL +40.51 med +42.0 TR +30.0 OOS +55.3 w5 WR 80.0% PF 10.59 D=0.28 P0=0.9985 dr3=+24.8 lodo=+35.4 loto=+30.9 y3=True (24:5:+12.9/25:15:+48.1/26:16:+42.0) ttl=2:+122.8. CH 5m: A=93.2% corr=+0.8860 TP=13. Sizing (100% REUSE zhr_co4, na=0, 5/5): pd_h_oil_met_s8_zhr_co4 ≥ +0.45 (d=+17.88, P=1.0000, hi=29:+52.9, lo=7:-10.8, lodo=+15.92, ttl=2:+49.11, CH A=93.2% corr=+0.8435). Строго SHADOW 0/5.",
+    ),
+    "pdgdsvsi_zpcovx18_nofx4_1440_airup35_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "PDGDSVSI_ZPCOVX (среднее попарное ко-движение ((ab+bc+ca)/3)·(2u−1) для 10m путей GD·SV·Si прошлой сессии, ПЕРВЫЙ SMOOTH11 zpcov_x, max|r|=0.5301 vs 908 refs!, Итерация 210, 0 весов!) FORTS 12:00→14:40 МСК NOFX4 UP35 CONT→LONG: pd_GD_SV_Si_s11_zpcov_x ≥ +0.182835 (train mu+0.9*sd), AIR ∈ [+35, +500) б.п. (CONT→LONG, 120м до 16:40 МСК). TRUE 22d EX_ADJ30 vs 568: OV=1/46! REM=45(33d,18+) ALL +30.05 med +17.1 TR +24.6 OOS +38.2 w4 WR 55.6% PF 2.61 D=0.33 P0=0.9905 dr3=+12.9 lodo=+23.0 loto=+4.2 y3=True (24:7:+13.4/25:18:+33.7/26:20:+32.6) ttl=3:+127.7. CH 5m: A=96.6% corr=+0.9291 TP=10. Sizing (100% REUSE zlin, na=0, 5/5): pd_Si_CR_s5b_zlin ≥ +0.00 (d=+19.32, P=1.0000, hi=29:+61.1, lo=17:-26.4, lodo=+16.87, ttl=4:+35.51, CH A=91.2% corr=+0.8611). Строго SHADOW 0/5.",
+    ),
+    "pdmetidx_zck31t02_nofx4_1640_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDMETIDX_ZCK31T (ограниченный антисимметричный ко-эксцесс (tanh³(a)·tanh(b)−tanh(a)·tanh³(b))·cos(2πu²) между корзинами MET и IDX прошлой сессии, ПЕРВЫЙ SMOOTH11 zck31t_c2sq, max|r|=0.4579 vs 908 refs!, Итерация 210, 0 весов!) FORTS 14:00→16:40 МСК NOFX4 UP45 SHORT: pd_MET_IDX_s11_zck31t_c2sq ≥ +0.022397 (train mu+0.9*sd), AIR ∈ [+45, +500) б.п. (FADE→SHORT, 90м до 18:10 МСК). TRUE 22d EX_ADJ30 vs 568: OV=9/57 REM=48(37d,19+) ALL +19.55 med +14.6 TR +15.7 OOS +24.9 w4 WR 70.0% PF 2.48 D=0.28 P0=0.9445 dr3=+5.2 lodo=+15.3 loto=+15.0 y3=True (24:3:+20.6/25:20:+8.9/26:25:+27.9) ttl=11:+16.1. CH 5m: A=93.2% corr=+0.8357 TP=7. Sizing (100% REUSE zco_p4, na=0, 5/5): pd_h_oil_dom_s8_zco_p4 ≥ +0.20 (d=+12.20, P=1.0000, hi=30:+50.6, lo=27:-8.1, lodo=+10.36, ttl=12:+5.28, CH A=88.6% corr=+0.9177). Строго SHADOW 0/5.",
+    ),
+    "pdgdsv_zck31c264_eq_1600_resdn75_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "PDGDSV_ZCK31C2 (антисимметричный ко-эксцесс (a³b−ab³)·cos(2πu) между 10m путями GD и SV прошлой сессии, ПЕРВЫЙ SMOOTH11 zck31_c2, Итерация 210, 0 весов!) CORE-25 14:00→16:00 МСК DN75 LONG: pd_GD_SV_s11_zck31_c2 ≤ -0.637054 (train mu-0.9*sd), AIR ∈ (-900, -75] б.п. (FADE→LONG, 120м до 18:00 МСК). TRUE 22d EX_ADJ30 vs 568: OV=1/94! REM=93(52d,26+) ALL +35.88 med +3.3 TR +17.2 OOS +62.9 w4 WR 57.9% PF 3.88 D=0.51 P0=0.9460 dr3=+3.2 lodo=+19.2 loto=+26.3 y3=True (24:41:+1.5/25:33:+42.9/26:19:+97.9) ttl=8:+59.5. CH 5m: A=94.9% corr=+0.8759 TP=3. Sizing (100% REUSE ddcor, na=0, 5/5): pd_hsm_oil_met_ddcor ≥ +0.45 (d=+20.03, P=1.0000, hi=84:+48.0, lo=10:-67.0, lodo=+13.67, ttl=8:+23.80, CH A=93.0% corr=+0.9030). Строго SHADOW 0/5.",
+    ),
+    "r2gdcrmx_zph3c221_nofx4_1330_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "R2GDCRMX_ZPH3C2 (результирующая сферическая фазовая когерентность ((a+b+c)/√(a²+b²+c²+0.15))·cos(2πu) между 10m путями GD·CR·MX текущей сессии до 13:30 МСК, ПЕРВЫЙ SMOOTH10 zph3_c2, Итерация 210, 0 весов!) FORTS 12:00→13:30 МСК NOFX4 UP45 SHORT: r2_GD_CR_MX_s10_zph3_c2 ≤ -0.210667 (train mu-0.9*sd), AIR ∈ [+45, +500) б.п. (FADE→SHORT, 120м до 15:30 МСК). TRUE 22d EX_ADJ30 vs 568: OV=2/48! REM=46(37d,22+) ALL +24.02 med +21.5 TR +31.7 OOS +13.1 w5 WR 63.2% PF 1.83 D=0.34 P0=0.9600 dr3=+7.1 lodo=+19.0 loto=+18.5 y3=True (24:6:+13.7/25:21:+36.9/26:19:+13.1) ttl=2:+9.3. CH 5m: A=85.7% corr=+0.8346 TP=10. Sizing (100% REUSE zrad_wsq, na=0, 5/5): pd_GD_SV_s8_zrad_wsq ≥ +0.30 (d=+15.32, P=1.0000, hi=41:+41.1, lo=7:-21.8, lodo=+12.98, ttl=2:+3.73, CH A=94.7% corr=+0.8562). Строго SHADOW 0/5.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
