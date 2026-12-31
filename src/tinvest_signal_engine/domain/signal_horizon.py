@@ -754,6 +754,13 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_cs_mdah_12_lem198_bc90_dry90_bull_eng_long",
         "swing_rsdr_lch4_24_ge170_bbex_dry95_nr4_red_crypto_short",
         "swing_abdr_sm1h_12_lem117_bbq45_dry90_bull_harami_crypto_long",
+        "swing_shrt_hbah_25_ge1253_bb5ex_dry90_brk5_red_short",
+        "swing_rsdr_wmad_20_lem1237_bbex_dry90_twzr_top_short",
+        "swing_brsk_iqah_25_ge1119_bb5fl_dry90_out_red_short",
+        "swing_abdr_lch3_15_lem0498_gkq45_piercing_long",
+        "swing_rasy_qdma_15_lem1457_abw_hi_dry85_twzr_bot_long",
+        "swing_brsk_ktcv_16_ge0717_bbex_brk5_grn_crypto_long",
+        "swing_lmxb_ktcv_24_lem0528_bbq45_nr4_red_crypto_short",
     }
     | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
@@ -1388,6 +1395,13 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_cs_mdah_12_lem198_bc90_dry90_bull_eng_long": "Сдвиг одностор. MAD-асимметрии спреда CS (12д, ≤−1.98) × BC90 + DRY90 + бычье поглощение (TQBR, лонг)",
     "swing_rsdr_lch4_24_ge170_bbex_dry95_nr4_red_crypto_short": "Сдвиг log-cosh² хвостатости RS/диапазон (24д, ≥+1.70) × расширение BBW + DRY95 + красный NR4, крипто (шорт)",
     "swing_abdr_sm1h_12_lem117_bbq45_dry90_bull_harami_crypto_long": "Сдвиг sqrt-полумомента спреда Abdi–Ranaldo (12д, ≤−1.17) × BBW≤Q45 + DRY90 + бычье харами, крипто (лонг)",
+    "swing_shrt_hbah_25_ge1253_bb5ex_dry90_brk5_red_short": "Сдвиг Huber-асимметрии нижней тени/тела (25д, ≥+1.25) × BBW 5д + DRY90 + красный пробой 5д мин. (TQBR, шорт)",
+    "swing_rsdr_wmad_20_lem1237_bbex_dry90_twzr_top_short": "Сдвиг винзор. semi-MAD асимметрии RS/диапазон (20д, ≤−1.24) × BBW 3д + DRY90 + вершина пинцет (TQBR, шорт)",
+    "swing_brsk_iqah_25_ge1119_bb5fl_dry90_out_red_short": "Сдвиг semi-IQR асимметрии перекоса тела (25д, ≥+1.12) × плоский BBW 5д + DRY90 + красный внешний бар (TQBR, шорт)",
+    "swing_abdr_lch3_15_lem0498_gkq45_piercing_long": "Сдвиг log-cosh³ скора спреда Abdi–Ranaldo (15д, ≤−0.50) × Garman–Klass≤Q45 + просвет в облаках (TQBR, лонг)",
+    "swing_rasy_qdma_15_lem1457_abw_hi_dry85_twzr_bot_long": "Сдвиг квантильного наклона асимметрии (15д, ≤−1.46) × ATR/BBW≥0.32 + DRY85 + основание пинцет (TQBR, лонг)",
+    "swing_brsk_ktcv_16_ge0717_bbex_brk5_grn_crypto_long": "Кривизна Kendall–Theil перекоса тела (16д, ≥+0.72) × BBW 3д + зелёный пробой 5д макс., крипто (лонг)",
+    "swing_lmxb_ktcv_24_lem0528_bbq45_nr4_red_crypto_short": "Кривизна Kendall–Theil макс-тень/тело (24д, ≤−0.53) × BBW≤Q45 + красный NR4, крипто (шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
