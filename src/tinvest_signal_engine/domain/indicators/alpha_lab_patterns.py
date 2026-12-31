@@ -546,6 +546,8 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long",
         "pdefbnk_fri_hlmeix1905_nofx4_1300_airdn45_cont_short",
         "pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short",
+        "r2svcr_hdiv125_hb115_eq_1600_resup100_fade_short",
+        "pddom7_fsi_ddcor031_lb85_eq_1400_resup100_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -3190,6 +3192,8 @@ def evaluate_alpha_lab_iter5_5m_universe(
     detections.extend(evaluate_pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_pdefbnk_fri_hlmeix1905_nofx4_1300_airdn45_cont_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_r2svcr_hdiv125_hb115_eq_1600_resup100_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_pddom7_fsi_ddcor031_lb85_eq_1400_resup100_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
 
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -81670,4 +81674,261 @@ def evaluate_pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short_universe(
         sz_op_ge=True,
         sz_thr=0.10426,
         sz_label="r2_EF_met_minus_f_mx_rwgeg804",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Iteration 197 — Cross-Asset Smoothed Lead-Lag / Path-Integral Champions
+#   #530 r2svcr_hdiv125_hb115_eq_1600_resup100_fade_short (0/28 overlap!)
+#   #531 pddom7_fsi_ddcor031_lb85_eq_1400_resup100_fade_short (EX_U 26/30 w5!)
+# ---------------------------------------------------------------------------
+
+_ALPHA_LAB_DOM7_TQBR: frozenset[str] = frozenset(
+    {
+        "AFLT_TQBR",
+        "AFKS_TQBR",
+        "MGNT_TQBR",
+        "MTSS_TQBR",
+        "OZON_TQBR",
+        "X5_TQBR",
+        "YDEX_TQBR",
+    }
+)
+
+
+def _znorm_pair_paths_197(
+    ser_a: Mapping[int, float],
+    ser_b: Mapping[int, float],
+    *,
+    min_bars: int,
+    max_em: int,
+    step_mod: int,
+) -> tuple[list[float], list[float]] | None:
+    """Align two return-bps series on common grid points and z-normalize each path."""
+    common = sorted(
+        em
+        for em in (set(ser_a) & set(ser_b))
+        if 600 <= em <= max_em and em % step_mod == 0
+    )
+    if len(common) < min_bars:
+        return None
+    px = [float(ser_a[em]) for em in common]
+    py = [float(ser_b[em]) for em in common]
+    m = len(px)
+    mx = sum(px) / m
+    my = sum(py) / m
+    vx = math.sqrt(sum((x - mx) ** 2 for x in px) / m)
+    vy = math.sqrt(sum((y - my) ** 2 for y in py) / m)
+    if vx <= 1e-9 or vy <= 1e-9:
+        return None
+    zx = [(x - mx) / vx for x in px]
+    zy = [(y - my) / vy for y in py]
+    return zx, zy
+
+
+def _pair_hdiv_from_rets_197(
+    ser_a: Mapping[int, float],
+    ser_b: Mapping[int, float],
+    *,
+    min_bars: int = 10,
+    max_em: int = 960,
+) -> float | None:
+    """Half-session spread divergence between two z-normalized intraday paths."""
+    aligned = _znorm_pair_paths_197(
+        ser_a, ser_b, min_bars=min_bars, max_em=max_em, step_mod=10
+    )
+    if aligned is None:
+        return None
+    zx, zy = aligned
+    m = len(zx)
+    half = m // 2
+    if half < 1 or m - half < 1:
+        return None
+    first = sum(zx[:half]) / half - sum(zy[:half]) / half
+    second = sum(zx[half:]) / (m - half) - sum(zy[half:]) / (m - half)
+    out = second - first
+    return float(out) if math.isfinite(out) else None
+
+
+def _pair_ddcor_from_rets_197(
+    ser_a: Mapping[int, float],
+    ser_b: Mapping[int, float],
+    *,
+    min_bars: int = 6,
+    max_em: int = 1080,
+) -> float | None:
+    """Pearson correlation between running-max drawdown curves of two hourly paths."""
+    aligned = _znorm_pair_paths_197(
+        ser_a, ser_b, min_bars=min_bars, max_em=max_em, step_mod=60
+    )
+    if aligned is None:
+        return None
+    zx, zy = aligned
+    ddx: list[float] = []
+    ddy: list[float] = []
+    hx, hy = zx[0], zy[0]
+    for x, y in zip(zx, zy, strict=True):
+        if x > hx:
+            hx = x
+        if y > hy:
+            hy = y
+        ddx.append(x - hx)
+        ddy.append(y - hy)
+    m = len(ddx)
+    mx = sum(ddx) / m
+    my = sum(ddy) / m
+    num = sum((a - mx) * (b - my) for a, b in zip(ddx, ddy, strict=True))
+    da = sum((a - mx) ** 2 for a in ddx)
+    db = sum((b - my) ** 2 for b in ddy)
+    den = math.sqrt(da * db)
+    if den <= 1e-12:
+        return None
+    out = num / den
+    return float(out) if math.isfinite(out) else None
+
+
+def _compute_r2_sv_cr_hdiv_197(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    cur_end_m: int = 960,
+) -> float | None:
+    """Strictly causal current-session 10m SV-vs-CR half-session divergence up to 16:00 MSK."""
+    cur = _front_day_ret_and_p10_by_root(
+        bars_by_inst, target_day, cur_end_m, ("SV", "CR"), min_bars=10
+    )
+    if "SV" not in cur or "CR" not in cur:
+        return None
+    return _pair_hdiv_from_rets_197(cur["SV"][1], cur["CR"][1], min_bars=10, max_em=cur_end_m)
+
+
+def _compute_prev_dom7_si_ddcor_197(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    *,
+    min_members: int = 2,
+) -> float | None:
+    """Strictly causal previous-session hourly DOM7-vs-SI drawdown correlation."""
+    prev_day = _prev_weekday_in_bars(bars_by_inst, target_day)
+    if prev_day is None:
+        return None
+    dom_ser = _avg_prev_sector_series(
+        bars_by_inst, prev_day, _ALPHA_LAB_DOM7_TQBR, min_members=min_members
+    )
+    if dom_ser is None:
+        return None
+    best_cnt = -1
+    si_ser: dict[int, float] | None = None
+    for inst in sorted(bars_by_inst):
+        if not _is_cbr_forts_root(inst.strip().upper(), "SI"):
+            continue
+        cnt_day = sum(
+            1
+            for b in bars_by_inst[inst]
+            if (b.ts + timedelta(hours=3)).strftime("%Y-%m-%d") == prev_day
+        )
+        if cnt_day > best_cnt:
+            p10, ser = _extract_day_ret_series_and_p10(
+                bars_by_inst[inst], prev_day, 1080, hourly_only=True
+            )
+            if p10 is not None and len(ser) >= 6:
+                best_cnt = cnt_day
+                si_ser = ser
+    if si_ser is None:
+        return None
+    return _pair_ddcor_from_rets_197(dom_ser, si_ser, min_bars=6, max_em=1080)
+
+
+def evaluate_r2svcr_hdiv125_hb115_eq_1600_resup100_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    max_r2_sv_cr_hdiv: float = -1.24835,
+    min_beta: float = 1.15,
+    min_res_bps: float = 100.0,
+    max_res_bps_exclusive: float = 600.0,
+    min_basket_size: int = 12,
+    max_per_day: int = 2,
+) -> list[AlphaLabDetection]:
+    """Cross-asset 10m SV-vs-CR half-session divergence (Iter 197, 0 weights, 0/28 overlap!).
+
+    CORE-25 14:00->16:00 MSK HB115 UP100 fade short (native h=120m to 18:00 MSK):
+    r2_sm_SV_CR_hdiv <= -1.24835, residual in [+100, +600) bps, beta >= 1.15.
+    100% real EX_U vs all 16 eq_1600 S production evaluators: OV=0/28,
+    n=28(25d,14+) ALL +52.63 TR +30.2 OOS +82.5 WR=58.3% PF=5.26 D=0.30 P0=0.9905
+    y3=True (24:4:+36.4 / 25:5:+68.5 / 26:19:+51.9) ttl=3:+171.5(67%) dr2=+42.3 dr3=+34.0
+    lodo=+41.0 loto=+38.6 br=9/12; DEL+10m=+44.24(w4,y3), DEL+20m=+44.99(w4,y3);
+    CH 5m @1600: n=58 corr=+0.8265 TP=13 FP=4 FN=2 TN=39 (P=76.5%, R=86.7%, A=89.7%).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_core25_resup_150(
+        bars_by_inst,
+        signal_type="r2svcr_hdiv125_hb115_eq_1600_resup100_fade_short",
+        direction="short",
+        anchor_min_lo=835,
+        anchor_min_hi=845,
+        cur_min_lo=955,
+        cur_min_hi=965,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_res_bps=min_res_bps,
+        max_res_bps_exclusive=max_res_bps_exclusive,
+        min_basket_size=min_basket_size,
+        max_per_day=max_per_day,
+        feat_fn=lambda d: _compute_r2_sv_cr_hdiv_197(bars_by_inst, d, 960),
+        op_ge=False,
+        thr=max_r2_sv_cr_hdiv,
+        scale_div=1.24835,
+        res_up=True,
+        min_beta=min_beta,
+        reason_prefix="CORE-25 16:00 HB115 r2 SV−CR half-session div",
+        horizon_note="откат (шорт, 120м до 18:00; OV=0/28 +52.63 OOS +82.5 y3=True ttl=3:+171.5 CH A=89.7% TP=13)",
+    )
+
+
+def evaluate_pddom7_fsi_ddcor031_lb85_eq_1400_resup100_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    min_pd_dom7_si_ddcor: float = 0.31226,
+    max_beta: float = 0.85,
+    min_res_bps: float = 100.0,
+    max_res_bps_exclusive: float = 600.0,
+    min_basket_size: int = 12,
+    max_per_day: int = 2,
+) -> list[AlphaLabDetection]:
+    """Cross-asset prev-day hourly DOM7-vs-SI drawdown correlation (Iter 197, 0 weights!).
+
+    CORE-25 12:00->14:00 MSK LB85 UP100 fade short (native h=120m to 16:00 MSK):
+    pd_hsm_dom_Si_ddcor >= +0.31226, residual in [+100, +600) bps, beta <= 0.85.
+    100% real EX_U vs all 23 eq_1400 S production evaluators: OV=4/30 (eoilfgdc1_n20:4),
+    EX_U n=26(23d,16+) ALL +35.95 TR +25.6 OOS +50.1 w5 WR=72.7% PF=9.07 D=0.23 P0=0.9985
+    y3=True (24:2:+78.3 / 25:10:+3.5 / 26:14:+53.1) ttl=2:+23.3(100%) dr2=+27.5 dr3=+23.1
+    lodo=+31.6 loto=+31.1 br=8/11; 5/5 THR (w4..w5); DEL+20m=+33.18(w4,y3);
+    CH 5m @1400: n=38 corr=+0.8434 TP=17 FP=2 FN=3 TN=16 (P=89.5%, R=85.0%, A=86.8%).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_core25_resup_150(
+        bars_by_inst,
+        signal_type="pddom7_fsi_ddcor031_lb85_eq_1400_resup100_fade_short",
+        direction="short",
+        anchor_min_lo=715,
+        anchor_min_hi=725,
+        cur_min_lo=835,
+        cur_min_hi=845,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_res_bps=min_res_bps,
+        max_res_bps_exclusive=max_res_bps_exclusive,
+        min_basket_size=min_basket_size,
+        max_per_day=max_per_day,
+        feat_fn=lambda d: _compute_prev_dom7_si_ddcor_197(bars_by_inst, d, min_members=2),
+        op_ge=True,
+        thr=min_pd_dom7_si_ddcor,
+        scale_div=0.31226,
+        res_up=True,
+        max_beta=max_beta,
+        reason_prefix="CORE-25 14:00 LB85 prev DOM7−F_SI drawdown corr",
+        horizon_note="откат (шорт, 120м до 16:00; EX_U 26/30 +35.95 w5 y3=True ttl=2:+23.3 CH A=86.8% TP=17)",
     )
