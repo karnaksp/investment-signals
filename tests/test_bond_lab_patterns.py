@@ -6909,3 +6909,117 @@ def test_bond_corp_tkt_dn_disp20_long_detection_and_guards() -> None:
     assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, alias="РЖД 1Р-54R", coupon_pct=None) is None
 
 
+def _make_g4_z_mad60_fixture(
+    *,
+    high_prev_g4: bool = True,
+    cur_bar_only_spike: bool = False,
+    green_last: bool = True,
+    last_yld: float = 16.5,
+    last_dur: float = 650.0,
+    last_val: float = 60_000_000.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    coupon_pct: float | None = 15.0,
+    n_bars: int = 65,
+    missing_peer_days: int = 0,
+) -> tuple[tuple[BondDailyBar, ...], tuple[DailyBar, ...], dict]:
+    start = datetime(2026, 8, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    peer_g4: dict = {}
+    for i in range(n_bars):
+        ts = start + timedelta(days=i)
+        is_last = i == n_bars - 1
+        is_prev = i == n_bars - 2
+        if is_last:
+            o, h, lo, c = (99.8, 100.3, 99.7, 100.2) if green_last else (100.2, 100.3, 99.9, 99.92)
+        else:
+            o, h, lo, c = 100.0, 100.2, 99.8, 100.0 + (0.05 if i % 2 == 0 else -0.05)
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=o,
+                high=h,
+                low=lo,
+                close=c,
+                volume=1000.0,
+                value_rub=last_val if is_last else 50_000_000.0,
+                yield_close=last_yld if is_last else 16.5,
+                duration_days=last_dur if is_last else 650.0,
+                coupon_pct=coupon_pct,
+                num_trades=100,
+            )
+        )
+        rg = 110.0 * (1.0 + (rgbi_last_drop_pct / 100.0 if is_last else 0.0))
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+        if i >= missing_peer_days:
+            # Oscillate around 2.00 +/- 0.10 so MAD is strictly positive
+            g_val = 2.00 + (0.10 if i % 2 == 0 else -0.10)
+            if is_prev and high_prev_g4:
+                g_val = 2.50
+            elif is_last and cur_bar_only_spike:
+                g_val = 3.20
+            peer_g4[ts.date()] = {"RU000A10TEST": ("RZD", g_val)}
+    return tuple(bars), tuple(rgbi), peer_g4
+
+
+def test_bond_corp_g4_z_mad60_absorb_long_detection_and_guards() -> None:
+    sig = "bond_corp_g4_z_mad60_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_g4_z_mad60_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, pg4 = _make_g4_z_mad60_fixture(high_prev_g4=True, green_last=True)
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST",
+        "RU000A10TEST_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="РЖД 1Р-54R",
+        coupon_pct=15.0,
+        duration_days=650.0,
+        days_to_maturity=700,
+        peer_g4_by_date=pg4,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+    assert "Z_MAD(60)" in hits[0].confluence_reasons_ru[0]
+
+    # Normal lagged G4 rejected
+    b_lo, r_lo, p_lo = _make_g4_z_mad60_fixture(high_prev_g4=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lo, rgbi_bars=r_lo, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_lo) is None
+    # Strictly causal bars[-61:-1]: spike only on current bar ignored
+    b_cur, r_cur, p_cur = _make_g4_z_mad60_fixture(high_prev_g4=False, cur_bar_only_spike=True)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_cur, rgbi_bars=r_cur, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_cur) is None
+    # Non-absorption red candle rejected
+    b_red, r_red, p_red = _make_g4_z_mad60_fixture(green_last=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_red, rgbi_bars=r_red, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_red) is None
+    # Insufficient peer_g4 history (<30 obs) rejected
+    b_mp, r_mp, p_mp = _make_g4_z_mad60_fixture(missing_peer_days=40)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_mp, rgbi_bars=r_mp, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_mp) is None
+    # Guards: short bars, missing peer_g4, wrong board, CNY, HY, dur, low val, RGBI drop/misalign, coupon None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars[:25], rgbi_bars=rgbi, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=pg4) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=None) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=pg4) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="РЖД CNY", coupon_pct=15.0, peer_g4_by_date=pg4) is None
+    b_hy, r_hy, p_hy = _make_g4_z_mad60_fixture(last_yld=22.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_hy, rgbi_bars=r_hy, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_hy) is None
+    b_ld, r_ld, p_ld = _make_g4_z_mad60_fixture(last_dur=1100.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ld, rgbi_bars=r_ld, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_ld) is None
+    b_lv, r_lv, p_lv = _make_g4_z_mad60_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lv, rgbi_bars=r_lv, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_lv) is None
+    b_rg, r_rg, p_rg = _make_g4_z_mad60_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_rg, rgbi_bars=r_rg, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_rg) is None
+    b_ms, r_ms, p_ms = _make_g4_z_mad60_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ms, rgbi_bars=r_ms, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_ms) is None
+    b_nc, r_nc, p_nc = _make_g4_z_mad60_fixture(coupon_pct=None)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, alias="РЖД 1Р-54R", coupon_pct=None, peer_g4_by_date=p_nc) is None
+
+
+

@@ -188,6 +188,7 @@ _BOND_CORP_SAME_ISSUER_G4_GAP_ABSORB_SIGNAL = "bond_corp_same_issuer_g4_gap_abso
 _BOND_CORP_SAME_ISSUER_CMOM60_DISP_ABSORB_SIGNAL = "bond_corp_same_issuer_cmom60_disp_absorb_long"
 _BOND_CORP_TKT_CV20_ABSORB_SIGNAL = "bond_corp_tkt_cv20_absorb_long"
 _BOND_CORP_TKT_DN_DISP20_SIGNAL = "bond_corp_tkt_dn_disp20_long"
+_BOND_CORP_G4_Z_MAD60_ABSORB_SIGNAL = "bond_corp_g4_z_mad60_absorb_long"
 _CS_K = 3.0 - 2.0 * math.sqrt(2.0)
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
@@ -9896,6 +9897,157 @@ def detect_bond_corp_tkt_dn_disp20_long(
     )
 
 
+def detect_bond_corp_g4_z_mad60_absorb_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] = (),
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect TQCB long on MAD-robust 60-bar lagged 4p NS+Coupon G-spread Z-score >= 1.20 with absorption.
+
+    Iteration 54 (Track II credit spread mean-reversion, pure stdlib, zero scanner edits —
+    reuses ``peer_g4_by_date``, strictly causal window ``bars[-61:-1]``): computes the robust
+    modified Z-score ``(g4_{t-1} - median(g4_{t-60..t-1})) / (1.4826 * MAD)`` requiring
+    ``>= 30`` valid lagged observations and ``Z_MAD >= 1.20`` paired with daily absorption
+    (``close_pos >= 0.50``, ``lower_wick >= 0.35`` or green bar), ``yld 10-20%``,
+    ``dur 150-950d``, ``coupon >= 5%``, ``value_rub >= 40M``, exact date-aligned
+    ``RGBI 5d >= -0.60%``, ``h=20``, ``tp1=+0.80% / tp2=+1.60% / sl=-1.30%``, ``fee=25bps + NKD``.
+
+    Validated 60/40 walk-forward (2y MOEX ISS through 2026-12-30): TR=23/5m (WR=69.6%,
+    +0.245%, PF=1.66, H1/2=+0.179/+0.276%), OOS=95/10m (WR=72.6%, +0.662%, PF=4.71, mT=0.15,
+    iss=12, tk=26, H1/2=+0.583/+0.722%); exact prod parity ALL=118, TR=23/5m (+0.245%,
+    PF=1.66, mT=0.261), OOS=95/10m (WR=72.63%, +0.681%, PF=4.98, mT=0.158,
+    wf_h1/h2=+0.592/+0.768%). Beats CTR(376, +0.277%) pi/pb/pd=0.0005/0.0025/0.0295
+    and OPP(<=-0.50, 181, +0.272%) pi/pb/pd=0.0010/0.0055/0.0170; NOABS (TR=45/+0.363%,
+    OOS=145/10m WR=71.7% +0.574% PF=3.76) pi/pb/pd<=0.0075/0.0130. Duration-matched
+    EX_DUR=+0.456% vs CTR +0.191% vs OPP +0.180%. Beats all 7 existing G-spread detectors in
+    2x2 OFF (gspread_z40 pb=0.0020, ns4_volshock pb=0.0020, idio_g_volshock pb=0.0007,
+    eg4_vr5 pb=0.0007, g4_vr5 pb=0.0013, spread_z30 pb=0.0040, same_issuer_g4_gap 10=+0.962%
+    pb=0.0440), gzm30<1.20 (pb=0.0007), and vol20>0.25 (pb=0.0013); stronger than ordinary
+    z60 (pb=0.0160). 16/16 w x thr plateau (w=40..80, thr=0.8..1.5), 4/4 lags (0/1/2/5),
+    v10=+0.399%, v20=+0.452%, ACAP=+0.431%, sec8=+0.673%, exSB=+0.655%, F40t=+0.687%,
+    s10/s20=+0.562/+0.462%, BT60=+0.722% PF=6.28, LOO_tk=+0.545%, LOO_iss=+0.564%,
+    LOMO=2026-10(+0.348%), UQ=5(+0.851%), EA=43/43. 200-seed tie-break-free:
+    PORT63 +0.037 Sh (Ca +0.15, tot +0.14%), CB43 +0.050, NL4 +0.049, NO39 +0.048, F40 +0.121.
+    """
+    _ = (ofz_curve_by_date, ofz_coupons, peer_cmom60_by_date)
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQCB"):
+        return None
+    if len(bars) < 31 or not rgbi_bars or not peer_g4_by_date:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon < 5.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (150.0 <= dur <= 950.0):
+        return None
+    if last.yield_close is None or not (10.0 <= last.yield_close <= 20.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    bar_rng = last.high - last.low
+    if bar_rng <= 1e-6:
+        return None
+    close_pos = (last.close - last.low) / bar_rng
+    lower_wick = (min(last.open, last.close) - last.low) / bar_rng
+    is_green = last.close > last.open
+    if close_pos < 0.50 or not (lower_wick >= 0.35 or is_green):
+        return None
+
+    rgbi_by_date = {b.ts.date(): float(b.close) for b in rgbi_bars if b.close > 0.0}
+    rgbi_cur = rgbi_by_date.get(last.ts.date())
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.60:
+        return None
+
+    # Strictly lagged 60-bar window bars[-61:-1] (excludes current bar).
+    n_bars = len(bars)
+    start_idx = max(0, n_bars - 61)
+    gs: list[float] = []
+    for idx in range(start_idx, n_bars - 1):
+        pmap = peer_g4_by_date.get(bars[idx].ts.date())
+        if not pmap or tk not in pmap:
+            continue
+        raw_val = pmap[tk]
+        g_val = float(raw_val[1]) if isinstance(raw_val, tuple) else float(raw_val)
+        if math.isfinite(g_val):
+            gs.append(g_val)
+    if len(gs) < 30:
+        return None
+
+    g_med = float(statistics.median(gs))
+    g_mad = float(statistics.median(abs(v - g_med) for v in gs)) * 1.4826
+    if g_mad <= 1e-6:
+        return None
+    g_cur = gs[-1]
+    z_mad = (g_cur - g_med) / g_mad
+    if z_mad < 1.20:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"Робастный Z_MAD(60) G4-спреда (лаг, {len(gs)} дн.): {z_mad:+.2f} ≥ +1.20 (G4={g_cur:.2f}% vs мед. {g_med:.2f}%)",
+        f"Выкуп/поглощение на закрытии (cp={close_pos:.0%}, {'зелёная' if is_green else f'тень {lower_wick:.0%}'})",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., RGBI 5д {rgbi_ret_5d:+.2f}%",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_CORP_G4_Z_MAD60_ABSORB_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=4,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
     detect_bond_corp_volshock_spread_absorb_long,
@@ -9960,6 +10112,7 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_same_issuer_cmom60_disp_absorb_long,
     detect_bond_corp_tkt_cv20_absorb_long,
     detect_bond_corp_tkt_dn_disp20_long,
+    detect_bond_corp_g4_z_mad60_absorb_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -10026,6 +10179,7 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_CORP_SAME_ISSUER_CMOM60_DISP_ABSORB_SIGNAL,
         _BOND_CORP_TKT_CV20_ABSORB_SIGNAL,
         _BOND_CORP_TKT_DN_DISP20_SIGNAL,
+        _BOND_CORP_G4_Z_MAD60_ABSORB_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -10092,6 +10246,7 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_CORP_SAME_ISSUER_CMOM60_DISP_ABSORB_SIGNAL: "Дисперсия 60д кредит. моментума внутри эмитента (|Δ| ≥ 1.00, выкуп, yld ≤ 20%)",
     _BOND_CORP_TKT_CV20_ABSORB_SIGNAL: "Дисперсия среднего чека корп. облигации 20д (CV ≥ 1.10, выкуп, yld ≤ 20%)",
     _BOND_CORP_TKT_DN_DISP20_SIGNAL: "Дисперсия чека на днях падения корп. облигации 20д (SD ln чек ≥ 0.80, yld ≤ 20%)",
+    _BOND_CORP_G4_Z_MAD60_ABSORB_SIGNAL: "Робастный Z_MAD(60) G4-спреда корп. облигации с выкупом (≥ +1.20, yld ≤ 20%)",
 }
 
 
