@@ -556,6 +556,10 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "pdmetfx_levy76_nofx4_1610_airdn45_fade_short",
         "pdgdsv_hdiv75_nofx4_1520_airdn45_fade_short",
         "pdoilsi_hdiv134_nofx4_1050_airdn45_cont_long",
+        "pdhoilmet_zarea26_eq_1500_resup100_cont_long",
+        "r2svcr_hdiv129_eq_1500_resup100_cont_long",
+        "pdgdsv_levy46_eq_1600_resdn100_cont_long",
+        "pdbnkdom_levy58_all6_1040_airup45_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -3210,6 +3214,10 @@ def evaluate_alpha_lab_iter5_5m_universe(
     detections.extend(evaluate_pdmetfx_levy76_nofx4_1610_airdn45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_pdgdsv_hdiv75_nofx4_1520_airdn45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
     detections.extend(evaluate_pdoilsi_hdiv134_nofx4_1050_airdn45_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_pdhoilmet_zarea26_eq_1500_resup100_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_r2svcr_hdiv129_eq_1500_resup100_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_pdgdsv_levy46_eq_1600_resdn100_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+    detections.extend(evaluate_pdbnkdom_levy58_all6_1040_airup45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
 
     # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
     grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -82679,6 +82687,10 @@ def evaluate_pdsvmx_levy65_all6_1520_airdn45_fade_short_universe(
         allowed_roots=("GD", "MX", "RI", "SV", "SI", "CR"),
         reason_prefix="15:20 МСК ALL6 prev SV−MX Lévy-area",
         horizon_note="откат (шорт, 90м до 16:50; y3=True, br=6/6, n=49 +33.51 OOS +47.7 w5 P0=0.9995, COST2x=+22.8, CH A=85.7%)",
+        sz_fn=lambda d: _compute_r2_met_idx_ddcor_200(bars_by_inst, d, 920),
+        sz_op_ge=True,
+        sz_thr=0.0,
+        sz_label="r2_sm_MET_IDX_ddcor",
     )
 
 
@@ -82725,6 +82737,12 @@ def evaluate_pdmetfx_levy76_nofx4_1610_airdn45_fade_short_universe(
         allowed_roots=("GD", "MX", "RI", "SV"),
         reason_prefix="16:10 МСК NOFX4 prev MET−FX Lévy-area",
         horizon_note="откат (шорт, 90м до 17:40; y3=True, n=51 +34.82 w5, 5/5 THR/BELL/CTRL, ttl=9:+35.6, CH A=90.9% TP=11)",
+        sz_fn=lambda d: _compute_prev_sec_pair_hdiv_200(
+            bars_by_inst, d, _ALPHA_LAB_BANK4_TQBR, _ALPHA_LAB_DOM7_TQBR
+        ),
+        sz_op_ge=True,
+        sz_thr=0.15,
+        sz_label="pd_hsm_bank_dom_hdiv",
     )
 
 
@@ -82770,6 +82788,10 @@ def evaluate_pdgdsv_hdiv75_nofx4_1520_airdn45_fade_short_universe(
         allowed_roots=("GD", "MX", "RI", "SV"),
         reason_prefix="15:20 МСК NOFX4 prev GD−SV half-session div",
         horizon_note="откат (шорт, 90м до 16:50; y3=True, br=4/4, S3_EX_S2 +25.86 w5, ttl=3:+81.2, CH A=100.0%)",
+        sz_fn=lambda d: _compute_r2_met_fx_levy_200(bars_by_inst, d, 920),
+        sz_op_ge=False,
+        sz_thr=-0.30,
+        sz_label="r2_sm_MET_FX_levy",
     )
 
 
@@ -82816,4 +82838,364 @@ def evaluate_pdoilsi_hdiv134_nofx4_1050_airdn45_cont_long_universe(
         allowed_roots=("GD", "MX", "RI", "SV"),
         reason_prefix="10:50 МСК NOFX4 prev OIL6−SI half-session div",
         horizon_note="продолжение (лонг, 90м до 12:20; y3=True, 5/5 THR/CTRL, DEL+10m=+48.4 w5, CH A=87.5% TP=13)",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Iteration 200 (SMOOTH_LL h=120m + unbiased EQ :00, pure stdlib, 0 weights):
+#   #540 pdhoilmet_zarea26_eq_1500_resup100_cont_long (EQ 15:00, +60.74 w5, HR00 +38.87 w5!)
+#   #541 r2svcr_hdiv129_eq_1500_resup100_cont_long (EQ 15:00, +50.59 w5, CH A=98.2% FP=0!)
+#   #542 pdgdsv_levy46_eq_1600_resdn100_cont_long (EQ 16:00, +50.18 w4, 24:+51.5/25:+50.5/26:+47.5!)
+#   #543 pdbnkdom_levy58_all6_1040_airup45_fade_short (ALL6 10:40, OV=0/35, 5/5 THR/CTRL!)
+# + 3 zero-drop na=0 solo sizing upgrades for #536, #537, #538!
+# ---------------------------------------------------------------------------
+
+_ALPHA_LAB_BANK4_TQBR: frozenset[str] = frozenset(
+    {
+        "BSPB_TQBR",
+        "SBER_TQBR",
+        "SBERP_TQBR",
+        "VTBR_TQBR",
+    }
+)
+
+_ALPHA_LAB_MET7_TQBR: frozenset[str] = frozenset(
+    {
+        "ALRS_TQBR",
+        "CHMF_TQBR",
+        "GMKN_TQBR",
+        "MAGN_TQBR",
+        "NLMK_TQBR",
+        "PLZL_TQBR",
+        "RUAL_TQBR",
+    }
+)
+
+
+def _pair_zarea_from_rets_200(
+    ser_a: Mapping[int, float],
+    ser_b: Mapping[int, float],
+    *,
+    min_bars: int = 6,
+    max_em: int = 1080,
+    step_mod: int = 60,
+) -> float | None:
+    """Normalized signed area enclosed by two z-normalized intraday paths (Iter 200)."""
+    aligned = _znorm_pair_paths_197(
+        ser_a, ser_b, min_bars=min_bars, max_em=max_em, step_mod=step_mod
+    )
+    if aligned is None:
+        return None
+    zx, zy = aligned
+    m = len(zx)
+    if m < min_bars:
+        return None
+    out = sum(zx[i - 1] * zy[i] - zy[i - 1] * zx[i] for i in range(1, m)) / m
+    return float(out) if math.isfinite(out) else None
+
+
+def _pair_ddcor_10m_200(
+    ser_a: Mapping[int, float],
+    ser_b: Mapping[int, float],
+    *,
+    min_bars: int = 10,
+    max_em: int = 920,
+) -> float | None:
+    """Pearson correlation between running-max drawdown curves of two 10m paths (Iter 200)."""
+    aligned = _znorm_pair_paths_197(
+        ser_a, ser_b, min_bars=min_bars, max_em=max_em, step_mod=10
+    )
+    if aligned is None:
+        return None
+    zx, zy = aligned
+    ddx: list[float] = []
+    ddy: list[float] = []
+    hx, hy = zx[0], zy[0]
+    for x, y in zip(zx, zy, strict=True):
+        if x > hx:
+            hx = x
+        if y > hy:
+            hy = y
+        ddx.append(x - hx)
+        ddy.append(y - hy)
+    m = len(ddx)
+    mx = sum(ddx) / m
+    my = sum(ddy) / m
+    num = sum((a - mx) * (b - my) for a, b in zip(ddx, ddy, strict=True))
+    da = sum((a - mx) ** 2 for a in ddx)
+    db = sum((b - my) ** 2 for b in ddy)
+    den = math.sqrt(da * db)
+    if den <= 1e-12:
+        return None
+    out = num / den
+    return float(out) if math.isfinite(out) else None
+
+
+def _extract_prev_sec_pair_200(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    sec_a: frozenset[str],
+    sec_b: frozenset[str],
+) -> tuple[dict[int, float], dict[int, float]] | None:
+    prev_day = _prev_weekday_in_bars(bars_by_inst, target_day)
+    if prev_day is None:
+        return None
+    ser_a = _avg_prev_sector_series(bars_by_inst, prev_day, sec_a, min_members=2)
+    ser_b = _avg_prev_sector_series(bars_by_inst, prev_day, sec_b, min_members=2)
+    if ser_a is None or ser_b is None:
+        return None
+    return ser_a, ser_b
+
+
+def _compute_prev_sec_pair_zarea_200(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    sec_a: frozenset[str],
+    sec_b: frozenset[str],
+) -> float | None:
+    pair = _extract_prev_sec_pair_200(bars_by_inst, target_day, sec_a, sec_b)
+    if pair is None:
+        return None
+    return _pair_zarea_from_rets_200(pair[0], pair[1], min_bars=6, max_em=1080, step_mod=60)
+
+
+def _compute_prev_sec_pair_levy_200(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    sec_a: frozenset[str],
+    sec_b: frozenset[str],
+) -> float | None:
+    pair = _extract_prev_sec_pair_200(bars_by_inst, target_day, sec_a, sec_b)
+    if pair is None:
+        return None
+    return _pair_levy_from_rets_199(pair[0], pair[1], min_bars=6, max_em=1080, step_mod=60)
+
+
+def _compute_prev_sec_pair_hdiv_200(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    sec_a: frozenset[str],
+    sec_b: frozenset[str],
+) -> float | None:
+    pair = _extract_prev_sec_pair_200(bars_by_inst, target_day, sec_a, sec_b)
+    if pair is None:
+        return None
+    return _pair_hdiv_hourly_199(pair[0], pair[1], min_bars=6, max_em=1080)
+
+
+def _compute_r2_met_idx_ddcor_200(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    cur_end_m: int = 920,
+) -> float | None:
+    cur = _front_day_ret_and_p10_by_root(
+        bars_by_inst, target_day, cur_end_m, ("GD", "SV", "MX", "RI"), min_bars=10
+    )
+    met_ser = _basket_ret_series_199(cur, ("GD", "SV"), min_bars=10, max_em=cur_end_m)
+    idx_ser = _basket_ret_series_199(cur, ("MX", "RI"), min_bars=10, max_em=cur_end_m)
+    if met_ser is None or idx_ser is None:
+        return None
+    return _pair_ddcor_10m_200(met_ser, idx_ser, min_bars=10, max_em=cur_end_m)
+
+
+def _compute_r2_met_fx_levy_200(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    cur_end_m: int = 920,
+) -> float | None:
+    cur = _front_day_ret_and_p10_by_root(
+        bars_by_inst, target_day, cur_end_m, ("GD", "SV", "SI", "CR"), min_bars=10
+    )
+    met_ser = _basket_ret_series_199(cur, ("GD", "SV"), min_bars=10, max_em=cur_end_m)
+    fx_ser = _basket_ret_series_199(cur, ("SI", "CR"), min_bars=10, max_em=cur_end_m)
+    if met_ser is None or fx_ser is None:
+        return None
+    return _pair_levy_from_rets_199(met_ser, fx_ser, min_bars=10, max_em=cur_end_m, step_mod=10)
+
+
+def evaluate_pdhoilmet_zarea26_eq_1500_resup100_cont_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    min_pd_hsm_oil_met_zarea: float = 0.26267,
+    min_res_bps: float = 100.0,
+    max_res_bps_exclusive: float = 900.0,
+    min_basket_size: int = 12,
+    max_per_day: int = 2,
+) -> list[AlphaLabDetection]:
+    """Previous-day hourly OIL6-vs-MET7 z-normalized signed area (SMOOTH_LL, Iter 200, y3=True!).
+
+    CORE-25 13:00->15:00 MSK UP100 CONT->LONG (native h=120m to 17:00 MSK):
+    pd_hsm_oil_met_zarea >= +0.26267, residual in [+100, +900) bps.
+    BASE n=36(28d,18+): ALL +60.74 med +56.8 TR +40.9 OOS +88.6 w5 WR=80.0% PF=9.46
+    D=0.22 P0=0.9950 c2=+46.7 dr3=+23.4 lodo=+46.8 loto=+51.2
+    y3=True (24:18:+37.8/25:10:+67.6/26:8:+103.8) ttl=4:+88.4;
+    HR00 (zero e1m!): n=48(38d) +38.87 w5 y3=True ttl=7:+43.3;
+    5/5 THR (w4..5 y3=True); DEL+10/+20 +29.75/+19.92 y3=True;
+    12d EX_ADJ30 (25 rivals): OV=6/36 REM=30 +53.13 oo=+73.5 w4 y3=True;
+    CH 5m: n=39 corr=+0.9026 TP=6 FP=2 FN=2 TN=29 (A=89.7%). Strictly SHADOW 0/5!
+    """
+    return _eval_core25_resup_150(
+        bars_by_inst,
+        signal_type="pdhoilmet_zarea26_eq_1500_resup100_cont_long",
+        direction="long",
+        anchor_min_lo=775,
+        anchor_min_hi=785,
+        cur_min_lo=895,
+        cur_min_hi=905,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_res_bps=min_res_bps,
+        max_res_bps_exclusive=max_res_bps_exclusive,
+        min_basket_size=min_basket_size,
+        max_per_day=max_per_day,
+        feat_fn=lambda d: _compute_prev_sec_pair_zarea_200(
+            bars_by_inst, d, _ALPHA_LAB_OIL6_TQBR, _ALPHA_LAB_MET7_TQBR
+        ),
+        op_ge=True,
+        thr=min_pd_hsm_oil_met_zarea,
+        scale_div=0.26267,
+        res_up=True,
+        reason_prefix="CORE-25 15:00 prev OIL6−MET7 zarea",
+        horizon_note="продолжение (лонг, 120м до 17:00; y3=True, +60.74 w5, HR00 +38.87 w5, EX_U REM=30 +53.13, CH A=89.7%)",
+    )
+
+
+def evaluate_r2svcr_hdiv129_eq_1500_resup100_cont_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    min_r2_sv_cr_hdiv: float = 1.29364,
+    min_res_bps: float = 100.0,
+    max_res_bps_exclusive: float = 900.0,
+    min_basket_size: int = 12,
+    max_per_day: int = 2,
+) -> list[AlphaLabDetection]:
+    """Current-session 10m SV-vs-CR half-session divergence (100% REUSE hdiv, Iter 200, y3=True!).
+
+    CORE-25 13:00->15:00 MSK UP100 CONT->LONG (native h=120m to 17:00 MSK):
+    r2_sm_SV_CR_hdiv >= +1.29364, residual in [+100, +900) bps.
+    BASE n=58(42d,26+): ALL +50.59 med +42.2 TR +46.4 OOS +56.6 w5 WR=66.7% PF=2.73
+    D=0.36 P0=0.9510 c2=+36.6 dr3=+11.7 lodo=+39.2 loto=+45.5
+    y3=True (24:18:+58.3/25:19:+31.1/26:21:+61.7) ttl=3:+31.8;
+    HR00: n=72(51d) +38.32 w5 y3=True; DEL+10/+20 +44.16/+35.51 w5 y3=True;
+    12d EX_ADJ30 (25 rivals): OV=9/58 REM=49 +46.22 oo=+47.7 w5 y3=True ttl=3:+31.8;
+    CH 5m: n=56 corr=+0.9631 TP=9 FP=0 FN=1 TN=46 (P=100.0%, A=98.2%). Strictly SHADOW 0/5!
+    """
+    return _eval_core25_resup_150(
+        bars_by_inst,
+        signal_type="r2svcr_hdiv129_eq_1500_resup100_cont_long",
+        direction="long",
+        anchor_min_lo=775,
+        anchor_min_hi=785,
+        cur_min_lo=895,
+        cur_min_hi=905,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_res_bps=min_res_bps,
+        max_res_bps_exclusive=max_res_bps_exclusive,
+        min_basket_size=min_basket_size,
+        max_per_day=max_per_day,
+        feat_fn=lambda d: _compute_r2_sv_cr_hdiv_197(bars_by_inst, d, 900),
+        op_ge=True,
+        thr=min_r2_sv_cr_hdiv,
+        scale_div=1.29364,
+        res_up=True,
+        reason_prefix="CORE-25 15:00 r2 SV−CR half-session div",
+        horizon_note="продолжение (лонг, 120м до 17:00; y3=True, +50.59 w5, HR00 +38.32, EX_U REM=49 +46.22, CH A=98.2% FP=0)",
+    )
+
+
+def evaluate_pdgdsv_levy46_eq_1600_resdn100_cont_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    min_pd_sm_gd_sv_levy: float = 0.46486,
+    min_res_bps: float = 100.0,
+    max_res_bps_exclusive: float = 900.0,
+    min_basket_size: int = 12,
+    max_per_day: int = 2,
+) -> list[AlphaLabDetection]:
+    """Previous-day 10m GD-vs-SV Lévy area (100% REUSE levy, Iter 200, y3=True!).
+
+    CORE-25 14:00->16:00 MSK DN100 CONT->LONG (native h=120m to 18:00 MSK):
+    pd_sm_GD_SV_levy >= +0.46486, residual in (-900, -100] bps.
+    BASE n=47(35d,19+): ALL +50.18 TR +45.6 OOS +56.9 w4 WR=63.2% PF=4.02 D=0.40 P0=0.9345
+    c2=+36.2 dr3=+3.4 lodo=+33.4 loto=+41.4
+    y3=True (24:21:+51.5/25:14:+50.5/26:12:+47.5) ttl=2:+36.3;
+    HR00: n=50(37d) +42.81 w5 y3=True; 5/5 CTRL < 0; DEL+10m=+50.15 w5 y3=True;
+    12d EX_ADJ30 (16 rivals): OV=2/47 REM=45 +42.06 oo=+61.5 w5 y3=True;
+    CH 5m: n=55 corr=+0.7883 TP=4 FP=6 FN=2 TN=43 (A=85.5%). Strictly SHADOW 0/5!
+    """
+    return _eval_core25_resup_150(
+        bars_by_inst,
+        signal_type="pdgdsv_levy46_eq_1600_resdn100_cont_long",
+        direction="long",
+        anchor_min_lo=835,
+        anchor_min_hi=845,
+        cur_min_lo=955,
+        cur_min_hi=965,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_res_bps=min_res_bps,
+        max_res_bps_exclusive=max_res_bps_exclusive,
+        min_basket_size=min_basket_size,
+        max_per_day=max_per_day,
+        feat_fn=lambda d: _compute_prev_fut_pair_levy_199(bars_by_inst, d, "GD", "SV"),
+        op_ge=True,
+        thr=min_pd_sm_gd_sv_levy,
+        scale_div=0.46486,
+        res_up=False,
+        reason_prefix="CORE-25 16:00 prev GD−SV Lévy-area",
+        horizon_note="продолжение (лонг, 120м до 18:00; y3=True 24:+51.5/25:+50.5/26:+47.5, HR00 +42.81 w5, EX_U REM=45 +42.06, CH A=85.5%)",
+    )
+
+
+def evaluate_pdbnkdom_levy58_all6_1040_airup45_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float | None = None,
+    min_pd_hsm_bank_dom_levy: float = 0.57995,
+    min_up_bps: float = 45.0,
+    max_up_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-day hourly BANK4-vs-DOM7 Lévy area (100% REUSE levy, Iter 200, OV=0/35!).
+
+    FORTS 10:00->10:40 MSK ALL6 UP45 SHORT (native h=120m to 12:40 MSK, empty slot!):
+    pd_hsm_bank_dom_levy >= +0.57995, AIR in [+45, +500) bps (FADE->SHORT).
+    BASE n=35(24d,15+): ALL +29.59 med +18.1 TR +36.0 OOS +20.0 w4 WR=64.3% PF=6.04
+    D=0.46 P0=0.9935 c2=+19.1 dr3=+7.5 lodo=+20.4 loto=+26.3
+    y3=True (24:7:+63.0/25:15:+22.8/26:13:+19.4) ttl=5:+17.5;
+    5/5 CTRL < 0; 5/5 THR (all w4 y3=True); DEL+10/+20 +39.52/+38.04 w5 y3=True;
+    12d EX_ADJ30 (14 rivals): OV=0/35 REM=35 +29.59 oo=+20.0 w4 y3=True;
+    CH 5m: n=39 corr=+0.8950 TP=7 FP=2 FN=0 TN=30 (A=94.9%). Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdbnkdom_levy58_all6_1040_airup45_fade_short",
+        direction="short",
+        anchor_min_end=600,
+        cur_min_end=640,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_up_bps,
+        max_abs_res_bps_exclusive=max_up_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_sec_pair_levy_200(
+            bars_by_inst, d, _ALPHA_LAB_BANK4_TQBR, _ALPHA_LAB_DOM7_TQBR
+        ),
+        op_ge=True,
+        thr=min_pd_hsm_bank_dom_levy,
+        scale_div=0.57995,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=True,
+        allowed_roots=("GD", "MX", "RI", "SV", "SI", "CR"),
+        reason_prefix="10:40 МСК ALL6 prev BANK4−DOM7 Lévy-area",
+        horizon_note="откат (шорт, 120м до 12:40; y3=True, OV=0/35, 5/5 THR/CTRL, DEL+10/+20 +39.5/+38.0 w5, CH A=94.9%)",
     )
