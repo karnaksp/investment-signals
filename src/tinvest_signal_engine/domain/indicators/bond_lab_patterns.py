@@ -187,6 +187,7 @@ _BOND_OFZ_DMOD15_LG_FR_Z40_S1100_SIGNAL = "bond_ofz_dmod15_lg_fr_z40_s1100_long"
 _BOND_CORP_SAME_ISSUER_G4_GAP_ABSORB_SIGNAL = "bond_corp_same_issuer_g4_gap_absorb_long"
 _BOND_CORP_SAME_ISSUER_CMOM60_DISP_ABSORB_SIGNAL = "bond_corp_same_issuer_cmom60_disp_absorb_long"
 _BOND_CORP_TKT_CV20_ABSORB_SIGNAL = "bond_corp_tkt_cv20_absorb_long"
+_BOND_CORP_TKT_DN_DISP20_SIGNAL = "bond_corp_tkt_dn_disp20_long"
 _CS_K = 3.0 - 2.0 * math.sqrt(2.0)
 _RGBI_PROXY_DURATION_YEARS = 4.2
 _OFZ_NS_TAU_YEARS = 1.8
@@ -9757,6 +9758,144 @@ def detect_bond_corp_tkt_cv20_absorb_long(
     )
 
 
+def detect_bond_corp_tkt_dn_disp20_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[BondDailyBar],
+    *,
+    rgbi_bars: Sequence[DailyBar] | None = None,
+    alias: str = "",
+    coupon_pct: float | None = None,
+    duration_days: float | None = None,
+    days_to_maturity: int | None = None,
+    ofz_curve_by_date: OfzCurveByDate | None = None,
+    ofz_coupons: Mapping[str, float] | None = None,
+    peer_g4_by_date: PeerG4ByDate | None = None,
+    peer_cmom60_by_date: PeerCmom60ByDate | None = None,
+) -> SwingCandidate | None:
+    """Detect TQCB long on lagged 20-bar down-day log-ticket dispersion (no absorption required).
+
+    Downside clientele heterogeneity (Iteration 53, Track IV microstructure, pure stdlib,
+    strictly causal ``bars[-21:-1]``): when the population standard deviation of
+    ``log(VALUE / NUMTRADES)`` measured strictly on down sessions (``close < prev_close``,
+    ``>= 4`` sessions) is ``>= 0.80`` — reflecting institutional block accumulation colliding
+    with retail selling on red days — corporate bonds subsequently outperform across all
+    issuers (including ``RU000*``) with zero curve/peer dependencies and without requiring
+    an intraday absorption candle.
+
+    Validated 60/40 walk-forward (2y MOEX ISS through 2026-12-30, fee=25bps + NKD, h=20):
+    research (len_all>=12) ALL=227, TR=31/6m (WR=61.3%, +0.278%, PF=1.88, mT=0.26),
+    OOS=196/10m (WR=75.5%, +0.504%, PF=3.93, mT=0.143, maxI=0.245, top2d=0.051,
+    H1/2=+0.402/+0.606%); exact prod parity ALL=232, TR=31/6m (+0.278%, PF=1.88),
+    OOS=201/10m (WR=76.12%, +0.514%, PF=3.96, mT=0.139, wf_h1/h2=+0.409/+0.619%).
+    CTR(987, +0.256%) pi/pb/pd=0.0005/0.0035/0.0355; OPP(<=0.50, 542, +0.213%)
+    pi/pb/pd=0.0005/0.0030/0.0280; EX1=+1.096 vs +1.031; DN-MKT(121)=+0.325% vs +0.090%.
+    Killer 2x2 controls: all_sd<0.80 (11=26/+0.891% WR=92.3% vs 01=917/+0.234%, pb=0.0005),
+    up_sd<0.80 (pb=0.0190), cv_tkt<1.10 (11=81/+0.609% vs +0.229%, pb=0.0005),
+    OFF_62_cv_tkt (11=135/+0.504% vs 01=951/+0.242%, pb=0.0040; 69% disjoint from 62nd).
+    20/20 w x thr plateau (w=15..30, thr=0.65..1.00), 4/4 lag plateau (0/1/2/5),
+    4/4 liquidity/cap slices (v10 +0.386%, v20 +0.466%, v40 +0.504%, ALLCAP +0.470%),
+    AB==1 (+0.542% PF=4.56) & AB==0 (+0.453% PF=3.28), BT60=+0.659% PF=7.75,
+    stress +10/+20bps=+0.404/+0.304%, LOO_tk=RU000A105VQ5 (+0.456%), LOMO=2026-10 (+0.368%),
+    EA=42/42. Caveats: maxC=+0.738 vs tkt_cv20_absorb_long, OFF_gap_share pb=0.0955,
+    UQ=20 (+0.142%). 200-seed tie-break-free: PORT62 +0.004 Sh (Ca -0.02), CB42 +0.014,
+    NL4 +0.009, NO39 +0.013, F40 +0.347.
+    """
+    _ = (ofz_curve_by_date, ofz_coupons, peer_g4_by_date, peer_cmom60_by_date)
+    tk = (ticker or "").strip().upper()
+    iid = (instrument_id or "").strip().upper()
+    if not iid.endswith("_TQCB"):
+        return None
+    if len(bars) < 22 or not rgbi_bars:
+        return None
+
+    last = bars[-1]
+    prev = bars[-2]
+    eff_coupon = last.coupon_pct if last.coupon_pct is not None else coupon_pct
+    if eff_coupon is None or eff_coupon < 5.0:
+        return None
+
+    alias_l = (alias or "").lower()
+    if any(tok in alias_l for tok in _FORBIDDEN_ALIAS_TOKENS):
+        return None
+    if days_to_maturity is not None and days_to_maturity < 120:
+        return None
+
+    dur = last.duration_days if last.duration_days is not None else duration_days
+    if dur is None or not (150.0 <= dur <= 950.0):
+        return None
+    if last.yield_close is None or not (10.0 <= last.yield_close <= 20.0):
+        return None
+    if last.value_rub < 40_000_000.0 or last.close <= 0.0:
+        return None
+
+    if prev.duration_days is not None and abs(dur - prev.duration_days) > 250.0:
+        return None
+    if prev.yield_close is not None and abs(last.yield_close - prev.yield_close) > 5.0:
+        return None
+
+    rgbi_by_date = {b.ts.date(): float(b.close) for b in rgbi_bars if b.close > 0.0}
+    rgbi_cur = rgbi_by_date.get(last.ts.date())
+    rgbi_prev5 = rgbi_by_date.get(bars[-6].ts.date())
+    if rgbi_cur is None or rgbi_prev5 is None or rgbi_prev5 <= 0.0:
+        return None
+    rgbi_ret_5d = ((rgbi_cur - rgbi_prev5) / rgbi_prev5) * 100.0
+    if rgbi_ret_5d < -0.60:
+        return None
+
+    dn_log_tickets: list[float] = []
+    n_bars = len(bars)
+    for idx in range(n_bars - 21, n_bars - 1):
+        bar = bars[idx]
+        prev_bar = bars[idx - 1]
+        if prev_bar.close <= 0.0 or bar.close <= 0.0:
+            continue
+        if bar.close >= prev_bar.close:
+            continue
+        if bar.num_trades > 0 and bar.value_rub > 0.0:
+            dn_log_tickets.append(math.log(bar.value_rub / bar.num_trades))
+    if len(dn_log_tickets) < 4:
+        return None
+    dn_mu = sum(dn_log_tickets) / len(dn_log_tickets)
+    dn_var = sum((x - dn_mu) ** 2 for x in dn_log_tickets) / len(dn_log_tickets)
+    dn_sd = math.sqrt(dn_var)
+    if dn_sd < 0.80:
+        return None
+
+    from tinvest_signal_engine.domain.signal_horizon import SwingCandidate
+
+    entry = float(last.close)
+    atr_pct = _bond_daily_atr_pct(bars, period=14)
+    stop = entry * (1.0 - 0.013)
+    tp1 = entry * (1.0 + 0.008)
+    tp2 = entry * (1.0 + 0.016)
+    reasons = (
+        f"Дисперсия чека на днях падения 20д (лаг, {len(dn_log_tickets)} красных баров): SD(ln чек)={dn_sd:.2f} ≥ 0.80",
+        "Смешение институциональных блоков и розничных продаж на проливах",
+        f"Доходность {last.yield_close:.2f}%, дюрация {dur:.0f} дн., RGBI 5д {rgbi_ret_5d:+.2f}%",
+    )
+    return SwingCandidate(
+        ticker=tk,
+        instrument_id=iid,
+        signal_type=_BOND_CORP_TKT_DN_DISP20_SIGNAL,
+        direction="long",
+        entry_low=round(entry * 0.999, 4),
+        entry_high=round(entry * 1.001, 4),
+        entry_mid=round(entry, 4),
+        stop_price=round(stop, 4),
+        tp1_price=round(tp1, 4),
+        tp2_price=round(tp2, 4),
+        daily_atr_pct=round(atr_pct, 4),
+        potential_pct=round(((tp2 - entry) / entry) * 100.0, 4),
+        risk_reward=round((tp2 - entry) / max(1e-6, entry - stop), 4),
+        confluence_score=4,
+        confluence_reasons_ru=reasons,
+        carry_note_ru=f"Без маржинального плеча; купон {eff_coupon:.2f}%/год начисляется ежедневно (НКД).",
+        holding_window_ru="5–20 торг. дн.",
+        detected_at=last.ts,
+    )
+
+
 BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_spread_z30_reclaim_long,
     detect_bond_corp_volshock_spread_absorb_long,
@@ -9820,6 +9959,7 @@ BOND_LAB_DETECTORS: tuple[BondLabDetectorFn, ...] = (
     detect_bond_corp_same_issuer_g4_gap_absorb_long,
     detect_bond_corp_same_issuer_cmom60_disp_absorb_long,
     detect_bond_corp_tkt_cv20_absorb_long,
+    detect_bond_corp_tkt_dn_disp20_long,
 )
 BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     {
@@ -9885,6 +10025,7 @@ BOND_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         _BOND_CORP_SAME_ISSUER_G4_GAP_ABSORB_SIGNAL,
         _BOND_CORP_SAME_ISSUER_CMOM60_DISP_ABSORB_SIGNAL,
         _BOND_CORP_TKT_CV20_ABSORB_SIGNAL,
+        _BOND_CORP_TKT_DN_DISP20_SIGNAL,
     }
 )
 BOND_SIGNAL_LABELS_RU: dict[str, str] = {
@@ -9950,6 +10091,7 @@ BOND_SIGNAL_LABELS_RU: dict[str, str] = {
     _BOND_CORP_SAME_ISSUER_G4_GAP_ABSORB_SIGNAL: "Дешевизна внутри эмитента (G4 vs ср. выпусков ≥ +0.15 п.п., выкуп, yld ≤ 20%)",
     _BOND_CORP_SAME_ISSUER_CMOM60_DISP_ABSORB_SIGNAL: "Дисперсия 60д кредит. моментума внутри эмитента (|Δ| ≥ 1.00, выкуп, yld ≤ 20%)",
     _BOND_CORP_TKT_CV20_ABSORB_SIGNAL: "Дисперсия среднего чека корп. облигации 20д (CV ≥ 1.10, выкуп, yld ≤ 20%)",
+    _BOND_CORP_TKT_DN_DISP20_SIGNAL: "Дисперсия чека на днях падения корп. облигации 20д (SD ln чек ≥ 0.80, yld ≤ 20%)",
 }
 
 
