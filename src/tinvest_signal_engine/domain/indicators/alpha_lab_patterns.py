@@ -81658,4 +81658,16 @@ def evaluate_pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short_universe(
         allowed_roots=("GD", "MX", "RI", "SV"),
         reason_prefix="12:30 МСК NOFX4 prev GCHURZ67 Hurwitz-zeta67 F_SV−med",
         horizon_note="продолжение (шорт, 120м до 14:30; y3=True, EX_U +19.62 P0=0.9735 ttl=3:+43.5, 4/4 CTRL, 5/5 THR/BELL, CH P=100% A=92.9% TP=5)",
+        sz_fn=lambda d: _compute_r2_e_sec_minus_froot_from_fn_142(
+            bars_by_inst,
+            d,
+            750,
+            _ALPHA_LAB_E_MET_TQBR,
+            _rwgeg804_from_rets,
+            target_root="MX",
+            min_members=3,
+        ),
+        sz_op_ge=True,
+        sz_thr=0.10426,
+        sz_label="r2_EF_met_minus_f_mx_rwgeg804",
     )

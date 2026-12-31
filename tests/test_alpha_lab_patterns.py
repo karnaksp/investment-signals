@@ -22301,3 +22301,43 @@ def test_iter195_gchurz67_and_528_mcwrigh16_sizing() -> None:
     assert evaluate_pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short_universe(
         uni, cbr_key_rate_dates=cbr
     ) == []
+
+
+def test_iter196_529_rwgeg804_sizing() -> None:
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _rwgeg804_from_rets,
+        evaluate_pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short_universe,
+    )
+
+    sig = "pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short"
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 529
+    assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+
+    series = {600 + 10 * i: 25.0 * math.sin(i * 0.65) + 4.0 * i for i in range(20)}
+    val = _rwgeg804_from_rets(series)
+    assert val is not None and math.isfinite(val)
+    assert _rwgeg804_from_rets({600 + 10 * i: 0.0 for i in range(18)}) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    uni: dict[str, list[TradeBar5m]] = {
+        f"{root}H7_SPBFUT": [
+            _bar(cur_d, 9 + i, 55, 100.0 + 0.5 * math.cos(i * (0.9 + 0.07 * idx)))
+            for i in range(9)
+        ]
+        for idx, root in enumerate(("GD", "SV", "MX", "RI", "SI", "CR"))
+    }
+    cbr = frozenset({cur_d.isoformat()})
+    assert evaluate_pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
