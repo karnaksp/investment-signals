@@ -1131,11 +1131,22 @@ def test_swing_lab_registry_metadata_and_monotonic_silence() -> None:
             "swing_rasy_qdma_15_lem1457_abw_hi_dry85_twzr_bot_long",
             "swing_brsk_ktcv_16_ge0717_bbex_brk5_grn_crypto_long",
             "swing_lmxb_ktcv_24_lem0528_bbq45_nr4_red_crypto_short",
+            "swing_brsk_racd_20_lem0441_abw_lo_dry85_evstar_short",
+            "swing_swk_idsk_15_ge1366_bbex_dry85_brk5_red_short",
+            "swing_owsp_ktcv_25_lem0402_bbfl_sweep10_red_short",
+            "swing_rsdr_iqah_15_lem0966_atgk_lo_dry90_hang_man_short",
+            "swing_rsdr_wmad_15_lem1445_atgk_lo_dry85_shoot_short",
+            "swing_rasy_iqah_15_ge1087_bbwa_up_dry90_brk5_grn_long",
+            "swing_hlmx_md3s_15_lem1348_atgk_lo_dry90_ib_grn_long",
+            "swing_wsq_lch4_15_ge1540_atq60h_dry85_mstar_long",
+            "swing_hlmx_md3s_25_ge0811_bbex_dry90_out_grn_long",
+            "swing_rsdr_hbah_12_ge1475_gkbw_hi_dry85_maru_grn_long",
+            "swing_abdr_ktcv_10_lem0577_rsq55h_dry95_doji30_r5n_crypto_long",
             "swing_g2_uwick40_vr08_s50_crypto_short",
         }
     )
     assert expected == SWING_LAB_SHADOW_SIGNAL_TYPES
-    assert len(SWING_LAB_DETECTORS) == 516
+    assert len(SWING_LAB_DETECTORS) == 527
     assert len(SWING_LAB_BENCHMARK_DETECTORS) == 1
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
     for sig in expected:
@@ -14900,7 +14911,7 @@ def test_iter121_detectors_registry_guards_and_parity() -> None:
     )
     from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
 
-    assert len(SWING_LAB_DETECTORS) == 516
+    assert len(SWING_LAB_DETECTORS) == 527
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
 
     start = datetime(2026, 1, 5, tzinfo=UTC)
@@ -14988,7 +14999,7 @@ def test_iter122_detectors_registry_guards_and_parity() -> None:
     )
     from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
 
-    assert len(SWING_LAB_DETECTORS) == 516
+    assert len(SWING_LAB_DETECTORS) == 527
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
 
     start = datetime(2026, 1, 5, tzinfo=UTC)
@@ -15079,7 +15090,7 @@ def test_iter123_detectors_registry_guards_and_parity() -> None:
     )
     from tinvest_signal_engine.domain.indicators.swing_patterns import DailyBar
 
-    assert len(SWING_LAB_DETECTORS) == 516
+    assert len(SWING_LAB_DETECTORS) == 527
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
 
     start = datetime(2026, 1, 5, tzinfo=UTC)
@@ -16065,7 +16076,7 @@ def test_iter138_m3mh_qskh_qsks_detectors_and_guards() -> None:
         SWING_SIGNAL_TYPES,
     )
 
-    assert len(SWING_LAB_DETECTORS) == 516
+    assert len(SWING_LAB_DETECTORS) == 527
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
 
     sigs = (
@@ -16154,7 +16165,7 @@ def test_iter139_qskh_wskh_idsk_detectors_and_guards() -> None:
         SWING_SIGNAL_TYPES,
     )
 
-    assert len(SWING_LAB_DETECTORS) == 516
+    assert len(SWING_LAB_DETECTORS) == 527
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
 
     sigs = (
@@ -16234,7 +16245,7 @@ def test_iter140_mdah_detector_and_guards() -> None:
         SWING_SIGNAL_TYPES,
     )
 
-    assert len(SWING_LAB_DETECTORS) == 516
+    assert len(SWING_LAB_DETECTORS) == 527
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
 
     sig = "swing_cs_mdah_12_lem198_bc90_dry90_bull_eng_long"
@@ -16297,7 +16308,7 @@ def test_iter141_lch4_sm1h_crypto_detectors_and_guards() -> None:
         SWING_SIGNAL_TYPES,
     )
 
-    assert len(SWING_LAB_DETECTORS) == 516
+    assert len(SWING_LAB_DETECTORS) == 527
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
 
     sigs = (
@@ -16373,7 +16384,7 @@ def test_iter142_vq_regime_and_ktcv_detectors_and_guards() -> None:
         SWING_SIGNAL_TYPES,
     )
 
-    assert len(SWING_LAB_DETECTORS) == 516
+    assert len(SWING_LAB_DETECTORS) == 527
     assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
 
     sigs = (
@@ -16465,3 +16476,133 @@ def test_iter142_vq_regime_and_ktcv_detectors_and_guards() -> None:
         assert fn("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_wd[-120:]) == fn(
             "BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_wd
         )
+
+
+def test_iter143_vq13_and_smooth_detectors_guards_and_tail_parity() -> None:
+    import math
+    from datetime import UTC
+
+    from tinvest_signal_engine.domain.indicators.swing_lab_patterns import (
+        _abdr_ktcv_143,
+        _brsk_racd_143,
+        _hlmx_md3s_143,
+        _owsp_ktcv_143,
+        _rasy_iqah_143,
+        _rsdr_hbah_143,
+        _rsdr_iqah_143,
+        _rsdr_wmad_143,
+        _swk_idsk_143,
+        _vol_regime_143,
+        _wsq_lch4_143,
+        detect_swing_abdr_ktcv_10_lem0577_rsq55h_dry95_doji30_r5n_crypto_long,
+        detect_swing_brsk_racd_20_lem0441_abw_lo_dry85_evstar_short,
+        detect_swing_hlmx_md3s_15_lem1348_atgk_lo_dry90_ib_grn_long,
+        detect_swing_hlmx_md3s_25_ge0811_bbex_dry90_out_grn_long,
+        detect_swing_owsp_ktcv_25_lem0402_bbfl_sweep10_red_short,
+        detect_swing_rasy_iqah_15_ge1087_bbwa_up_dry90_brk5_grn_long,
+        detect_swing_rsdr_hbah_12_ge1475_gkbw_hi_dry85_maru_grn_long,
+        detect_swing_rsdr_iqah_15_lem0966_atgk_lo_dry90_hang_man_short,
+        detect_swing_rsdr_wmad_15_lem1445_atgk_lo_dry85_shoot_short,
+        detect_swing_swk_idsk_15_ge1366_bbex_dry85_brk5_red_short,
+        detect_swing_wsq_lch4_15_ge1540_atq60h_dry85_mstar_long,
+    )
+
+    assert len(SWING_LAB_DETECTORS) == 527
+    assert len(SWING_LAB_POSITIONING_DETECTORS) == 82
+    iter143_sigs = (
+        "swing_brsk_racd_20_lem0441_abw_lo_dry85_evstar_short",
+        "swing_swk_idsk_15_ge1366_bbex_dry85_brk5_red_short",
+        "swing_owsp_ktcv_25_lem0402_bbfl_sweep10_red_short",
+        "swing_rsdr_iqah_15_lem0966_atgk_lo_dry90_hang_man_short",
+        "swing_rsdr_wmad_15_lem1445_atgk_lo_dry85_shoot_short",
+        "swing_rasy_iqah_15_ge1087_bbwa_up_dry90_brk5_grn_long",
+        "swing_hlmx_md3s_15_lem1348_atgk_lo_dry90_ib_grn_long",
+        "swing_wsq_lch4_15_ge1540_atq60h_dry85_mstar_long",
+        "swing_hlmx_md3s_25_ge0811_bbex_dry90_out_grn_long",
+        "swing_rsdr_hbah_12_ge1475_gkbw_hi_dry85_maru_grn_long",
+        "swing_abdr_ktcv_10_lem0577_rsq55h_dry95_doji30_r5n_crypto_long",
+    )
+    for sig in iter143_sigs:
+        assert sig in SWING_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SWING_SIGNAL_TYPES
+        assert sig in SWING_SIGNAL_LABELS_RU
+
+    start_d = datetime(2025, 1, 6, 10, 0, tzinfo=UTC)
+    wd_dates: list[datetime] = []
+    cur = start_d
+    while len(wd_dates) < 190:
+        if cur.weekday() < 5:
+            wd_dates.append(cur)
+        cur += timedelta(days=1)
+    bars_wd = [
+        DailyBar(
+            wd_dates[i],
+            100.0 + 0.1 * i + math.sin(i * 0.4),
+            102.0 + 0.1 * i + math.sin(i * 0.4) + (i % 4) * 0.5,
+            98.5 + 0.1 * i + math.sin(i * 0.4) - (i % 3) * 0.4,
+            100.5 + 0.1 * i + math.cos(i * 0.3),
+            1000.0 + (i % 7) * 80.0,
+        )
+        for i in range(190)
+    ]
+    wknd_bar = DailyBar(
+        datetime(2025, 10, 4, 10, 0, tzinfo=UTC),
+        105.0,
+        106.0,
+        103.0,
+        104.0,
+        500.0,
+    )
+
+    assert _vol_regime_143(bars_wd[:34]) is None
+    assert _brsk_racd_143(bars_wd[:19], 20) is None
+    assert _swk_idsk_143(bars_wd[:14], 15) is None
+    assert _owsp_ktcv_143(bars_wd[:24], 25) is None
+    assert _rsdr_iqah_143(bars_wd[:14], 15) is None
+    assert _rsdr_wmad_143(bars_wd[:14], 15) is None
+    assert _rasy_iqah_143(bars_wd[:14], 15) is None
+    assert _hlmx_md3s_143(bars_wd[:14], 15) is None
+    assert _wsq_lch4_143(bars_wd[:14], 15) is None
+    assert _rsdr_hbah_143(bars_wd[:11], 12) is None
+    assert _abdr_ktcv_143(bars_wd[:11], 10) is None
+
+    reg = _vol_regime_143(bars_wd)
+    assert reg is not None and 0.0 <= reg[0] <= 1.0 and reg[1] >= 0.0 and reg[3] >= 0.0
+    for val in (
+        _brsk_racd_143(bars_wd, 20),
+        _swk_idsk_143(bars_wd, 15),
+        _owsp_ktcv_143(bars_wd, 25),
+        _rsdr_iqah_143(bars_wd, 15),
+        _rsdr_wmad_143(bars_wd, 15),
+        _rasy_iqah_143(bars_wd, 15),
+        _hlmx_md3s_143(bars_wd, 15),
+        _wsq_lch4_143(bars_wd, 15),
+        _rsdr_hbah_143(bars_wd, 12),
+        _abdr_ktcv_143(bars_wd, 10),
+    ):
+        assert val is None or math.isfinite(val)
+
+    for fn in (
+        detect_swing_brsk_racd_20_lem0441_abw_lo_dry85_evstar_short,
+        detect_swing_swk_idsk_15_ge1366_bbex_dry85_brk5_red_short,
+        detect_swing_owsp_ktcv_25_lem0402_bbfl_sweep10_red_short,
+        detect_swing_rsdr_iqah_15_lem0966_atgk_lo_dry90_hang_man_short,
+        detect_swing_rsdr_wmad_15_lem1445_atgk_lo_dry85_shoot_short,
+        detect_swing_rasy_iqah_15_ge1087_bbwa_up_dry90_brk5_grn_long,
+        detect_swing_hlmx_md3s_15_lem1348_atgk_lo_dry90_ib_grn_long,
+        detect_swing_wsq_lch4_15_ge1540_atq60h_dry85_mstar_long,
+        detect_swing_hlmx_md3s_25_ge0811_bbex_dry90_out_grn_long,
+        detect_swing_rsdr_hbah_12_ge1475_gkbw_hi_dry85_maru_grn_long,
+    ):
+        assert fn("MXH7", "MXH7_SPBFUT", bars_wd) is None
+        assert fn("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_wd) is None
+        assert fn("SBER", "SBER_TQBR", [*bars_wd, wknd_bar]) is None
+        assert fn("SBER", "SBER_TQBR", bars_wd[-170:]) == fn("SBER", "SBER_TQBR", bars_wd)
+
+    okx_fn = detect_swing_abdr_ktcv_10_lem0577_rsq55h_dry95_doji30_r5n_crypto_long
+    assert okx_fn("SBER", "SBER_TQBR", bars_wd) is None
+    assert okx_fn("MXH7", "MXH7_SPBFUT", bars_wd) is None
+    assert okx_fn("AAPLUSDPERPA", "AAPLUSDPERPA_SPBDMFUT", bars_wd) is None
+    assert okx_fn("BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_wd[-170:]) == okx_fn(
+        "BTCUSDPERPA", "BTCUSDPERPA_SPBDMFUT", bars_wd
+    )
