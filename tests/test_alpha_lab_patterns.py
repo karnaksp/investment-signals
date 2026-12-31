@@ -1051,6 +1051,11 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "pdgdcrmx_zrbf3s04_nofx4_1440_airup35_cont_long",
             "pdsicrgd_zpcovc20_nofx4_1240_airup45_fade_short",
             "pdsicr_zllsym10_eq_1400_resup100_fade_short",
+            "pdmif_zpcovc4q10_eq_1600_resdn100_fade_long",
+            "pdmxricr_zt3pc504_nofx4_1520_airdn45_fade_short",
+            "pdgdsvsi_zpcov2r20_nofx4_1440_airup35_cont_long",
+            "pdgdsvmx_zmeddc20_nofx4_1620_airdn45_fade_long",
+            "pdgdmxsi_zrng3c238_nofx4_1130_airup45_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -17951,7 +17956,7 @@ def test_iter137_cs5em_hjcmn_and_zero_drop_sizings() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     assert evaluate_pdefdom_fsi_cs5em13_hb115_eq_1100_resup100_cont_long_universe({}) == []
     assert evaluate_r2efbnk_fsi_hjcmn200_hb115_eq_1100_resdn100_cont_short_universe({}) == []
 
@@ -18046,7 +18051,7 @@ def test_iter138_lacmn_aduem_and_sizings_298_300() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     assert evaluate_r2fsv_med_lacmn34_allb_eq_1400_resup100_cont_long_universe({}) == []
     assert evaluate_pdefbnk_fcr_lacmn34_hb115_eq_1400_resdn100_cont_short_universe({}) == []
 
@@ -18138,7 +18143,7 @@ def test_iter139_at2rm_p3rc_e6irm_e4iem_and_sizings_contract() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     assert evaluate_r2efmet_fsv_at2rm13_hb115_eq_1300_resup100_cont_long_universe({}) == []
     assert evaluate_r2fhv25_fgd_p3rc24_allb_eq_1600_resdn100_cont_short_universe({}) == []
     assert evaluate_pdebnk_met_e6irm225_hb115_eq_1600_resdn100_cont_short_universe({}) == []
@@ -18231,7 +18236,7 @@ def test_iter140_p4evr_e5re2_and_sizings_contract() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     assert evaluate_r2efmet_fcr_p4evr165_lb85_eq_1400_resdn100_cont_short_universe({}) == []
     assert evaluate_pdfsi_med_e5re2184_1214_eq_1400_resup100_fade_short_universe({}) == []
 
@@ -18323,7 +18328,7 @@ def test_iter141_lsker_e5re2_and_six_na0_sizings() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     assert evaluate_pdefbnk_fsi_lsker140_hb115_eq_1300_resdn100_cont_short_universe({}) == []
     assert evaluate_pdefmet_fri_lsker140_all6_1730_airup45_fade_short_universe({}) == []
     assert evaluate_r2ebnkmet_e5re2184_1316_allb_eq_1600_resup100_cont_long_universe({}) == []
@@ -18428,7 +18433,7 @@ def test_iter142_bs6uv_bs9ul_hvmul_omgul_scnru_sizings_and_si_upper() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     # AST regression: zero non-default lowercase "Si" literals inside _front_day_ret_and_p10_by_root callers
     src = Path(alp.__file__).read_text()
@@ -18560,7 +18565,7 @@ def test_iter143_patterns_sizing_and_helpers() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     assert evaluate_pdefdid_en2uc186_allb_eq_1600_resdn100_cont_short_universe({}) == []
     assert evaluate_pdfmxmed_omgul824_nofx4_1500_airdn45_cont_short_universe({}) == []
@@ -18646,7 +18651,7 @@ def test_iter144_new_patterns_and_zero_unwired_evaluators() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     assert evaluate_pdfmxri_fx_ac1e8152_allb_eq_1300_resdn100_fade_long_universe({}) == []
     assert evaluate_r2fhvlv_rwktz170_nofx4_1500_airup45_cont_long_universe({}) == []
@@ -18750,7 +18755,7 @@ def test_iter145_new_patterns_and_helpers() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     assert evaluate_r2fmx_med_rutkb138_allb_eq_1600_resup100_fade_short_universe({}) == []
     assert evaluate_r2fmxri_met_pkoc2219_hb115_eq_1200_resdn100_cont_short_universe({}) == []
@@ -18835,7 +18840,7 @@ def test_iter146_new_patterns_and_guards() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     assert evaluate_pdefbnk_fcr_emgca096_allb_eq_1600_resdn100_fade_long_universe({}) == []
     assert evaluate_r2efdid_cslm4068_allb_eq_1600_resup100_fade_short_universe({}) == []
@@ -18914,7 +18919,7 @@ def test_alpha_lab_iter147_four_new_detectors_and_primitives() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     assert evaluate_pdef_oil_fmx_gccxt067_hb115_eq_1200_resup100_fade_short_universe({}) == []
     assert evaluate_r2efdom_fri_gccxt067_allb_eq_1600_resdn100_cont_short_universe({}) == []
@@ -18997,7 +19002,7 @@ def test_iter148_csatk_pdkat_rwtkt_and_sizing() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     assert evaluate_r2fri_med_csatk055_allb_eq_1100_resup100_fade_short_universe({}) == []
     assert evaluate_r2fsv_med_pdkat285_all6_1500_airup45_cont_long_universe({}) == []
@@ -19073,7 +19078,7 @@ def test_iter149_rujsd_miqad_and_sizings() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19144,7 +19149,7 @@ def test_iter150_rww1s_miw1s_ruwt2_and_sizings() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19219,7 +19224,7 @@ def test_alpha_lab_iter151_mcptt_hlcgf_ewcgf_pdtdv_and_sizing() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19291,7 +19296,7 @@ def test_alpha_lab_iter152_wmcgf_ewdcv_mcmpl_and_sizing() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19360,7 +19365,7 @@ def test_iter153_hlecr_ewplm_ruhbd_patterns_and_guards() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19426,7 +19431,7 @@ def test_iter154_sqhe4_rudc2_and_sizings_registration_and_guards() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19490,7 +19495,7 @@ def test_iter155_hfsjp_ewht2_and_sizings_registration_and_guards() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19551,7 +19556,7 @@ def test_iter156_gcwhc_wmgr2_hlpz2_ddcgf_and_sizings_registration_and_guards() -
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19619,7 +19624,7 @@ def test_iter157_rus2d_gcwhc_wmks7_ddep1_and_sizings_registration_and_guards() -
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19689,7 +19694,7 @@ def test_iter158_rwwa3_rww1e_wmwa3_wmep1_ddjs2_and_sizings_363_366() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19769,7 +19774,7 @@ def test_iter159_ewfm4_arep2_eww1e_pdwa3_gcfm2_and_sizings_367_371() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19841,7 +19846,7 @@ def test_iter160_wmep5_gcef7_and_6_sizings_registered() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19917,7 +19922,7 @@ def test_iter161_p160_p161_6_detectors_and_3_sizings_registered() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19992,7 +19997,7 @@ def test_iter162_probe162_detectors_sizings_and_sector_min_bounds() -> None:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(sig) != sig
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -20080,7 +20085,7 @@ def test_iter163_probe162_163_detectors_and_5_na0_sizings() -> None:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(sig) != sig
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -20155,7 +20160,7 @@ def test_iter164_probe162_163_164_detectors_and_389_392_sizings() -> None:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(sig) != sig
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -20235,7 +20240,7 @@ def test_iter165_probe162_165_detectors_and_394_397_sizings() -> None:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(sig) != sig
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -20315,7 +20320,7 @@ def test_iter166_probe162_166_detectors_and_398_403_sizings() -> None:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(sig) != sig
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -20395,7 +20400,7 @@ def test_iter167_probe164_167_detectors_and_404_409_sizings() -> None:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(sig) != sig
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -20473,7 +20478,7 @@ def test_iter168_probe166_168_detectors_and_410_415_sizings() -> None:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(sig) != sig
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -20540,7 +20545,7 @@ def test_iter169_wmsm3_ewbsa_ewkl1_pdkl2_ddht2_and_cbr_guard() -> None:
         "r2eoil_dom_ewkl115_nofx4_1630_airdn45_cont_short",
         "pdfmet_fx_pdkl210_allb_eq_1500_resup100_cont_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for s in new_sigs:
         assert s in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(s) != s
@@ -20608,7 +20613,7 @@ def test_iter170_mcdp2_mcchlr4_ewlgr6_ddgpd1_ewdp2_ewhahn1_rucs1_and_cbr_guard()
         "r2ebnk_met_ewdp214_nofx4_1730_airdn45_cont_short",
         "r2eoil_met_ewhahn115_lb85_eq_1200_resdn100_fade_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for s in new_sigs:
         assert s in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(s) != s
@@ -20687,7 +20692,7 @@ def test_iter171_patterns_registered_finite_and_cbr_excluded() -> None:
         "r2efbnk_fsi_ewst013_hb115_eq_1400_resup100_fade_short",
         "r2efmet_fmx_mckmrs13_lb85_eq_1600_resdn100_cont_short",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(st) != st
@@ -20767,7 +20772,7 @@ def test_iter172_six_new_orthogonal_detectors_and_sizings() -> None:
         "pdefbnk_fri_wmbur13_hb115_eq_1400_resup100_fade_short",
         "r2efoil_fsv_rwst015_hb115_eq_1100_resup100_cont_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -20849,7 +20854,7 @@ def test_iter173_six_new_orthogonal_detectors_and_sizings() -> None:
         "r2fri_med_rwjac412_nofx4_1530_airup45_fade_short",
         "r2flv25_fsi_hlst014_hb115_eq_1300_resup100_cont_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -20935,7 +20940,7 @@ def test_iter174_six_new_and_three_sizings() -> None:
         "r2eoil_met_gcnaray413_all6_1630_airup45_fade_short",
         "r2efdom_fmx_mcbern516_all6_1530_airup45_cont_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -21016,7 +21021,7 @@ def test_iter175_four_detectors_and_sizings() -> None:
         "pdfhv25_fcr_gckelvr109_allb_eq_1300_resdn100_fade_long",
         "pdfgd_med_wmdgm217_nofx4_1130_airdn45_fade_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -21103,7 +21108,7 @@ def test_iter176_seven_detectors_and_sizings() -> None:
         "r2efdom_fri_wmmlf115_nofx4_1400_airup45_fade_short",
         "r2eoil_met_mcdick215_nofx4_1330_airdn45_fade_short",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -21195,7 +21200,7 @@ def test_iter177_shadow_patterns_and_helpers() -> None:
         "r2eoildm_ewclaus212_all6_1700_airup45_cont_long",
         "r2ehvlv_hfkraw608_nofx4_1410_airdn45_fade_short",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -21275,7 +21280,7 @@ def test_iter178_shadow_patterns_and_helpers() -> None:
         "r2efdom_fmx_ewzern6214_nofx4_1410_airdn45_fade_short",
         "r2flv25_fcr_wmkelbei09_all6_1700_airup45_fade_short",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -21348,7 +21353,7 @@ def test_iter179_rwdick2_hfdebye2_ewclaus3_hfjacz06_and_sizings() -> None:
         "pdemet_dom_ewclaus313_all6_1600_airdn45_cont_short",
         "pdflv25_fcr_hfjacz0612_all6_1330_airdn45_fade_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -21427,7 +21432,7 @@ def test_iter180_pdcosint_mcangr3_wmlomms2_rwgeg804_ewchebu8_and_sizings() -> No
         "pdehvlv_rwgeg80410_nofx4_1600_airup45_fade_short",
         "r2ebkdm_ewchebu810_nofx4_1030_airdn45_fade_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -21504,7 +21509,7 @@ def test_iter181_alpha_lab_patterns_and_sizings() -> None:
         "r2fri_med_ddairybd11_nofx4_1130_airup45_cont_long",
         "r2efoil_fmx_mcbessk214_all6_1500_airdn45_fade_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -21634,7 +21639,7 @@ def test_iter183_hfpellq5_rwburr12_ewkraw8_ewellipz_and_sizing_helpers() -> None
     from tinvest_signal_engine.domain.recent_signals_view import _SIGNAL_TYPE_RU
     from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
 
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     new_sigs = (
         "r2fmetfx_hfpellq509_all6_1300_airdn45_fade_long",
         "r2fmxmed_rwburr1216_nofx4_1700_airup45_cont_long",
@@ -21711,7 +21716,7 @@ def test_iter184_mclg5_rkdag_mckelvk2_pdchar11_and_sizing_helpers() -> None:
         "r2efbnk_fri_mckelvk208_all6_1410_airup45_cont_long",
         "pdefbnk_fmx_pdchar1106_all6_1530_airup45_fade_short",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for sig in sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in SIGNAL_PLAYBOOKS
@@ -21783,7 +21788,7 @@ def test_iter185_gcluc13_ewjacz06_ddzern12_ddalag12_and_sizing_helpers() -> None
         "r2efmet_fcr_ddzern1211_nofx4_1410_airup45_fade_short",
         "r2flv25_fmx_ddalag1204_nofx4_1430_airdn45_fade_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for sig in sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in SIGNAL_PLAYBOOKS
@@ -21856,7 +21861,7 @@ def test_iter186_ddluc15_hlmeix12_ewmeix12_ewkelvk1_and_sizing_helpers() -> None
         "r2efoil_fgd_ewmeix1214_nofx4_1400_airdn45_cont_short",
         "r2efmed_ewkelvk115_all6_1700_airup45_cont_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for sig in sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in SIGNAL_PLAYBOOKS
@@ -21928,7 +21933,7 @@ def test_iter187_ddkraw10_hlzern15_ddlegp12_pdlegp10_and_sizing_helpers() -> Non
         "pdflv25_fcr_ddlegp1210_nofx4_1230_airup45_cont_long",
         "r2efmet_fmx_pdlegp1009_nofx4_1300_airup45_fade_short",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for sig in sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in SIGNAL_PLAYBOOKS
@@ -21999,7 +22004,7 @@ def test_iter188_ewdgm2_ewdaw_pdbessy0_rwgumb2_and_sizing_helpers() -> None:
         "pdefmed_pdbessy012_nofx4_1330_airup45_cont_long",
         "r2fsi_med_rwgumb215_nofx4_1800_airup45_fade_short",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for sig in sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in SIGNAL_PLAYBOOKS
@@ -22072,7 +22077,7 @@ def test_iter189_hlpoll7_mcscor1_pdkl1_mcclaus3_and_sizing_helpers() -> None:
         "r2fsi_med_pdkl113_nofx4_1700_airdn45_fade_short",
         "pdefmet_fmx_mcclaus313_hb115_eq_1700_resup100_cont_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for sig in sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in SIGNAL_PLAYBOOKS
@@ -22141,7 +22146,7 @@ def test_iter190_wmalag93_mcjac835_ewbnkt2_hlwebd4_and_sizings() -> None:
         "r2flv25_fmx_ewbnkt217_all6_1410_airup45_cont_long",
         "pdfhv25_fsv_hlwebd415_nofx4_1740_airup45_cont_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for sig in sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in SIGNAL_PLAYBOOKS
@@ -22216,7 +22221,7 @@ def test_iter192_mcellip13_detector() -> None:
     from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
 
     sig = "pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long"
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
     assert sig in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
@@ -22266,7 +22271,7 @@ def test_iter193_hlmeix19_and_mcellip13_sizing() -> None:
     from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
 
     sig = "pdefbnk_fri_hlmeix1905_nofx4_1300_airdn45_cont_short"
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
     assert sig in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
@@ -22314,7 +22319,7 @@ def test_iter195_gchurz67_and_528_mcwrigh16_sizing() -> None:
     from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
 
     sig = "pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short"
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
     assert sig in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
@@ -22360,7 +22365,7 @@ def test_iter196_529_rwgeg804_sizing() -> None:
     )
 
     sig = "pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short"
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
 
     series = {600 + 10 * i: 25.0 * math.sin(i * 0.65) + 4.0 * i for i in range(20)}
@@ -22405,7 +22410,7 @@ def test_iter197_smooth_ll_530_531() -> None:
 
     s530 = "r2svcr_hdiv125_hb115_eq_1600_resup100_fade_short"
     s531 = "pddom7_fsi_ddcor031_lb85_eq_1400_resup100_fade_short"
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for sig in (s530, s531):
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in _SIGNAL_TYPE_RU
@@ -22473,7 +22478,7 @@ def test_iter198_probe197_empty_532_535_and_sizing() -> None:
         "r2ehv60_gcwpent081_nofx4_1500_airup45_cont_long",
         "r2fhv25_fgd_mcsplohi810_all6_1020_airup45_fade_short",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for sig in new_sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in _SIGNAL_TYPE_RU
@@ -22541,7 +22546,7 @@ def test_iter199_smooth_ll_empty_forts_536_539_and_sizing() -> None:
         "pdgdsv_hdiv75_nofx4_1520_airdn45_fade_short",
         "pdoilsi_hdiv134_nofx4_1050_airdn45_cont_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for sig in new_sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in _SIGNAL_TYPE_RU
@@ -22614,7 +22619,7 @@ def test_iter200_smooth_ll_and_sizings() -> None:
         "pdgdsv_levy46_eq_1600_resdn100_cont_long",
         "pdbnkdom_levy58_all6_1040_airup45_fade_short",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for sig in new_sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in SIGNAL_PLAYBOOKS
@@ -22680,7 +22685,7 @@ def test_iter201_pdhoilmet_1040_and_sizing_540_541_543() -> None:
     from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
 
     sig = "pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short"
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
     assert sig in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
@@ -22732,7 +22737,7 @@ def test_iter202_r2svmx_copu_1700_and_sizing_542() -> None:
     from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
 
     sig = "r2svmx_copu03_eq_1700_resup100_fade_short"
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
     assert sig in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
@@ -22789,7 +22794,7 @@ def test_iter203_r2mxri_hwr2_1240_and_sizing_544() -> None:
     from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
 
     sig = "r2mxri_hwr2164_nofx4_1240_airup45_cont_long"
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
     assert sig in SIGNAL_PLAYBOOKS
     assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
@@ -22849,7 +22854,7 @@ def test_alpha_lab_iter204_smooth5b_and_hwr2_and_sizing() -> None:
     from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
     from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
 
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     for sig, tok in (
         ("pdmetfx_zlin28_nofx4_1020_airdn35_cont_long", "zlin"),
         ("r2svmx_hwr2245_nofx4_1310_airdn35_fade_short", "hwr2"),
@@ -22914,7 +22919,7 @@ def test_alpha_lab_iter205_smooth6_zhrgap_and_sizing() -> None:
     from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
     from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
 
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     sig = "pdhbnkmet_zhrgap046_nofx4_1420_airup35_cont_long"
     assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
     assert sig in SIGNAL_PLAYBOOKS
@@ -22973,7 +22978,7 @@ def test_alpha_lab_iter206_smooth67_and_sizing() -> None:
     from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
     from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
 
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     sigs = {
         "pdhoilmet_zcoc256_nofx4_1550_airdn45_fade_short": "zco_c2",
         "r2metidx_zst2178_nofx4_1520_airdn45_fade_short": "zst_21",
@@ -23049,7 +23054,7 @@ def test_alpha_lab_iter207_smooth78_and_sizing() -> None:
     from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
     from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
 
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     sigs = {
         "pdmxri_zrads394_eq_1600_resdn75_fade_long": "zrad_s3",
         "r2svmx_zradwsq66_nofx4_1550_airup45_cont_long": "zrad_wsq",
@@ -23124,7 +23129,7 @@ def test_iter208_smooth9_and_smooth8_first_ops_and_sizing() -> None:
     from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
     from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
 
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     sigs = {
         "pdhdomsi_zlgds314_eq_1600_resdn75_fade_long": "zlgd_s3",
         "pdhmetsv_zmnc2sq02_nofx4_1020_airdn35_fade_long": "zmn_c2sq",
@@ -23198,7 +23203,7 @@ def test_iter209_smooth10_and_zero_ov_champions() -> None:
     from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
     from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
 
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     sigs = {
         "pdmxrisi_zskw3x77_nofx4_1140_airup45_fade_short": "zskw3_x",
         "r2gdricr_zrng3s111_nofx4_1440_airdn45_fade_short": "zrng3_s1",
@@ -23268,7 +23273,7 @@ def test_iter210_smooth11_and_smooth10_patterns() -> None:
     from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
     from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
 
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     sigs = {
         "pdgdsvcr_zl3c222_nofx4_1020_airdn35_fade_long": "zl3_c2sq",
         "pdgdsvsi_zpcovx18_nofx4_1440_airup35_cont_long": "zpcov_x",
@@ -23345,7 +23350,7 @@ def test_iter211_smooth12_patterns() -> None:
     from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
     from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
 
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 578
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
     sigs = {
         "pdsicr_zck53tc106_eq_1200_resup100_fade_short": "zck53t_c1",
         "pdsicrmx_zmeddc22_nofx4_1540_airdn45_fade_short": "zmedd_c4",
@@ -23395,5 +23400,78 @@ def test_iter211_smooth12_patterns() -> None:
         evaluate_pdgdcrmx_zrbf3s04_nofx4_1440_airup35_cont_long_universe,
         evaluate_pdsicrgd_zpcovc20_nofx4_1240_airup45_fade_short_universe,
         evaluate_pdsicr_zllsym10_eq_1400_resup100_fade_short_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter212_smooth13_patterns() -> None:
+    """Verify Iter 212 #579..#583 registration, labels, catalog, SMOOTH13 helpers, and CBR guard."""
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _triple_zpcov_c2r_from_rets_212,
+        _triple_zpcov_c4q_from_rets_212,
+        _triple_zrng3_c2sq_from_rets_212,
+        _triple_zt3p_c5_from_rets_212,
+        evaluate_pdgdmxsi_zrng3c238_nofx4_1130_airup45_fade_short_universe,
+        evaluate_pdgdsvmx_zmeddc20_nofx4_1620_airdn45_fade_long_universe,
+        evaluate_pdgdsvsi_zpcov2r20_nofx4_1440_airup35_cont_long_universe,
+        evaluate_pdmif_zpcovc4q10_eq_1600_resdn100_fade_long_universe,
+        evaluate_pdmxricr_zt3pc504_nofx4_1520_airdn45_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 583
+    sigs = {
+        "pdmif_zpcovc4q10_eq_1600_resdn100_fade_long": "zpcov_c4q",
+        "pdmxricr_zt3pc504_nofx4_1520_airdn45_fade_short": "zt3p_c5",
+        "pdgdsvsi_zpcov2r20_nofx4_1440_airup35_cont_long": "zpcov_c2r",
+        "pdgdsvmx_zmeddc20_nofx4_1620_airdn45_fade_long": "zmedd_c4",
+        "pdgdmxsi_zrng3c238_nofx4_1130_airup45_fade_short": "zrng3_c2sq",
+    }
+    for sig, tok in sigs.items():
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert tok in signal_type_label_ru(sig).lower()
+
+    hr_a = {600 + 10 * i: 25.0 * math.sin(i * 0.4) + 2.0 * i for i in range(18)}
+    hr_b = {600 + 10 * i: 20.0 * math.cos(i * 0.3) - 1.5 * i for i in range(18)}
+    hr_c = {600 + 10 * i: 15.0 * math.sin(i * 0.25 + 0.7) + 1.1 * i for i in range(18)}
+    for val in (
+        _triple_zpcov_c4q_from_rets_212(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10),
+        _triple_zt3p_c5_from_rets_212(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10),
+        _triple_zpcov_c2r_from_rets_212(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10),
+        _triple_zrng3_c2sq_from_rets_212(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10),
+    ):
+        assert val is not None and math.isfinite(val)
+    assert abs(_triple_zrng3_c2sq_from_rets_212(hr_a, hr_a, hr_a, min_bars=10, max_em=900, step_mod=10) or 0.0) < 1e-12
+    assert _triple_zt3p_c5_from_rets_212({600 + 10 * i: 1.0 for i in range(18)}, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 13, 0, 100.0), _bar(cur_d, 15, 45, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdmif_zpcovc4q10_eq_1600_resdn100_fade_long_universe,
+        evaluate_pdmxricr_zt3pc504_nofx4_1520_airdn45_fade_short_universe,
+        evaluate_pdgdsvsi_zpcov2r20_nofx4_1440_airup35_cont_long_universe,
+        evaluate_pdgdsvmx_zmeddc20_nofx4_1620_airdn45_fade_long_universe,
+        evaluate_pdgdmxsi_zrng3c238_nofx4_1130_airup45_fade_short_universe,
     ):
         assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
