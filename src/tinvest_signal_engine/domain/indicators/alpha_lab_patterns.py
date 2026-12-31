@@ -563,6 +563,7 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "pdbnkdom_levy58_all6_1040_airup45_fade_short",
         "pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short",
         "r2svmx_copu03_eq_1700_resup100_fade_short",
+        "r2mxri_hwr2164_nofx4_1240_airup45_cont_long",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -3219,6 +3220,7 @@ def evaluate_alpha_lab_iter5_5m_universe(
         detections.extend(evaluate_pdbnkdom_levy58_all6_1040_airup45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
         detections.extend(evaluate_pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
         detections.extend(evaluate_r2svmx_copu03_eq_1700_resup100_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_r2mxri_hwr2164_nofx4_1240_airup45_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
 
         # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
         grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -82113,6 +82115,12 @@ def evaluate_pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short_universe(
         allowed_roots=("GD", "MX", "RI", "SV"),
         reason_prefix="10:40 МСК NOFX4 prev OIL6−MET7 zarea",
         horizon_note="откат (шорт, 120м до 12:40; y3=True, TRUE 22d OV=0/34, 5/5 CTRL, 4/5 THR, DEL+10=+16.0 w4, CH A=92.3%)",
+        sz_fn=lambda d: _compute_prev_sec_minus_fut_dctp_203(
+            bars_by_inst, d, _ALPHA_LAB_MET7_TQBR, "SV"
+        ),
+        sz_op_ge=True,
+        sz_thr=0.10,
+        sz_label="pd_hs34_met_SV_dctp",
     )
 
 
@@ -82251,4 +82259,216 @@ def evaluate_r2svmx_copu03_eq_1700_resup100_fade_short_universe(
         res_up=True,
         reason_prefix="CORE-25 17:00 r2 SV−MX tail-copula",
         horizon_note="откат (шорт, 60м до 18:00; y3=True, TRUE 22d OV=6/66 REM=60 +41.35 w5 P0=1.0000, ttl=8:+35.7, CH A=86.4%)",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Iteration 203 (SMOOTH4 Haar coarse/fine 'hwr2' & DCT-II phase 'dctp', 0 weights):
+#   #546 r2mxri_hwr2164_nofx4_1240_airup45_cont_long (FORTS 11:00->12:40 h=120m,
+#        TRUE 22d EX_ADJ30 OV=1/33 REM=32 +20.99 w4 D=0.35 P0=0.9640 ttl=4:+34.4!)
+#   Zero-drop na=0 5/5-plateau solo sizing for #544 (pd_hs34_met_SV_dctp >= +0.10).
+# ---------------------------------------------------------------------------
+
+
+def _pair_hwr2_from_rets_203(
+    rets_a: Mapping[int, float],
+    rets_b: Mapping[int, float],
+    *,
+    min_bars: int = 10,
+    max_em: int = 760,
+    step_mod: int = 10,
+) -> float | None:
+    """Haar coarse-vs-fine energy ratio gap of z-normalized cross-asset paths (Iter 203)."""
+    common = sorted(
+        em
+        for em in (set(rets_a) & set(rets_b))
+        if 600 <= em <= max_em and em % step_mod == 0
+    )
+    if len(common) < min_bars:
+        return None
+    ra = [float(rets_a[em]) for em in common]
+    rb = [float(rets_b[em]) for em in common]
+    n = len(ra)
+    ma = sum(ra) / n
+    mb = sum(rb) / n
+    va = sum((x - ma) ** 2 for x in ra) / n
+    vb = sum((y - mb) ** 2 for y in rb) / n
+    if va <= 1e-12 or vb <= 1e-12:
+        return None
+    sda = math.sqrt(va)
+    sdb = math.sqrt(vb)
+    za = [(x - ma) / sda for x in ra]
+    zb = [(y - mb) / sdb for y in rb]
+    m = n - 1
+    if m < 5:
+        return None
+    da = [za[i] - za[i - 1] for i in range(1, n)]
+    db = [zb[i] - zb[i - 1] for i in range(1, n)]
+    h1 = n // 2
+    ea_c = (sum(za[:h1]) / h1 - sum(za[h1:]) / (n - h1)) ** 2
+    eb_c = (sum(zb[:h1]) / h1 - sum(zb[h1:]) / (n - h1)) ** 2
+    ea_f = sum(x * x for x in da) / m
+    eb_f = sum(y * y for y in db) / m
+    val = math.log((ea_c + 0.05) / (ea_f + 0.05)) - math.log((eb_c + 0.05) / (eb_f + 0.05))
+    return val if math.isfinite(val) else None
+
+
+def _dct_coeffs_203(xs: Sequence[float], max_k: int = 6) -> list[float]:
+    n = len(xs)
+    if n < 4:
+        return [0.0] * max_k
+    mu = sum(xs) / n
+    xc = [x - mu for x in xs]
+    ks = min(max_k, n - 1)
+    pi_n = math.pi / n
+    coeffs = [sum(xc[i] * math.cos(pi_n * (i + 0.5) * k) for i in range(n)) for k in range(1, ks + 1)]
+    while len(coeffs) < max_k:
+        coeffs.append(0.0)
+    return coeffs
+
+
+def _pair_dctp_from_rets_203(
+    rets_a: Mapping[int, float],
+    rets_b: Mapping[int, float],
+    *,
+    min_bars: int = 6,
+    max_em: int = 1080,
+    step_mod: int = 60,
+) -> float | None:
+    """DCT-II cross-spectral phase asymmetry between z-normalized paths (Iter 203)."""
+    common = sorted(
+        em
+        for em in (set(rets_a) & set(rets_b))
+        if 600 <= em <= max_em and em % step_mod == 0
+    )
+    if len(common) < min_bars:
+        return None
+    ra = [float(rets_a[em]) for em in common]
+    rb = [float(rets_b[em]) for em in common]
+    n = len(ra)
+    if n - 1 < 5:
+        return None
+    ma = sum(ra) / n
+    mb = sum(rb) / n
+    va = sum((x - ma) ** 2 for x in ra) / n
+    vb = sum((y - mb) ** 2 for y in rb) / n
+    if va <= 1e-12 or vb <= 1e-12:
+        return None
+    sda = math.sqrt(va)
+    sdb = math.sqrt(vb)
+    za = [(x - ma) / sda for x in ra]
+    zb = [(y - mb) / sdb for y in rb]
+    ca = _dct_coeffs_203(za, 6)
+    cb = _dct_coeffs_203(zb, 6)
+    ta = sum(c * c for c in ca)
+    tb = sum(c * c for c in cb)
+    if ta <= 1e-12 or tb <= 1e-12:
+        return None
+    na_c = [c / math.sqrt(ta) for c in ca]
+    nb_c = [c / math.sqrt(tb) for c in cb]
+    val = sum((na_c[k] * nb_c[k + 1] - nb_c[k] * na_c[k + 1]) / (k + 1) for k in range(4))
+    return val if math.isfinite(val) else None
+
+
+def _compute_r2_mx_ri_hwr2_203(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    cur_end_m: int = 760,
+) -> float | None:
+    """Current-session 10m MX-vs-RI Haar coarse-vs-fine energy ratio gap up to 12:40 MSK (Iter 203)."""
+    cur = _front_day_ret_and_p10_by_root(
+        bars_by_inst, target_day, cur_end_m, ("MX", "RI"), min_bars=10
+    )
+    mx_rec = cur.get("MX")
+    ri_rec = cur.get("RI")
+    if mx_rec is None or ri_rec is None:
+        return None
+    return _pair_hwr2_from_rets_203(
+        mx_rec[1], ri_rec[1], min_bars=10, max_em=cur_end_m, step_mod=10
+    )
+
+
+def _compute_prev_sec_minus_fut_dctp_203(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    sec_tqbr: frozenset[str],
+    fut_root: str,
+) -> float | None:
+    """Strictly causal previous-session hourly sector-vs-FORTS-root DCT-II phase gap (Iter 203)."""
+    prev_day = _prev_weekday_in_bars(bars_by_inst, target_day)
+    if prev_day is None:
+        return None
+    sec_ser = _avg_prev_sector_series(bars_by_inst, prev_day, sec_tqbr, min_members=2)
+    if sec_ser is None:
+        return None
+    root_u = fut_root.strip().upper()
+    best_cnt = -1
+    fut_ser: dict[int, float] | None = None
+    for inst in sorted(bars_by_inst):
+        if not _is_cbr_forts_root(inst.strip().upper(), root_u):
+            continue
+        cnt_day = sum(
+            1
+            for b in bars_by_inst[inst]
+            if (b.ts + timedelta(hours=3)).strftime("%Y-%m-%d") == prev_day
+        )
+        if cnt_day > best_cnt:
+            p10, ser = _extract_day_ret_series_and_p10(
+                bars_by_inst[inst], prev_day, 1080, hourly_only=True
+            )
+            if p10 is not None and len(ser) >= 6:
+                best_cnt = cnt_day
+                fut_ser = ser
+    if fut_ser is None:
+        return None
+    return _pair_dctp_from_rets_203(sec_ser, fut_ser, min_bars=6, max_em=1080, step_mod=60)
+
+
+def evaluate_r2mxri_hwr2164_nofx4_1240_airup45_cont_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    min_r2_mx_ri_hwr2: float = 1.63907,
+    min_up_bps: float = 45.0,
+    max_up_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Current-session 10m MX-vs-RI Haar coarse-vs-fine energy ratio gap (SMOOTH4, Iter 203, 0 weights!).
+
+    FORTS 11:00->12:40 MSK NOFX4 UP45 CONT->LONG (native h=120m to 14:40 MSK, empty L=5 pocket!):
+    r2_s34_MX_RI_hwr2 >= +1.63907 (train-derived mu + 0.9*sd), AIR in [+45, +500) bps.
+    BASE n=33(27d,19+): ALL +20.55 med +14.2 TR +16.1 OOS +26.5 w4 WR=71.4% PF=3.23
+    D=0.27 P0=0.9530 c2=+9.8 dr3=+4.2 lodo=+14.9 loto=+18.4
+    y3=True (24:8:+12.6/25:16:+25.2/26:9:+19.4) ttl=4:+34.4;
+    5/5 CTRL (all < -10 bp: no=-11.37/flip=-10.12/opp=-21.0/mid=-21.99/opd=-16.58);
+    4/5 THR + monotonic wide ramp 0.0(-7.0)->0.5(-0.9)->1.0(+14.5)->1.3(+20.3)->1.639(+20.6)->1.9(+20.4);
+    Monotonic horizons h60:+14.0->h90:+15.2->h120:+20.6->h150:+25.7(w5 P0=0.9945);
+    DEL+10m=+15.41 DEL+20m=+7.77;
+    TRUE 22d EX_ADJ30 (5 rivals, self-tested #537 43/51 & #540 40/48!):
+    OV=1/33 (3.0%!) REM=32(26d,18+) ALL +20.99 med +14.3 TR +22.3 OOS +19.1 w4 WR=69.2% PF=2.49
+    D=0.35 P0=0.9640 c2=+10.3 dr3=+4.1 lodo=+15.2 loto=+18.8 y3=True ttl=4:+34.4;
+    CH 5m: A=96.2% corr=+0.8852 TP=4. Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="r2mxri_hwr2164_nofx4_1240_airup45_cont_long",
+        direction="long",
+        anchor_min_end=660,
+        cur_min_end=760,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_up_bps,
+        max_abs_res_bps_exclusive=max_up_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_r2_mx_ri_hwr2_203(bars_by_inst, d, 760),
+        op_ge=True,
+        thr=min_r2_mx_ri_hwr2,
+        scale_div=1.63907,
+        target_mult=1.008,
+        stop_mult=0.992,
+        res_up=True,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="12:40 МСК NOFX4 r2 MX−RI Haar-hwr2",
+        horizon_note="продолжение (лонг, 120м до 14:40; y3=True, TRUE 22d OV=1/33 REM=32 +20.99 w4 P0=0.9640, ttl=4:+34.4, CH A=96.2%)",
     )
