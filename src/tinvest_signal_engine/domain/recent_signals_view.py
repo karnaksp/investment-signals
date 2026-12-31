@@ -596,6 +596,7 @@ _SIGNAL_TYPE_RU: dict[str, str] = {
     "pdgdsv_levy46_eq_1600_resdn100_cont_long": "CORE-25 16:00 prev GD−SV Lévy≥+0.46 RES≤-100 (лонг, 120м)",
     "pdbnkdom_levy58_all6_1040_airup45_fade_short": "FORTS 10:40 ALL6 prev BANK4−DOM7 Lévy≥+0.58 AIR≥+45 откат (шорт, 120м)",
     "pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short": "FORTS 10:40 NOFX4 prev OIL6−MET7 zarea≤-0.26 AIR≤-45 откат (шорт, 120м)",
+    "r2svmx_copu03_eq_1700_resup100_fade_short": "CORE-25 17:00 r2 SV−MX tail-copula≤-0.03 RES≥+100 откат (шорт, 60м)",
     "ng_thu_1730_mom_long": "NG четверг 17:30 МСК: импульс EIA/NYMEX (лонг)",
     "ng_thu_1730_mom_short": "NG четверг 17:30 МСК: импульс EIA/NYMEX (шорт)",
     "mx_thu_1630_mom_long": "MX четверг 16:30 МСК: импульс пред-США (лонг)",

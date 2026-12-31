@@ -562,6 +562,7 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "pdgdsv_levy46_eq_1600_resdn100_cont_long",
         "pdbnkdom_levy58_all6_1040_airup45_fade_short",
         "pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short",
+        "r2svmx_copu03_eq_1700_resup100_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -3217,6 +3218,7 @@ def evaluate_alpha_lab_iter5_5m_universe(
         detections.extend(evaluate_pdgdsv_levy46_eq_1600_resdn100_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
         detections.extend(evaluate_pdbnkdom_levy58_all6_1040_airup45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
         detections.extend(evaluate_pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_r2svmx_copu03_eq_1700_resup100_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
 
         # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
         grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -81998,6 +82000,12 @@ def evaluate_pdgdsv_levy46_eq_1600_resdn100_cont_long_universe(
         res_up=False,
         reason_prefix="CORE-25 16:00 prev GD−SV Lévy-area",
         horizon_note="продолжение (лонг, 120м до 18:00; y3=True 24:+51.5/25:+50.5/26:+47.5, HR00 +42.81 w5, EX_U REM=45 +42.06, CH A=85.5%)",
+        sz_fn=lambda d: _compute_prev_sec_pair_copu_202(
+            bars_by_inst, d, _ALPHA_LAB_BANK4_TQBR, _ALPHA_LAB_MET7_TQBR
+        ),
+        sz_op_ge=False,
+        sz_thr=0.0,
+        sz_label="pd_hs23_bank_met_copu",
     )
 
 
@@ -82105,4 +82113,142 @@ def evaluate_pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short_universe(
         allowed_roots=("GD", "MX", "RI", "SV"),
         reason_prefix="10:40 МСК NOFX4 prev OIL6−MET7 zarea",
         horizon_note="откат (шорт, 120м до 12:40; y3=True, TRUE 22d OV=0/34, 5/5 CTRL, 4/5 THR, DEL+10=+16.0 w4, CH A=92.3%)",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Iteration 202 (SMOOTH3 smooth sigmoid-CDF tail-copula family 'copu', 0 weights):
+#   #545 r2svmx_copu03_eq_1700_resup100_fade_short (EQ 15:00->17:00 h=60m,
+#        TRUE 22d EX_ADJ30 OV=6/66 REM=60 +41.35 w5 y3=True P0=1.0000 ttl=4:+77.9!)
+#   Zero-drop na=0 4/5-plateau solo sizing for #542 (100% REUSE copu <= 0.0).
+# ---------------------------------------------------------------------------
+
+
+def _sig_202(x: float) -> float:
+    if x >= 12.0:
+        return 1.0
+    if x <= -12.0:
+        return 0.0
+    return 1.0 / (1.0 + math.exp(-x))
+
+
+def _pair_copu_from_rets_202(
+    rets_a: Mapping[int, float],
+    rets_b: Mapping[int, float],
+    *,
+    min_bars: int = 10,
+    max_em: int = 1020,
+    step_mod: int = 10,
+) -> float | None:
+    """Smooth sigmoid-CDF upper-minus-lower joint tail co-movement of z-normalized paths (Iter 202)."""
+    common = sorted(
+        em
+        for em in (set(rets_a) & set(rets_b))
+        if 600 <= em <= max_em and em % step_mod == 0
+    )
+    if len(common) < min_bars:
+        return None
+    ra = [float(rets_a[em]) for em in common]
+    rb = [float(rets_b[em]) for em in common]
+    n = len(ra)
+    ma = sum(ra) / n
+    mb = sum(rb) / n
+    va = sum((x - ma) ** 2 for x in ra) / n
+    vb = sum((y - mb) ** 2 for y in rb) / n
+    if va <= 1e-12 or vb <= 1e-12:
+        return None
+    sda = math.sqrt(va)
+    sdb = math.sqrt(vb)
+    za = [(x - ma) / sda for x in ra]
+    zb = [(y - mb) / sdb for y in rb]
+    m = n - 1
+    if m < 5:
+        return None
+    acc = 0.0
+    for i in range(1, n):
+        da = za[i] - za[i - 1]
+        db = zb[i] - zb[i - 1]
+        acc += _sig_202(2.0 * da) * _sig_202(2.0 * db) - _sig_202(-2.0 * da) * _sig_202(-2.0 * db)
+    val = acc / m
+    return val if math.isfinite(val) else None
+
+
+def _compute_r2_sv_mx_copu_202(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    cur_end_m: int = 1020,
+) -> float | None:
+    """Current-session 10m SV-vs-MX smooth sigmoid-CDF tail copula up to 17:00 MSK (Iter 202)."""
+    cur = _front_day_ret_and_p10_by_root(
+        bars_by_inst, target_day, cur_end_m, ("SV", "MX"), min_bars=10
+    )
+    sv_rec = cur.get("SV")
+    mx_rec = cur.get("MX")
+    if sv_rec is None or mx_rec is None:
+        return None
+    return _pair_copu_from_rets_202(
+        sv_rec[1], mx_rec[1], min_bars=10, max_em=cur_end_m, step_mod=10
+    )
+
+
+def _compute_prev_sec_pair_copu_202(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    sec_a: frozenset[str],
+    sec_b: frozenset[str],
+) -> float | None:
+    """Strictly causal previous-session hourly sector-pair smooth tail copula (Iter 202)."""
+    pair = _extract_prev_sec_pair_200(bars_by_inst, target_day, sec_a, sec_b)
+    if pair is None:
+        return None
+    return _pair_copu_from_rets_202(pair[0], pair[1], min_bars=6, max_em=1080, step_mod=60)
+
+
+def evaluate_r2svmx_copu03_eq_1700_resup100_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    max_r2_sv_mx_copu: float = -0.03078,
+    min_res_bps: float = 100.0,
+    max_res_bps_exclusive: float = 900.0,
+    min_basket_size: int = 12,
+    max_per_day: int = 2,
+) -> list[AlphaLabDetection]:
+    """Current-session 10m SV-vs-MX smooth sigmoid-CDF tail copula (SMOOTH3, Iter 202, 0 weights!).
+
+    CORE-25 15:00->17:00 MSK UP100 FADE->SHORT (native h=60m to 18:00 MSK, honest :00 bars!):
+    r2_s23_SV_MX_copu <= -0.03078 (train-derived mu - 0.9*sd), residual in [+100, +900) bps.
+    BASE n=66(43d,26+): ALL +33.94 med +26.1 TR +34.1 OOS +33.7 w5 WR=59.3% PF=3.04
+    D=0.45 P0=0.9975 c2=+19.9 dr3=+19.4 lodo=+26.8 loto=+30.9
+    y3=True (24:14:+43.8/25:17:+26.1/26:35:+33.8) ttl=8:+35.7;
+    5/5 CTRL (all negative: no=-7.88/flip=-17.04/opp=-13.32/mid=-14.71/opd=-15.23);
+    Monotonic ramp -0.025(+8.32)->-0.028(+19.11)->-0.03078(+33.94)->-0.040(+43.07)->-0.045(+40.99);
+    TRUE 22d EX_ADJ30 (9 rivals, self-tested #537 43/51 & #540 40/48!):
+    OV=6/66 (9.1%!) REM=60(39d,25+) ALL +41.35 med +28.8 TR +32.8 OOS +54.1 w5 WR=70.8% PF=6.30
+    D=0.39 P0=1.0000 c2=+27.3 dr3=+26.9 lodo=+34.1 loto=+38.2 y3=True ttl=4:+77.9;
+    CH 5m: n=59 corr=+0.8208 TP=19 FP=5 FN=3 TN=32 (P=79.2%, R=86.4%, A=86.4%);
+    CH_EQ_5M independent check: n=7 avg=+10.72. Strictly SHADOW 0/5!
+    """
+    return _eval_core25_resup_150(
+        bars_by_inst,
+        signal_type="r2svmx_copu03_eq_1700_resup100_fade_short",
+        direction="short",
+        anchor_min_lo=895,
+        anchor_min_hi=905,
+        cur_min_lo=1015,
+        cur_min_hi=1025,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_res_bps=min_res_bps,
+        max_res_bps_exclusive=max_res_bps_exclusive,
+        min_basket_size=min_basket_size,
+        max_per_day=max_per_day,
+        feat_fn=lambda d: _compute_r2_sv_mx_copu_202(bars_by_inst, d, 1020),
+        op_ge=False,
+        thr=max_r2_sv_mx_copu,
+        scale_div=0.03078,
+        res_up=True,
+        reason_prefix="CORE-25 17:00 r2 SV−MX tail-copula",
+        horizon_note="откат (шорт, 60м до 18:00; y3=True, TRUE 22d OV=6/66 REM=60 +41.35 w5 P0=1.0000, ttl=8:+35.7, CH A=86.4%)",
     )

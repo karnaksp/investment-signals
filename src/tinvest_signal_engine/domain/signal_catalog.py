@@ -3340,7 +3340,7 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
     "pdgdsv_levy46_eq_1600_resdn100_cont_long": (
         GROUP_SHADOW,
         "Лонг",
-        "PD_GD_SV_LEVY (знаковая площадь Леви между 10m путями GD и SV предыдущего дня, SMOOTH_LL, Итерация 200, 0 весов, 100% reuse _pair_levy_from_rets_199, y3=True, 5/5 CTRL < 0!) CORE-25 14:00→16:00 МСК DN100 LONG: pd_sm_GD_SV_levy ≥ +0.46486, residual ∈ (-900, -100] б.п. (CONT→LONG, удержание 120м до 18:00 МСК). BASE n=47(35d,19+): ALL +50.18 TR +45.6 OOS +56.9 w4 WR 63.2% PF 4.02 D=0.40 P0=0.9345 c2=+36.2 dr3=+3.4 lodo=+33.4 loto=+41.4 y3=True (24:21:+51.5/25:14:+50.5/26:12:+47.5) ttl=2:+36.3. HR00: n=50(37d) +42.81 w5 y3=True. EX_ADJ30 (12d, 16 riv): OV=2/47 REM=45 +42.06 oo=+61.5 w5 y3=True. DEL+10m=+50.15 w5 y3=True; CH 5m: n=55 corr=+0.7883 TP=4 FP=6 FN=2 TN=43 (A=85.5%). Строго SHADOW 0/5.",
+        "PD_GD_SV_LEVY (знаковая площадь Леви между 10m путями GD и SV предыдущего дня, SMOOTH_LL, Итерация 200, 0 весов, 100% reuse _pair_levy_from_rets_199, y3=True, 5/5 CTRL < 0!) CORE-25 14:00→16:00 МСК DN100 LONG: pd_sm_GD_SV_levy ≥ +0.46486, residual ∈ (-900, -100] б.п. (CONT→LONG, удержание 120м до 18:00 МСК). BASE n=47(35d,19+): ALL +50.18 TR +45.6 OOS +56.9 w4 WR 63.2% PF 4.02 D=0.40 P0=0.9345 c2=+36.2 dr3=+3.4 lodo=+33.4 loto=+41.4 y3=True (24:21:+51.5/25:14:+50.5/26:12:+47.5) ttl=2:+36.3. HR00: n=50(37d) +42.81 w5 y3=True. EX_ADJ30 (12d, 16 riv): OV=2/47 REM=45 +42.06 oo=+61.5 w5 y3=True. Zero-drop solo sizing (Ит. 202, 100% reuse copu): pd_hs23_bank_met_copu ≤ 0.0 (4/5 na=0 hi=33:+79.1 / lo=17:-27.7 d=+24.65 P=1.0000 WF3=[32.03,14.84,27.52] 3/3 yrs+ lodo=+19.74 ttl=3:+18.04 CH A=87.2% c=+0.8625 TP=16 FP=1 FN=4 TN=18 P=94.1%). DEL+10m=+50.15 w5 y3=True; CH 5m: n=55 corr=+0.7883 TP=4 FP=6 FN=2 TN=43 (A=85.5%). Строго SHADOW 0/5.",
     ),
     "pdbnkdom_levy58_all6_1040_airup45_fade_short": (
         GROUP_SHADOW,
@@ -3351,6 +3351,11 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         GROUP_SHADOW,
         "Шорт",
         "PD_OIL6_MET7_ZAREA (нормированная знаковая площадь между z-нормированными часовыми путями секторов OIL6 и MET7 предыдущего дня, SMOOTH_LL, Итерация 201, 0 весов, 100% reuse _pair_zarea_from_rets_200, TRUE 22d EX_ADJ30 OV=0/34!) FORTS 10:00→10:40 МСК NOFX4 DN45 SHORT: pd_hsm_oil_met_zarea ≤ -0.26267, AIR ∈ (-500, -45] б.п. (FADE→SHORT, удержание 120м до 12:40 МСК). BASE n=34(29d,18+): ALL +26.31 med +40.4 TR +24.0 OOS +29.6 w4 WR 64.3% PF 1.98 D=0.27 P0=0.9505 c2=+15.6 dr3=+6.8 lodo=+20.0 loto=+6.5 y3=True (24:7:+24.5/25:17:+17.9/26:10:+41.9) ttl=4:+53.4. TRUE 22d EX_ADJ30 (15 riv, self-tested!): OV=0/34 REM=34 top=[]. 5/5 CTRL (<0); 4/5 THR (w4..5 y3=True); DEL+10m=+16.01 (w4 y3=True); CH 5m: n=39 corr=+0.9026 TP=9 FP=1 FN=2 TN=27 (P=90.0%, A=92.3%). Строго SHADOW 0/5.",
+    ),
+    "r2svmx_copu03_eq_1700_resup100_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "R2_SV_MX_COPU (гладкая сигмоидальная хвостовая копула CDF между 10m путями SV и MX текущей сессии до 17:00 МСК, SMOOTH3, Итерация 202, 0 весов, 0 дискретных бинов, ортогональна cdfa r=0.054 и pmax r=0.043!) CORE-25 15:00→17:00 МСК UP100 SHORT: r2_s23_SV_MX_copu ≤ -0.03078 (train mu-0.9*sd), residual ∈ [+100, +900) б.п. (FADE→SHORT, удержание 60м до 18:00 МСК, честные :00 бары). BASE n=66(43d,26+): ALL +33.94 med +26.1 TR +34.1 OOS +33.7 w5 WR 59.3% PF 3.04 D=0.45 P0=0.9975 c2=+19.9 dr3=+19.4 lodo=+26.8 loto=+30.9 y3=True (24:14:+43.8/25:17:+26.1/26:35:+33.8) ttl=8:+35.7. TRUE 22d EX_ADJ30 (9 riv, self-tested #537 43/51 & #540 40/48!): OV=6/66 (9.1%!) REM=60(39d,25+) ALL +41.35 med +28.8 TR +32.8 OOS +54.1 w5 WR 70.8% PF 6.30 D=0.39 P0=1.0000 c2=+27.3 dr3=+26.9 lodo=+34.1 loto=+38.2 y3=True ttl=4:+77.9. 5/5 CTRL (<0); монотонная рампа -0.025(+8.3)→-0.028(+19.1)→-0.03078(+33.9)→-0.040(+43.1)→-0.045(+41.0); оговорка: при 0.0/-0.015 эффект отсутствует (-6.6/-4.1). CH 5m: n=59 corr=+0.8208 TP=19 FP=5 FN=3 TN=32 (P=79.2%, R=86.4%, A=86.4%); CH_EQ_5M: n=7 avg=+10.72. Строго SHADOW 0/5.",
     ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
