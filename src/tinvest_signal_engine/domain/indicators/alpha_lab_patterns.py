@@ -576,6 +576,11 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "pdmetidx_zst2182_nofx4_1410_airdn45_fade_short",
         "r2gdsi_zhrco465_nofx4_1540_airup45_cont_long",
         "r2gdsv_zdivc256_nofx4_1640_airup45_fade_short",
+        "pdhdomsi_zlgds314_eq_1600_resdn75_fade_long",
+        "pdhmetsv_zmnc2sq02_nofx4_1020_airdn35_fade_long",
+        "r2metidx_ztrix35_nofx4_1440_airup45_fade_short",
+        "pdhbnkdom_zcows18_nofx4_1230_airdn45_fade_short",
+        "pdgdsi_zcop4_nofx4_1410_airdn45_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -3245,6 +3250,11 @@ def evaluate_alpha_lab_iter5_5m_universe(
         detections.extend(evaluate_pdmetidx_zst2182_nofx4_1410_airdn45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
         detections.extend(evaluate_r2gdsi_zhrco465_nofx4_1540_airup45_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
         detections.extend(evaluate_r2gdsv_zdivc256_nofx4_1640_airup45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_pdhdomsi_zlgds314_eq_1600_resdn75_fade_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_pdhmetsv_zmnc2sq02_nofx4_1020_airdn35_fade_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_r2metidx_ztrix35_nofx4_1440_airup45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_pdhbnkdom_zcows18_nofx4_1230_airdn45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_pdgdsi_zcop4_nofx4_1410_airdn45_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
 
         # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
         grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -84067,4 +84077,560 @@ def evaluate_r2gdsv_zdivc256_nofx4_1640_airup45_fade_short_universe(
         sz_op_ge=True,
         sz_thr=0.10,
         sz_label="r2_GD_MX_s7_zco_c2",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Iteration 208 — SMOOTH9 nonlinear envelope & triple co-moment family
+# (zlgd_s3, zmn_c2sq, ztri_x) + FIRST SMOOTH8 zco_wsq_s / zco_p4
+#   #559 pdhdomsi_zlgds314_eq_1600_resdn75_fade_long (CORE-25 14:00->16:00 h=120m)
+#   #560 pdhmetsv_zmnc2sq02_nofx4_1020_airdn35_fade_long (FORTS 10:00->10:20 h=120m)
+#   #561 r2metidx_ztrix35_nofx4_1440_airup45_fade_short (FORTS 12:00->14:40 h=120m)
+#   #562 pdhbnkdom_zcows18_nofx4_1230_airdn45_fade_short (FORTS 11:00->12:30 h=120m)
+#   #563 pdgdsi_zcop4_nofx4_1410_airdn45_fade_short (FORTS 12:00->14:10 h=120m)
+# All 5 have 100% REUSE na=0 5/5 solo sizing. Strictly SHADOW 0/5!
+# ---------------------------------------------------------------------------
+
+
+def _pair_zlgd_s3_from_rets_208(
+    rets_a: Mapping[int, float],
+    rets_b: Mapping[int, float],
+    *,
+    min_bars: int,
+    max_em: int,
+    step_mod: int,
+) -> float | None:
+    """Bounded log1p energy diff (log(1+za^2) - log(1+zb^2)) * sin(3*pi*u) (SMOOTH9, Iter 208)."""
+    pair = _znorm_pair_204(
+        rets_a, rets_b, min_bars=min_bars, max_em=max_em, step_mod=step_mod
+    )
+    if pair is None:
+        return None
+    za, zb = pair
+    n = len(za)
+    val = (
+        sum(
+            (math.log1p(a * a) - math.log1p(b * b))
+            * math.sin(3.0 * math.pi * (i / (n - 1) if n > 1 else 0.5))
+            for i, (a, b) in enumerate(zip(za, zb, strict=True))
+        )
+        / n
+    )
+    return val if math.isfinite(val) else None
+
+
+def _pair_zmn_c2sq_from_rets_208(
+    rets_a: Mapping[int, float],
+    rets_b: Mapping[int, float],
+    *,
+    min_bars: int,
+    max_em: int,
+    step_mod: int,
+) -> float | None:
+    """Lower co-envelope min(za, zb) * cos(2*pi*u^2) (SMOOTH9, Iter 208)."""
+    pair = _znorm_pair_204(
+        rets_a, rets_b, min_bars=min_bars, max_em=max_em, step_mod=step_mod
+    )
+    if pair is None:
+        return None
+    za, zb = pair
+    n = len(za)
+    val = (
+        sum(
+            (a if a < b else b)
+            * math.cos(2.0 * math.pi * ((i / (n - 1) if n > 1 else 0.5) ** 2))
+            for i, (a, b) in enumerate(zip(za, zb, strict=True))
+        )
+        / n
+    )
+    return val if math.isfinite(val) else None
+
+
+def _triple_ztri_x_from_rets_208(
+    rets_a: Mapping[int, float],
+    rets_b: Mapping[int, float],
+    rets_c: Mapping[int, float],
+    *,
+    min_bars: int,
+    max_em: int,
+    step_mod: int = 10,
+) -> float | None:
+    """Trivariate triple co-moment za * zb * zc * (2*u - 1) (SMOOTH9, Iter 208)."""
+    common = sorted(
+        em
+        for em in (set(rets_a) & set(rets_b) & set(rets_c))
+        if 600 <= em <= max_em and em % step_mod == 0
+    )
+    if len(common) < min_bars:
+        return None
+    ra = [float(rets_a[em]) for em in common]
+    rb = [float(rets_b[em]) for em in common]
+    rc = [float(rets_c[em]) for em in common]
+    n = len(ra)
+    if n < 6:
+        return None
+
+    def _zn(xs: list[float]) -> list[float] | None:
+        mu = sum(xs) / n
+        var = sum((x - mu) ** 2 for x in xs) / n
+        if var <= 1e-24:
+            return None
+        sd = math.sqrt(var)
+        return [(x - mu) / sd for x in xs]
+
+    za, zb, zc = _zn(ra), _zn(rb), _zn(rc)
+    if za is None or zb is None or zc is None:
+        return None
+    val = (
+        sum(
+            za[i] * zb[i] * zc[i] * (2.0 * (i / (n - 1) if n > 1 else 0.5) - 1.0)
+            for i in range(n)
+        )
+        / n
+    )
+    return val if math.isfinite(val) else None
+
+
+def _pair_zco_wsq_s_from_rets_208(
+    rets_a: Mapping[int, float],
+    rets_b: Mapping[int, float],
+    *,
+    min_bars: int,
+    max_em: int,
+    step_mod: int,
+) -> float | None:
+    """Warped-time co-product za * zb * sin(2*pi*u^2) (SMOOTH8, Iter 208)."""
+    pair = _znorm_pair_204(
+        rets_a, rets_b, min_bars=min_bars, max_em=max_em, step_mod=step_mod
+    )
+    if pair is None:
+        return None
+    za, zb = pair
+    n = len(za)
+    val = (
+        sum(
+            a * b * math.sin(2.0 * math.pi * ((i / (n - 1) if n > 1 else 0.5) ** 2))
+            for i, (a, b) in enumerate(zip(za, zb, strict=True))
+        )
+        / n
+    )
+    return val if math.isfinite(val) else None
+
+
+def _pair_zco_p4_from_rets_208(
+    rets_a: Mapping[int, float],
+    rets_b: Mapping[int, float],
+    *,
+    min_bars: int,
+    max_em: int,
+    step_mod: int,
+) -> float | None:
+    """Legendre P4 co-product za * zb * P4(2*u - 1) (SMOOTH8, Iter 208)."""
+    pair = _znorm_pair_204(
+        rets_a, rets_b, min_bars=min_bars, max_em=max_em, step_mod=step_mod
+    )
+    if pair is None:
+        return None
+    za, zb = pair
+    n = len(za)
+    acc = 0.0
+    for i, (a, b) in enumerate(zip(za, zb, strict=True)):
+        tx = 2.0 * (i / (n - 1) if n > 1 else 0.5) - 1.0
+        p4 = 0.125 * (35.0 * (tx**4) - 30.0 * (tx**2) + 3.0)
+        acc += a * b * p4
+    val = acc / n
+    return val if math.isfinite(val) else None
+
+
+def _compute_prev_sec_minus_fut_pair_208(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    sec_tqbr: frozenset[str],
+    fut_root: str,
+    op_fn,
+) -> float | None:
+    """Strictly causal previous-session hourly sector-vs-FORTS-root invariant (Iter 208)."""
+    prev_day = _prev_weekday_in_bars(bars_by_inst, target_day)
+    if prev_day is None:
+        return None
+    sec_ser = _avg_prev_sector_series(bars_by_inst, prev_day, sec_tqbr, min_members=2)
+    if sec_ser is None:
+        return None
+    root_u = fut_root.strip().upper()
+    best_cnt = -1
+    fut_ser: dict[int, float] | None = None
+    for inst in sorted(bars_by_inst):
+        if not _is_cbr_forts_root(inst.strip().upper(), root_u):
+            continue
+        cnt_day = sum(
+            1
+            for b in bars_by_inst[inst]
+            if (b.ts + timedelta(hours=3)).strftime("%Y-%m-%d") == prev_day
+        )
+        if cnt_day > best_cnt:
+            p10, ser = _extract_day_ret_series_and_p10(
+                bars_by_inst[inst], prev_day, 1080, hourly_only=True
+            )
+            if p10 is not None and len(ser) >= 6:
+                best_cnt = cnt_day
+                fut_ser = ser
+    if fut_ser is None:
+        return None
+    common = sorted(
+        em for em in (set(sec_ser) & set(fut_ser)) if 600 <= em <= 1080 and em % 60 == 0
+    )
+    if len(common) < 6:
+        return None
+    em0 = common[0]
+    a0 = 1.0 + float(sec_ser[em0]) / 1e4
+    b0 = 1.0 + float(fut_ser[em0]) / 1e4
+    if a0 <= 0.0 or b0 <= 0.0:
+        return None
+    ra = {em: ((1.0 + float(sec_ser[em]) / 1e4) / a0 - 1.0) * 1e4 for em in common}
+    rb = {em: ((1.0 + float(fut_ser[em]) / 1e4) / b0 - 1.0) * 1e4 for em in common}
+    return op_fn(ra, rb, min_bars=6, max_em=1080, step_mod=60)
+
+
+def _compute_prev_met_fx_zdiv_c2_208(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+) -> float | None:
+    prev_day = _prev_weekday_in_bars(bars_by_inst, target_day)
+    if prev_day is None:
+        return None
+    prev = _front_day_ret_and_p10_by_root(
+        bars_by_inst, prev_day, 1110, ("GD", "SV", "SI", "CR"), min_bars=12
+    )
+    met_ser = _basket_ret_series_199(prev, ("GD", "SV"), min_bars=12, max_em=1110)
+    fx_ser = _basket_ret_series_199(prev, ("SI", "CR"), min_bars=12, max_em=1110)
+    if met_ser is None or fx_ser is None:
+        return None
+    return _pair_zdiv_c2_from_rets_207(
+        met_ser, fx_ser, min_bars=12, max_em=1110, step_mod=10
+    )
+
+
+def _compute_prev_idx_fx_zhr_co4_208(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+) -> float | None:
+    prev_day = _prev_weekday_in_bars(bars_by_inst, target_day)
+    if prev_day is None:
+        return None
+    prev = _front_day_ret_and_p10_by_root(
+        bars_by_inst, prev_day, 1110, ("MX", "RI", "SI", "CR"), min_bars=12
+    )
+    idx_ser = _basket_ret_series_199(prev, ("MX", "RI"), min_bars=12, max_em=1110)
+    fx_ser = _basket_ret_series_199(prev, ("SI", "CR"), min_bars=12, max_em=1110)
+    if idx_ser is None or fx_ser is None:
+        return None
+    return _pair_zhr_co4_from_rets_207(
+        idx_ser, fx_ser, min_bars=12, max_em=1110, step_mod=10
+    )
+
+
+def _compute_r2_met_idx_fx_ztri_x_208(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    cur_end_m: int,
+) -> float | None:
+    cur = _front_day_ret_and_p10_by_root(
+        bars_by_inst, target_day, cur_end_m, ("GD", "SV", "MX", "RI", "SI", "CR"), min_bars=10
+    )
+    met_ser = _basket_ret_series_199(cur, ("GD", "SV"), min_bars=10, max_em=cur_end_m)
+    idx_ser = _basket_ret_series_199(cur, ("MX", "RI"), min_bars=10, max_em=cur_end_m)
+    fx_ser = _basket_ret_series_199(cur, ("SI", "CR"), min_bars=10, max_em=cur_end_m)
+    if met_ser is None or idx_ser is None or fx_ser is None:
+        return None
+    return _triple_ztri_x_from_rets_208(
+        met_ser, idx_ser, fx_ser, min_bars=10, max_em=cur_end_m, step_mod=10
+    )
+
+
+def _compute_prev_fut_pair_zco_p4_208(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    root_a: str,
+    root_b: str,
+) -> float | None:
+    prev_day = _prev_weekday_in_bars(bars_by_inst, target_day)
+    if prev_day is None:
+        return None
+    prev = _front_day_ret_and_p10_by_root(
+        bars_by_inst, prev_day, 1110, (root_a, root_b), min_bars=12
+    )
+    ra, rb = prev.get(root_a), prev.get(root_b)
+    if ra is None or rb is None:
+        return None
+    return _pair_zco_p4_from_rets_208(
+        ra[1], rb[1], min_bars=12, max_em=1110, step_mod=10
+    )
+
+
+def _compute_prev_fut_pair_zrad_s3_208(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    root_a: str,
+    root_b: str,
+) -> float | None:
+    return _compute_prev_fut_pair_zrad_s3_207(bars_by_inst, target_day, root_a, root_b)
+
+
+def _compute_r2_fut_pair_zdiv_c2_208(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    root_a: str,
+    root_b: str,
+    cur_end_m: int,
+) -> float | None:
+    return _compute_r2_fut_pair_zdiv_c2_207(
+        bars_by_inst, target_day, root_a, root_b, cur_end_m
+    )
+
+
+def evaluate_pdhdomsi_zlgds314_eq_1600_resdn75_fade_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    min_pd_dom_si_zlgd_s3: float = 0.13828160579351523,
+    min_res_bps: float = 75.0,
+    max_res_bps_exclusive: float = 900.0,
+    min_basket_size: int = 12,
+    max_per_day: int = 2,
+) -> list[AlphaLabDetection]:
+    """Previous-session hourly DOM(7)-vs-Si log1p energy diff sin(3*pi*u) (SMOOTH9 zlgd_s3, Iter 208).
+
+    CORE-25 14:00->16:00 MSK DN75 FADE->LONG (native h=120m to 18:00 MSK).
+    TRUE 22d EX_ADJ30 vs 558: OV=1/99 REM=98(60d,35+) ALL +26.89 TR +17.6 OOS +40.4 w4
+    WR=70.0% PF=3.38 D=0.32 P0=0.9735 y3=True ttl=11:+38.7 CH=(90.7%,0.8251,7).
+    Sizing (100% REUSE zdiv_c2, na=0, 5/5): pd_MET_FX_s7_zdiv_c2 >= +0.10 (d=+14.67 P=1.0000).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_core25_resup_150(
+        bars_by_inst,
+        signal_type="pdhdomsi_zlgds314_eq_1600_resdn75_fade_long",
+        direction="long",
+        anchor_min_lo=835,
+        anchor_min_hi=845,
+        cur_min_lo=955,
+        cur_min_hi=965,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_res_bps=min_res_bps,
+        max_res_bps_exclusive=max_res_bps_exclusive,
+        min_basket_size=min_basket_size,
+        max_per_day=max_per_day,
+        feat_fn=lambda d: _compute_prev_sec_minus_fut_pair_208(
+            bars_by_inst, d, _ALPHA_LAB_DOM7_TQBR, "SI", _pair_zlgd_s3_from_rets_208
+        ),
+        op_ge=True,
+        thr=min_pd_dom_si_zlgd_s3,
+        scale_div=0.13828160579351523,
+        res_up=False,
+        reason_prefix="CORE-25 16:00 prev DOM−Si zlgd_s3",
+        horizon_note="откат (лонг, 120м до 18:00; FIRST SMOOTH9 zlgd_s3, y3=True, TRUE 22d OV=1/99 +26.89 w4, ttl=11:+38.7, CH A=90.7%)",
+        sz_fn=lambda d: _compute_prev_met_fx_zdiv_c2_208(bars_by_inst, d),
+        sz_op_ge=True,
+        sz_thr=0.10,
+        sz_label="pd_MET_FX_s7_zdiv_c2",
+    )
+
+
+def evaluate_pdhmetsv_zmnc2sq02_nofx4_1020_airdn35_fade_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    min_pd_met_sv_zmn_c2sq: float = 0.019660510254184027,
+    min_dn_bps: float = 35.0,
+    max_dn_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-session hourly MET(7)-vs-SV lower co-envelope cos(2*pi*u^2) (SMOOTH9 zmn_c2sq, Iter 208).
+
+    FORTS 10:00->10:20 MSK NOFX4 DN35 FADE->LONG (native h=120m to 12:20 MSK).
+    TRUE 22d EX_ADJ30 vs 558: OV=0/36! n=36(27d,19+) ALL +32.55 TR +33.2 OOS +31.7 w5
+    WR=73.3% PF=2.84 D=0.33 P0=0.9700 y3=True 4/4 roots+ ttl=5:+71.7 CH=(93.0%,0.9395,9).
+    Sizing (100% REUSE zrad_s3, na=0, 5/5): pd_GD_SV_s8_zrad_s3 >= +0.45 (d=+13.76 P=0.9975).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdhmetsv_zmnc2sq02_nofx4_1020_airdn35_fade_long",
+        direction="long",
+        anchor_min_end=600,
+        cur_min_end=620,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_dn_bps,
+        max_abs_res_bps_exclusive=max_dn_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_sec_minus_fut_pair_208(
+            bars_by_inst, d, _ALPHA_LAB_MET7_TQBR, "SV", _pair_zmn_c2sq_from_rets_208
+        ),
+        op_ge=True,
+        thr=min_pd_met_sv_zmn_c2sq,
+        scale_div=0.05,
+        target_mult=1.008,
+        stop_mult=0.992,
+        res_up=False,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="10:20 МСК NOFX4 prev MET−SV zmn_c2sq",
+        horizon_note="откат (лонг, 120м до 12:20; FIRST SMOOTH9 zmn_c2sq, y3=True, TRUE 22d OV=0/36 +32.55 w5, 4/4 корня+, CH A=93.0%)",
+        sz_fn=lambda d: _compute_prev_fut_pair_zrad_s3_208(bars_by_inst, d, "GD", "SV"),
+        sz_op_ge=True,
+        sz_thr=0.45,
+        sz_label="pd_GD_SV_s8_zrad_s3",
+    )
+
+
+def evaluate_r2metidx_ztrix35_nofx4_1440_airup45_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    max_r2_met_idx_fx_ztri_x: float = -0.3472552910971266,
+    min_up_bps: float = 45.0,
+    max_up_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Current-session 10m MET-IDX-FX trivariate triple co-moment tilt (SMOOTH9 ztri_x, Iter 208).
+
+    FORTS 12:00->14:40 MSK NOFX4 UP45 FADE->SHORT (native h=120m to 16:40 MSK).
+    TRUE 22d EX_ADJ30 vs 558: OV=6/52 REM=46(36d,23+) ALL +28.48 TR +9.3 OOS +55.7 w4
+    WR=78.9% PF=5.70 D=0.21 P0=0.9770 y3=True ttl=7:+84.4 CH=(98.2%,0.9316,13).
+    Sizing (100% REUSE zdiv_c2, na=0, 5/5): r2_GD_MX_s7_zdiv_c2 >= +0.10 (d=+16.07 P=1.0000).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="r2metidx_ztrix35_nofx4_1440_airup45_fade_short",
+        direction="short",
+        anchor_min_end=720,
+        cur_min_end=880,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_up_bps,
+        max_abs_res_bps_exclusive=max_up_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_r2_met_idx_fx_ztri_x_208(bars_by_inst, d, 880),
+        op_ge=False,
+        thr=max_r2_met_idx_fx_ztri_x,
+        scale_div=0.3472552910971266,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=True,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="14:40 МСК NOFX4 r2 MET·IDX·FX ztri_x",
+        horizon_note="откат (шорт, 120м до 16:40; FIRST trivariate SMOOTH9 ztri_x, y3=True, TRUE 22d OV=6/52 REM +28.48 w4, ttl=7:+84.4, CH A=98.2%)",
+        sz_fn=lambda d: _compute_r2_fut_pair_zdiv_c2_208(bars_by_inst, d, "GD", "MX", 880),
+        sz_op_ge=True,
+        sz_thr=0.10,
+        sz_label="r2_GD_MX_s7_zdiv_c2",
+    )
+
+
+def evaluate_pdhbnkdom_zcows18_nofx4_1230_airdn45_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    min_pd_bank_dom_zco_wsq_s: float = 0.1842296702118018,
+    min_dn_bps: float = 45.0,
+    max_dn_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-session hourly BANK(4)-vs-DOM(7) warped-time co-product sin(2*pi*u^2) (SMOOTH8 zco_wsq_s, Iter 208).
+
+    FORTS 11:00->12:30 MSK NOFX4 DN45 FADE->SHORT (native h=120m to 14:30 MSK).
+    TRUE 22d EX_ADJ30 vs 558: OV=0/40! n=40(30d,16+) ALL +27.24 TR +36.3 OOS +13.6 w4
+    WR=62.5% PF=2.10 D=0.38 P0=0.9745 y3=True 4/4 roots+ ttl=9:+3.0 CH=(90.9%,0.9033,6).
+    Sizing (100% REUSE levy, na=0, 5/5): pd_hsm_bank_oil_levy >= +0.10 (d=+16.41 P=1.0000).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdhbnkdom_zcows18_nofx4_1230_airdn45_fade_short",
+        direction="short",
+        anchor_min_end=660,
+        cur_min_end=750,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_dn_bps,
+        max_abs_res_bps_exclusive=max_dn_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: (
+            None
+            if (
+                pair := _extract_prev_sec_pair_200(
+                    bars_by_inst, d, _ALPHA_LAB_BANK4_TQBR, _ALPHA_LAB_DOM7_TQBR
+                )
+            )
+            is None
+            else _pair_zco_wsq_s_from_rets_208(
+                pair[0], pair[1], min_bars=6, max_em=1080, step_mod=60
+            )
+        ),
+        op_ge=True,
+        thr=min_pd_bank_dom_zco_wsq_s,
+        scale_div=0.1842296702118018,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=False,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="12:30 МСК NOFX4 prev BANK−DOM zco_wsq_s",
+        horizon_note="откат (шорт, 120м до 14:30; FIRST SMOOTH8 zco_wsq_s, y3=True, TRUE 22d OV=0/40 +27.24 w4, 4/4 корня+, CH A=90.9%)",
+        sz_fn=lambda d: _compute_prev_sec_pair_levy_200(
+            bars_by_inst, d, _ALPHA_LAB_BANK4_TQBR, _ALPHA_LAB_OIL6_TQBR
+        ),
+        sz_op_ge=True,
+        sz_thr=0.10,
+        sz_label="pd_hsm_bank_oil_levy",
+    )
+
+
+def evaluate_pdgdsi_zcop4_nofx4_1410_airdn45_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    min_pd_gd_si_zco_p4: float = 0.09825901350872313,
+    min_dn_bps: float = 45.0,
+    max_dn_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-session 10m GD-vs-Si Legendre P4 co-product (SMOOTH8 zco_p4, Iter 208).
+
+    FORTS 12:00->14:10 MSK NOFX4 DN45 FADE->SHORT (native h=120m to 16:10 MSK).
+    TRUE 22d EX_ADJ30 vs 558: OV=0/47! n=47(38d,25+) ALL +17.91 TR +9.0 OOS +31.1 w4
+    WR=73.7% PF=8.68 D=0.27 P0=0.9845 y3=True 4/4 roots+ ttl=11:+20.7 CH=(94.7%,0.8929,13).
+    Sizing (100% REUSE zhr_co4, na=0, 5/5): pd_IDX_FX_s8_zhr_co4 <= 0.0 (d=+10.70 P=1.0000).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdgdsi_zcop4_nofx4_1410_airdn45_fade_short",
+        direction="short",
+        anchor_min_end=720,
+        cur_min_end=850,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_dn_bps,
+        max_abs_res_bps_exclusive=max_dn_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_fut_pair_zco_p4_208(bars_by_inst, d, "GD", "SI"),
+        op_ge=True,
+        thr=min_pd_gd_si_zco_p4,
+        scale_div=0.09825901350872313,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=False,
+        allowed_roots=("GD", "MX", "RI", "SV"),
+        reason_prefix="14:10 МСК NOFX4 prev GD−Si zco_p4",
+        horizon_note="откат (шорт, 120м до 16:10; FIRST SMOOTH8 zco_p4, y3=True, TRUE 22d OV=0/47 +17.91 w4 PF=8.68, 4/4 корня+, CH A=94.7%)",
+        sz_fn=lambda d: _compute_prev_idx_fx_zhr_co4_208(bars_by_inst, d),
+        sz_op_ge=False,
+        sz_thr=0.0,
+        sz_label="pd_IDX_FX_s8_zhr_co4",
     )
