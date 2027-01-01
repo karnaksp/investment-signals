@@ -3547,6 +3547,31 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Шорт",
         "PDGDMXSI_ZRNG3C2SQ (трёхфакторный размах max(|a−b|,|b−c|,|c−a|)·cos(2πu²) для 10m путей GD·MX·Si прошлой сессии, ПЕРВЫЙ SMOOTH10 zrng3_c2sq, Итерация 212, 0 весов!) FORTS 10:00→11:30 МСК NOFX4 UP45 SHORT: pd_GD_MX_Si_s10_zrng3_c2sq ≤ +0.380579 (train mu-0.9*sd), AIR ∈ [+45, +500) б.п. (FADE→SHORT, 120м до 13:30 МСК). TRUE 22d EX_ADJ30 vs 578: OV=0/40! n=40(31d,20+) ALL +26.68 med +15.1 TR +19.5 OOS +37.4 w4 WR 68.8% PF 4.04 D=0.49 P0=0.9740 dr3=+2.2 lodo=+17.8 loto=+15.0 y3=True (24:5:+1.2/25:20:+26.0/26:15:+36.1) ttl=5:+18.1. CH 5m: A=94.9% corr=+0.8576 TP=9. Sizing (100% REUSE ddcor, na=0, 5/5): pd_sm_GD_MX_ddcor ≥ +0.10 (d=+16.79, P=1.0000, hi=28:+49.0, lo=12:-25.5, lodo=+13.43, ttl=4:+15.27, CH A=87.7% corr=+0.9142). Строго SHADOW 0/5.",
     ),
+    "pdmxrisi_zdcau3r04_nofx4_1200_airup35_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDMXRISI_ZDCAU3C3R (среднее попарное сродство Коши mean(1/(1+d_k²))·cos(3π√u) для 10m путей MX·RI·Si прошлой сессии, ПЕРВЫЙ SMOOTH14 zdcau3_c3r, ch=11/11 avg=0.8294 max|r|=0.7502 vs 1216 refs!, Итерация 213, 0 весов!) FORTS 10:00→12:00 МСК NOFX4 UP35 SHORT: pd_MX_RI_Si_s14_zdcau3_c3r ≥ +0.044187 (train mu+0.9*sd), AIR ∈ [+35, +500) б.п. (FADE→SHORT, 120м до 14:00 МСК). TRUE 22d EX_ADJ30 vs 583: OV=0/51! n=51(40d,27+) ALL +24.93 med +22.4 TR +25.4 OOS +24.3 w5 WR 71.4% PF 2.86 D=0.29 P0=0.9985 dr3=+16.6 lodo=+21.3 loto=+14.8 y3=True (24:2:+23.9/25:22:+24.3/26:27:+25.5) ttl=7:+19.1. CH 5m: A=93.2% corr=+0.8093 TP=14. Sizing (100% REUSE zmn_c2sq, na=0, 5/5): pd_GD_Si_s9_zmn_c2sq ≤ -0.10 (d=+9.27, P=0.9945, hi=34:+36.1, lo=17:+2.6, lodo=+7.79, ttl=7:+7.63, CH A=89.8% corr=+0.9119). Строго SHADOW 0/5.",
+    ),
+    "pdmif_zsc3s604_nofx4_1540_airdn45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDMIF_ZSC3S6 (тройное произведение M-оценщика Student-t3 (a/(1+a²/3))·(b/(1+b²/3))·(c/(1+c²/3))·sin(6πu) для 10m корзин MET·IDX·FX прошлой сессии, ПЕРВЫЙ SMOOTH14 zsc3_s6, ch=11/11 avg=0.8370 max|r|=0.7565 vs 1216 refs!, Итерация 213, 0 весов!) FORTS 13:00→15:40 МСК NOFX4 DN45 SHORT: pd_MET_IDX_FX_s14_zsc3_s6 ≤ -0.040227 (train mu-0.9*sd), AIR ∈ (-500, -45] б.п. (продолжение→SHORT, 90м до 17:10 МСК). TRUE 22d EX_ADJ30 vs 583: OV=13/49 REM=36(28d,21+) ALL +37.42 med +28.2 TR +6.9 OOS +80.1 w5 WR 93.3% PF 314.20 D=0.23 P0=0.9995 dr3=+23.5 lodo=+31.5 loto=+31.2 y3=True (24:6:+2.4/25:10:+6.9/26:20:+63.2) ttl=10:+85.8. CH 5m: A=86.4% corr=+0.8450 TP=12. Sizing (100% REUSE hdiv, na=0, 5/5): pd_sm_SV_Si_hdiv ≤ -0.20 (d=+14.46, P=0.9990, hi=34:+56.9, lo=15:+10.7, lodo=+12.01, ttl=14:+24.79, CH A=89.8% corr=+0.9248). Строго SHADOW 0/5.",
+    ),
+    "pdidxfx_zck31x85_nofx4_1040_airdn35_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDIDXFX_ZCK31X (антисимметричный ко-эксцесс (a³b−ab³)·(2u−1) для 10m корзин IDX·FX прошлой сессии, ПЕРВЫЙ SMOOTH11 zck31_x, Итерация 213, 0 весов!) FORTS 10:00→10:40 МСК NOFX4 DN35 SHORT: pd_IDX_FX_s11_zck31_x ≤ -0.845442 (train mu-0.9*sd), AIR ∈ (-500, -35] б.п. (продолжение→SHORT, 60м до 11:40 МСК). TRUE 22d EX_ADJ30 vs 583: OV=0/30! n=30(23d,15+) ALL +19.12 med +14.4 TR +19.8 OOS +18.0 w4 WR 66.7% PF 2.03 D=0.50 P0=0.9205 dr3=+2.5 lodo=+13.9 loto=+14.3 y3=True (24:4:+14.4/25:13:+12.2/26:13:+27.5) ttl=3:+34.4. CH 5m: A=96.6% corr=+0.8070 TP=6. Sizing (100% REUSE zst_21, na=0, 5/5): pd_MX_RI_s7_zst_21 ≥ +0.00 (d=+9.93, P=0.9950, hi=22:+30.0, lo=8:-10.7, lodo=+8.10, ttl=3:+12.32, CH A=88.1% corr=+0.7910). Строго SHADOW 0/5.",
+    ),
+    "pdsvcr_zllsym12_nofx4_1440_airup45_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "PDSVCR_ZLLSYMC1 (симметричное кросс-лаговое tanh-сцепление (tanh(a_t)·tanh(b_{t+1})+tanh(b_t)·tanh(a_{t+1}))·cos(πu) для 10m путей SV·CR прошлой сессии, SMOOTH12 zllsym_c1 на нетронутом 14:40L, Итерация 213, 0 весов!) FORTS 12:00→14:40 МСК NOFX4 UP45 LONG: pd_SV_CR_s12_zllsym_c1 ≤ -0.124076 (train mu-0.9*sd), AIR ∈ [+45, +500) б.п. (CONT→LONG, 120м до 16:40 МСК). TRUE 22d EX_ADJ30 vs 583: OV=3/47 REM=44(33d,17+) ALL +24.62 med +17.1 TR +18.3 OOS +33.7 w5 WR 55.6% PF 2.40 D=0.35 P0=0.9365 dr3=+4.7 lodo=+17.1 loto=+9.7 y3=True (24:2:+12.6/25:20:+20.3/26:22:+29.6) ttl=5:+79.4. CH 5m: A=93.2% corr=+0.8419 TP=9. Sizing (100% REUSE ztri_x, na=0, 5/5): pd_MET_IDX_s9_ztri_x ≤ -0.10 (d=+11.99, P=0.9955, hi=25:+49.7, lo=22:-7.6, lodo=+9.28, ttl=6:+50.74, CH A=96.6% corr=+0.9307). Строго SHADOW 0/5.",
+    ),
+    "pdgdsi_zmxs301_eq_1600_resdn75_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "PDGDSI_ZMXS3 (верхняя ко-огибающая max(a,b)·sin(3πu) для 10m путей GD·Si прошлой сессии, SMOOTH9 zmx_s3, Итерация 213, 0 весов!) CORE-25 14:00→16:00 МСК DN75 LONG: pd_GD_Si_s9_zmx_s3 ≤ -0.010530 (train mu-0.9*sd), AIR ∈ (-900, -75] б.п. (FADE→LONG, 120м до 18:00 МСК). TRUE 22d EX_ADJ30 vs 583: OV=0/102! n=102(59d,33+) ALL +23.73 med +7.3 TR +24.3 OOS +22.9 w4 WR 53.7% PF 2.03 D=0.40 P0=0.9390 dr3=+5.2 lodo=+16.7 loto=+18.0 y3=True (24:36:+7.8/25:34:+26.1/26:32:+39.2) ttl=13:+17.0. CH 5m: A=87.7% corr=+0.9107 TP=11. Sizing (100% REUSE zhr_co4, na=0, 5/5): pd_MX_RI_s8_zhr_co4 ≥ +0.30 (d=+15.16, P=1.0000, hi=84:+37.4, lo=18:-40.2, lodo=+12.54, ttl=13:+6.82, CH A=100.0% corr=+0.9121). Строго SHADOW 0/5.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
