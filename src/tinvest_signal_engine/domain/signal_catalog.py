@@ -3622,6 +3622,36 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "PDMXRICR_ZPCOVC3Q16 (средняя попарная ковариация ((ab+bc+ca)/3)·cos(3πu²) для 10m путей MX·RI·CR прошлой сессии, редкий слот 16:10, SMOOTH15 zpcov_c3q, Итерация 215, 0 весов!) FORTS 14:00→16:10 МСК NOFX4 DN45 LONG: pd_MX_RI_CR_s15_zpcov_c3q ≥ +0.163633 (train mu+0.9*sd), AIR ∈ (-500, -45] б.п. (FADE→LONG, 120м до 18:10 МСК). TRUE 22d EX_ADJ30 vs 593: OV=2/50 REM=48(35d,20+) ALL +25.21 TR +23.9 OOS +27.1 w5 WR 60.0% PF 2.21 D=0.24 P0=0.9490 y3=True ttl=2:+53.9. CH 5m: A=89.8% corr=+0.8523 TP=6. Sizing (100% REUSE zdiv_c2, na=0, 5/5): pd_MET_IDX_s7_zdiv_c2 ≥ +0.10 (d=+15.48, P=0.9990, hi=38:+45.0, lo=12:-18.6, lodo=+12.88, ttl=2:+74.71, CH A=88.1% corr=+0.8258). Строго SHADOW 0/5.",
     ),
+    "pdgdsv_zsgp2qc16_nofx4_1150_airdn45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDGDSV_ZSGP2QC16 (ограниченная сигмоидная коактивация σ(a)·σ(b)·cos(4.5πu^1.5) для 10m путей GD·SV прошлой сессии, ПЕРВЫЙ SMOOTH17b zsigp2_qc45, max|r|=0.5836 vs 1414 refs!, Итерация 216, 0 весов!) FORTS 10:00→11:50 МСК NOFX4 DN45 SHORT: pd_GD_SV_s17b_zsigp2_qc45 ≤ +0.003673 (train mu-0.9*sd), AIR ∈ (-500, -45] б.п. (продолжение→SHORT, 120м до 13:50 МСК). TRUE 22d EX_ADJ30 vs 598: OV=5/49 REM=44(33d,23+) ALL +24.11 TR +16.0 OOS +35.8 w5 WR 72.2% PF 4.56 D=0.29 P0=0.9835 dr3=+10.3 lodo=+19.6 loto=+19.2 y3=True ttl=7:+3.3. CH 5m: A=93.2% corr=+0.8102 TP=6. Sizing (100% REUSE zco_c2, na=0, 5/5): r2_MX_Si_s7_zco_c2 ≥ -0.35 (d=+12.89, P=1.0000, hi=39:+37.2, lo=10:-12.8, lodo=+11.41, ttl=7:+12.09, CH A=93.0% corr=+0.8850). Строго SHADOW 0/5.",
+    ),
+    "r2gdmx_zsgp2q516_nofx4_1530_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "R2GDMX_ZSGP2Q516 (ограниченная сигмоидная коактивация σ(a)·σ(b)·sin(4.5π·q5(u)) с квинтическим smoothstep q5(u)=u³(10−15u+6u²) для 10m путей GD·MX текущей сессии, ПЕРВЫЙ SMOOTH17b zsigp2_q5s45, max|r|=0.6624 vs 1414 refs!, Итерация 216, 0 весов!) FORTS 13:00→15:30 МСК NOFX4 UP45 SHORT: r2_GD_MX_s17b_zsigp2_q5s45 ≤ +0.039914 (train mu-0.9*sd), AIR ∈ [+45, +500) б.п. (FADE→SHORT, 120м до 17:30 МСК). TRUE 22d EX_ADJ30 vs 598: OV=3/37 REM=34(26d,15+) ALL +26.37 TR +17.4 OOS +39.1 w4 WR 71.4% PF 2.65 D=0.23 P0=0.9595 dr3=+8.5 lodo=+21.6 loto=+17.7 y3=True ttl=4:+91.5. CH 5m: A=96.6% corr=+0.8380 TP=6. Sizing (100% REUSE ddcor, na=0, 5/5): r2_sm_GD_MX_ddcor ≥ +0.25 (d=+16.58, P=1.0000, hi=14:+85.4, lo=23:-14.7, lodo=+14.87, ttl=5:+27.44, CH A=89.7% corr=+0.8746). Строго SHADOW 0/5.",
+    ),
+    "pdgdsi_zxl2smq516_nofx4_1530_airdn45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDGDSI_ZXL2SMQ516 (сглаженная кросс-лаговая t→t+1,t+2 симметричная ковариация 0.25·(a(b₁+b₂)+b(a₁+a₂))·cos(3.5π·q5(u)) для 10m путей GD·Si прошлой сессии, ПЕРВЫЙ SMOOTH17b zxl2sm_q5c35, max|r|=0.6874 vs 1414 refs!, Итерация 216, 0 весов!) FORTS 13:00→15:30 МСК NOFX4 DN45 SHORT: pd_GD_Si_s17b_zxl2sm_q5c35 ≥ +0.178013 (train mu+0.9*sd), AIR ∈ (-500, -45] б.п. (продолжение→SHORT, 120м до 17:30 МСК). TRUE 22d EX_ADJ30 vs 598: OV=10/54 REM=44(32d,18+) ALL +29.29 TR +6.3 OOS +62.5 w4 WR 83.3% PF 14.94 D=0.22 P0=0.9750 dr3=+8.4 lodo=+22.9 loto=+12.6 y3=True ttl=7:+40.0. CH 5m: A=91.5% corr=+0.8287 TP=6. Sizing (100% REUSE hdiv, na=0, 5/5): pd_sm_GD_MX_hdiv ≥ -0.45 (d=+16.01, P=1.0000, hi=40:+43.9, lo=14:-28.9, lodo=+13.92, ttl=10:+14.81, CH A=94.9% corr=+0.9494 TP=35 FP=0). Строго SHADOW 0/5.",
+    ),
+    "pdgdsvsi_zmpcq516_nofx4_1450_airdn35_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDGDSVSI_ZMPCQ516 (3-ногая медианная попарная ковариация med(ab,bc,ca)·cos(3.5π·q5(u)) для 10m путей GD·SV·Si прошлой сессии, ПЕРВЫЙ SMOOTH17b zmpc_q5c35, ch=11/11 avg=0.8057 max|r|=0.7275 vs 1414 refs!, Итерация 216, 0 весов!) FORTS 12:00→14:50 МСК NOFX4 DN35 SHORT: pd_GD_SV_Si_s17b_zmpc_q5c35 ≥ +0.150276 (train mu+0.9*sd), AIR ∈ (-500, -35] б.п. (продолжение→SHORT, 120м до 16:50 МСК). TRUE 22d EX_ADJ30 vs 598: OV=20/60 REM=40(29d,22+) ALL +31.12 TR +22.2 OOS +44.5 w5 WR 75.0% PF 5.69 D=0.28 P0=1.0000 dr3=+20.0 lodo=+26.3 loto=+28.0 y3=True ttl=3:+46.0. CH 5m: A=88.1% corr=+0.8169 TP=7. Sizing (100% REUSE zdiv_c2, na=0, 5/5): r2_SV_MX_s7_zdiv_c2 ≥ -0.30 (d=+15.20, P=1.0000, hi=51:+42.8, lo=9:-10.9, lodo=+13.67, ttl=13:+12.42, CH A=96.4% R=100.0% corr=+0.8477). Строго SHADOW 0/5.",
+    ),
+    "pdgdmx_zsgp2qh16_nofx4_1040_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDGDMX_ZSGP2QH16 (ограниченная сигмоидная коактивация σ(a)·σ(b)·sin(5.5π·h(u)) с S-кривой Эрмита для 10m путей GD·MX прошлой сессии, ПЕРВЫЙ SMOOTH17b zsigp2_qs55, ch=11/11 avg=0.8956 max|r|=0.7790 vs 1414 refs!, Итерация 216, 0 весов!) FORTS 10:00→10:40 МСК NOFX4 UP45 SHORT: pd_GD_MX_s17b_zsigp2_qs55 ≥ +0.025105 (train mu+0.9*sd), AIR ∈ [+45, +500) б.п. (FADE→SHORT, 120м до 12:40 МСК). TRUE 22d EX_ADJ30 vs 598: OV=0/41 REM=41(33d,18+) ALL +22.18 TR +19.9 OOS +25.4 w4 WR 58.8% PF 3.25 D=0.42 P0=0.9335 dr3=+2.8 lodo=+15.9 loto=+19.3 y3=True ttl=6:+1.8. CH 5m: A=86.4% corr=+0.8999 TP=18. Sizing (100% REUSE zpcov_c2r, na=0, 5/5): pd_MX_RI_GD_s13_zpcov_c2r ≥ 0.0 (d=+16.73, P=1.0000, hi=27:+48.6, lo=14:-28.8, lodo=+14.52, ttl=6:+3.75, CH A=91.5% R=100.0% corr=+0.8369). Строго SHADOW 0/5.",
+    ),
+    "pdgdsvsi_zl3c2sq11_nofx4_1020_airdn35_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "PDGDSVSI_ZL3C2SQ11 (L-асимметрия Хоскинга (hi−2·md+lo)·cos(2πu²) для 10m путей GD·SV·Si прошлой сессии, SMOOTH11 zl3_c2sq, редкий слот 10:20, Итерация 216, 0 весов!) FORTS 10:00→10:20 МСК NOFX4 DN35 LONG: pd_GD_SV_Si_s11_zl3_c2sq ≤ -0.231614 (train mu-0.9*sd), AIR ∈ (-500, -35] б.п. (FADE→LONG, 120м до 12:20 МСК). TRUE 22d EX_ADJ30 vs 598: OV=0/31 REM=31(23d,18+) ALL +58.06 TR +40.7 OOS +82.1 w5 WR 84.6% PF 14.75 D=0.44 P0=0.9975 dr3=+28.4 lodo=+44.8 loto=+40.6 y3=True ttl=2:+122.8. CH 5m: A=93.2% corr=+0.8398 TP=13. Sizing (100% REUSE zco_c2, na=0, 5/5): pd_GD_SV_s7_zco_c2 ≥ +0.05 (d=+22.31, P=1.0000, hi=23:+76.7, lo=8:+4.4, lodo=+16.94, ttl=2:+49.11, CH A=89.8% corr=+0.8922). Строго SHADOW 0/5.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
