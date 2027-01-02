@@ -895,6 +895,8 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_clmd_lcv_25_ge039628_range_z20_d5_tq_hi_dry85_2grn_red_short",
         "swing_shrt_m3mh_20_ge372465_ret_ac3_20_tq_hi_none_bear_harami_short",
         "swing_rasy_lcv_12_ge075182_range_z20_d5_tq_hi_dry90_hang_man_short",
+        "swing_hlmx_m3mh_20_ge414049_range_rel20_tq_hi_none_ib_grn_long",
+        "swing_lmxb_lch4_25_ge040716_range_rel20_tq_hi_none_nr4_grn_long",
     }
     | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
@@ -1670,6 +1672,8 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_clmd_lcv_25_ge039628_range_z20_d5_tq_hi_dry85_2grn_red_short": "L-коэффициент вариации отклонения закрытия от середины (25д, ≥+0.40) × Δ5д отн. размаха(20)≥+0.3698 + DRY85 + разворот после 2 зелёных баров (TQBR, шорт)",
     "swing_shrt_m3mh_20_ge372465_ret_ac3_20_tq_hi_none_bear_harami_short": "Сдвиг медианного третьего момента нижней тени к телу (20д, ≥+3.72) × AC3(r1,20)≥+0.1057 + медвежье харами (TQBR, шорт)",
     "swing_rasy_lcv_12_ge075182_range_z20_d5_tq_hi_dry90_hang_man_short": "L-коэффициент вариации асимметрии размаха открытия (12д, ≥+0.75) × Δ5д отн. размаха(20)≥+0.3698 + DRY90 + повешенный (TQBR, шорт)",
+    "swing_hlmx_m3mh_20_ge414049_range_rel20_tq_hi_none_ib_grn_long": "Сдвиг медианного третьего момента размаха к телу (20д, ≥+4.14) × отн. дневного размаха(20)≥1.2230 + внутр. зелёный бар (TQBR, лонг)",
+    "swing_lmxb_lch4_25_ge040716_range_rel20_tq_hi_none_nr4_grn_long": "Сдвиг log-cosh² отношения теней к телу (25д, ≥+0.41) × отн. дневного размаха(20)≥1.2230 + узкий зелёный бар 4д (TQBR, лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
