@@ -873,6 +873,12 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_rsdr_sm3h_25_lem241123_rv10_30_tq_hi_dry90_maru_grn_long",
         "swing_swk_qskh_15_ge058285_vr20_q5_d5_tq_hi_dry85_mstar_long",
         "swing_brsk_lch4_20_ge076142_skew_r20_okx_lo_none_nr4_grn_crypto_long",
+        "swing_abdr_lch4_25_lem989711_kurt_r20_tq_lo_none_piercing_long",
+        "swing_abdr_sm1h_12_lem193033_aroon_osc25_d5_tq_lo_none_brk5_grn_long",
+        "swing_rsdr_tskh_20_ge105157_kurt_r20_tq_lo_none_out_grn_long",
+        "swing_clmd_lch4_12_ge162465_ulcer14_tq_lo_dry85_lo5_fail_grn_long",
+        "swing_clmd_tkrh_20_ge052105_ulcer14_tq_lo_none_sweep10_grn_long",
+        "swing_abdr_hfd4_24_le191588_skew_r20_d5_okx_lo_none_bear_eng_crypto_short",
     }
     | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
@@ -1626,6 +1632,12 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_rsdr_sm3h_25_lem241123_rv10_30_tq_hi_dry90_maru_grn_long": "Сдвиг терцильн. асимметрии RS/размах (25д, ≤−2.41) × RV(10/30)≥1.1676 + DRY90 + зелёное марубозу (TQBR, лонг)",
     "swing_swk_qskh_15_ge058285_vr20_q5_d5_tq_hi_dry85_mstar_long": "Сдвиг квартильн. асимметрии тела/теней (15д, ≥+0.58) × Δ5д VR(20,q=5)≥+0.2095 + DRY85 + утренняя звезда (TQBR, лонг)",
     "swing_brsk_lch4_20_ge076142_skew_r20_okx_lo_none_nr4_grn_crypto_long": "Сдвиг log-cosh² асимметрии тела/теней (20д, ≥+0.76) × Skew(r1,20)≤−0.409 + зелёный NR4, крипто (лонг)",
+    "swing_abdr_lch4_25_lem989711_kurt_r20_tq_lo_none_piercing_long": "Сдвиг log-cosh² спреда Абди–Ранальдо (25д, ≤−9.90) × Kurt(r1,20)≤−0.5233 + просвет в облаках (TQBR, лонг)",
+    "swing_abdr_sm1h_12_lem193033_aroon_osc25_d5_tq_lo_none_brk5_grn_long": "Сдвиг лог-отнош. полумоментов спреда Абди–Ранальдо (12д, ≤−1.93) × Δ5д AroonOsc(25)≤−20 + пробой 5д (TQBR, лонг)",
+    "swing_rsdr_tskh_20_ge105157_kurt_r20_tq_lo_none_out_grn_long": "Сдвиг урезанной асимметрии RS/размах (20д, ≥+1.05) × Kurt(r1,20)≤−0.5233 + внешний зелёный бар (TQBR, лонг)",
+    "swing_clmd_lch4_12_ge162465_ulcer14_tq_lo_dry85_lo5_fail_grn_long": "Сдвиг log-cosh² смещения закрытия от середины (12д, ≥+1.62) × Ulcer(14)≤2.6874 + DRY85 + ложн. пробой лоу 5д (TQBR, лонг)",
+    "swing_clmd_tkrh_20_ge052105_ulcer14_tq_lo_none_sweep10_grn_long": "Сдвиг урезанного эксцесса смещения закрытия (20д, ≥+0.52) × Ulcer(14)≤2.6874 + вынос лоу 10д (TQBR, лонг)",
+    "swing_abdr_hfd4_24_le191588_skew_r20_d5_okx_lo_none_bear_eng_crypto_short": "Фрактальная размерность Хигучи k=4 спреда Абди–Ранальдо (24д, ≤+1.92) × Δ5д Skew(r1,20)≤−0.2559 + медв. поглощение, крипто (шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",

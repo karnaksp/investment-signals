@@ -43978,6 +43978,12 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     "swing_rsdr_sm3h_25_lem241123_rv10_30_tq_hi_dry90_maru_grn_long",
     "swing_swk_qskh_15_ge058285_vr20_q5_d5_tq_hi_dry85_mstar_long",
     "swing_brsk_lch4_20_ge076142_skew_r20_okx_lo_none_nr4_grn_crypto_long",
+    "swing_abdr_lch4_25_lem989711_kurt_r20_tq_lo_none_piercing_long",
+    "swing_abdr_sm1h_12_lem193033_aroon_osc25_d5_tq_lo_none_brk5_grn_long",
+    "swing_rsdr_tskh_20_ge105157_kurt_r20_tq_lo_none_out_grn_long",
+    "swing_clmd_lch4_12_ge162465_ulcer14_tq_lo_dry85_lo5_fail_grn_long",
+    "swing_clmd_tkrh_20_ge052105_ulcer14_tq_lo_none_sweep10_grn_long",
+    "swing_abdr_hfd4_24_le191588_skew_r20_d5_okx_lo_none_bear_eng_crypto_short",
     }
 )
 
@@ -49594,6 +49600,331 @@ def detect_swing_brsk_lch4_20_ge076142_skew_r20_okx_lo_none_nr4_grn_crypto_long(
     )
 
 
+def _kurt_r20_155(bars: Sequence[DailyBar]) -> float | None:
+    """Strictly causal excess kurtosis m4 / m2**2 - 3.0 of last 20 daily log returns."""
+    n = len(bars)
+    if n < 21:
+        return None
+    sub = bars[n - 21 :]
+    r1: list[float] = []
+    for k in range(1, 21):
+        pc = sub[k - 1].close
+        cc = sub[k].close
+        if pc <= 0.0 or cc <= 0.0:
+            return None
+        r1.append(math.log(cc / pc))
+    mu = sum(r1) / 20.0
+    m2 = 0.0
+    m4 = 0.0
+    for x in r1:
+        d = x - mu
+        d2 = d * d
+        m2 += d2
+        m4 += d2 * d2
+    m2 /= 20.0
+    if m2 <= 1e-18:
+        return None
+    return (m4 / 20.0) / (m2 * m2) - 3.0
+
+
+def _aroon_osc25_d5_155(bars: Sequence[DailyBar]) -> float | None:
+    """Strictly causal 5-bar change of 25-bar Aroon Oscillator."""
+    if len(bars) < 31:
+        return None
+    cur = _aroon_osc25_152(bars)
+    prev = _aroon_osc25_152(bars[:-5])
+    if cur is None or prev is None:
+        return None
+    return cur - prev
+
+
+def _ulcer14_155(bars: Sequence[DailyBar]) -> float | None:
+    """Strictly causal rolling-peak 14-bar Ulcer Index (each bar vs its own trailing 14-bar high)."""
+    n = len(bars)
+    if n < 27:
+        return None
+    sq_sum = 0.0
+    for k in range(n - 14, n):
+        pk = max(b.close for b in bars[k - 13 : k + 1])
+        if pk <= 0.0:
+            return None
+        dd = ((bars[k].close - pk) / pk) * 100.0
+        sq_sum += dd * dd
+    return math.sqrt(sq_sum / 14.0)
+
+
+def _skew_r20_d5_155(bars: Sequence[DailyBar]) -> float | None:
+    """Strictly causal 5-bar change of 20-bar daily log-return skewness."""
+    if len(bars) < 26:
+        return None
+    cur = _skew_r20_154(bars)
+    prev = _skew_r20_154(bars[:-5])
+    if cur is None or prev is None:
+        return None
+    return cur - prev
+
+
+def detect_swing_abdr_lch4_25_lem989711_kurt_r20_tq_lo_none_piercing_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a piercing-line bar under Kurt(r1, 20) <= -0.5233 & lch4(abdr, 25) <= -9.89711 (TQBR)."""
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-170:])
+    if len(wb) < 43:
+        return None
+    last, p1 = wb[-1], wb[-2]
+    p1_mid = 0.5 * (p1.open + p1.close)
+    if (
+        last.high <= last.low
+        or not (
+            p1.close < p1.open
+            and last.close > last.open
+            and last.open < p1.close
+            and last.close > p1_mid
+            and last.close < p1.open
+        )
+    ):
+        return None
+    ku = _kurt_r20_155(wb)
+    if ku is None or ku > -0.5233:
+        return None
+    ab = _abdr_spread_138(wb, 25)
+    fv = _lch4_shift_144(ab) if ab is not None else None
+    if fv is None or not math.isfinite(fv) or fv > -9.89711:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_abdr_lch4_25_lem989711_kurt_r20_tq_lo_none_piercing_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=("Kurt(r1,20)≤−0.5233", "lch4(abdr,25)≤−9.90", "просвет в облаках"),
+    )
+
+
+def detect_swing_abdr_sm1h_12_lem193033_aroon_osc25_d5_tq_lo_none_brk5_grn_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a 5-bar green breakout under Δ5d AroonOsc(25) <= -20 & sm1h(abdr, 12) <= -1.93033 (TQBR)."""
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-170:])
+    if len(wb) < 43:
+        return None
+    last = wb[-1]
+    if last.high <= last.low or last.close <= last.open:
+        return None
+    if last.close <= max(b.high for b in wb[-6:-1]):
+        return None
+    ard = _aroon_osc25_d5_155(wb)
+    if ard is None or ard > -20.0:
+        return None
+    fv = _abdr_sm1h_141(wb, 12)
+    if fv is None or not math.isfinite(fv) or fv > -1.93033:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_abdr_sm1h_12_lem193033_aroon_osc25_d5_tq_lo_none_brk5_grn_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=("Δ5д AroonOsc(25)≤−20", "sm1h(abdr,12)≤−1.93", "пробой 5д"),
+    )
+
+
+def detect_swing_rsdr_tskh_20_ge105157_kurt_r20_tq_lo_none_out_grn_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long an outside green bar under Kurt(r1, 20) <= -0.5233 & tskh(rsdr, 20) >= +1.05157 (TQBR)."""
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-170:])
+    if len(wb) < 43:
+        return None
+    last, p1 = wb[-1], wb[-2]
+    if last.high <= last.low or not (last.high > p1.high and last.low < p1.low and last.close > last.open):
+        return None
+    ku = _kurt_r20_155(wb)
+    if ku is None or ku > -0.5233:
+        return None
+    fv = _tskh_shift_144([_rsdr_val_143(b) for b in wb[-20:]])
+    if fv is None or not math.isfinite(fv) or fv < 1.05157:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_rsdr_tskh_20_ge105157_kurt_r20_tq_lo_none_out_grn_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=("Kurt(r1,20)≤−0.5233", "tskh(rsdr,20)≥+1.05", "внешний зелёный бар"),
+    )
+
+
+def detect_swing_clmd_lch4_12_ge162465_ulcer14_tq_lo_dry85_lo5_fail_grn_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a quiet 5-bar failed breakdown under Ulcer(14) <= 2.6874, DRY85 & lch4(clmd, 12) >= +1.62465 (TQBR)."""
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-170:])
+    if len(wb) < 43:
+        return None
+    last = wb[-1]
+    lo5 = min(b.low for b in wb[-6:-1])
+    if last.high <= last.low or not (last.close > last.open and last.low < lo5 and last.close > lo5):
+        return None
+    vr = _vol_ratio_20(wb)
+    if vr is None or vr > 0.85:
+        return None
+    ulc = _ulcer14_155(wb)
+    if ulc is None or ulc > 2.6874:
+        return None
+    fv = _lch4_shift_144([_clmd_val_131(b) for b in wb[-12:]])
+    if fv is None or not math.isfinite(fv) or fv < 1.62465:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_clmd_lch4_12_ge162465_ulcer14_tq_lo_dry85_lo5_fail_grn_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=("Ulcer(14)≤2.6874", "DRY85", "lch4(clmd,12)≥+1.62", "ложн. пробой лоу 5д"),
+    )
+
+
+def detect_swing_clmd_tkrh_20_ge052105_ulcer14_tq_lo_none_sweep10_grn_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long a 10-bar green low sweep under Ulcer(14) <= 2.6874 & tkrh(clmd, 20) >= +0.52105 (TQBR)."""
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-170:])
+    if len(wb) < 43:
+        return None
+    last = wb[-1]
+    lo10 = min(b.low for b in wb[-11:-1])
+    if last.high <= last.low or not (last.close > last.open and last.low < lo10 and last.close > lo10):
+        return None
+    ulc = _ulcer14_155(wb)
+    if ulc is None or ulc > 2.6874:
+        return None
+    fv = _tkrh_shift_148([_clmd_val_131(b) for b in wb[-20:]])
+    if fv is None or not math.isfinite(fv) or fv < 0.52105:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_clmd_tkrh_20_ge052105_ulcer14_tq_lo_none_sweep10_grn_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=("Ulcer(14)≤2.6874", "tkrh(clmd,20)≥+0.52", "вынос лоу 10д"),
+    )
+
+
+def detect_swing_abdr_hfd4_24_le191588_skew_r20_d5_okx_lo_none_bear_eng_crypto_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short a crypto bearish engulfing under Δ5d Skew(r1, 20) <= -0.2559 & hfd4(abdr, 24) <= +1.91588 (OKX3 _SPBDMFUT)."""
+    if (
+        not bars
+        or not instrument_id.upper().endswith("_SPBDMFUT")
+        or not _is_crypto_perp(ticker, instrument_id)
+    ):
+        return None
+    bs = bars[-170:]
+    if len(bs) < 43:
+        return None
+    last, p1 = bs[-1], bs[-2]
+    body = abs(last.close - last.open)
+    p1_body = abs(p1.close - p1.open)
+    if (
+        last.high <= last.low
+        or not (
+            p1.close > p1.open
+            and last.close < last.open
+            and last.close <= p1.open
+            and last.open >= p1.close
+            and body > p1_body
+        )
+    ):
+        return None
+    skd = _skew_r20_d5_155(bs)
+    if skd is None or skd > -0.2559:
+        return None
+    fv = _abdr_hfd4_131(bs, 24)
+    if fv is None or not math.isfinite(fv) or fv > 1.91588:
+        return None
+    atr14 = compute_daily_atr(bs[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_abdr_hfd4_24_le191588_skew_r20_d5_okx_lo_none_bear_eng_crypto_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=("Δ5д Skew(r1,20)≤−0.2559", "hfd4(abdr,24)≤+1.92", "медвежье поглощение"),
+    )
+
+
 SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_tight_3bar_coil_short,
     detect_swing_sym_triangle_breakout_long,
@@ -50223,6 +50554,12 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_rsdr_sm3h_25_lem241123_rv10_30_tq_hi_dry90_maru_grn_long,
     detect_swing_swk_qskh_15_ge058285_vr20_q5_d5_tq_hi_dry85_mstar_long,
     detect_swing_brsk_lch4_20_ge076142_skew_r20_okx_lo_none_nr4_grn_crypto_long,
+    detect_swing_abdr_lch4_25_lem989711_kurt_r20_tq_lo_none_piercing_long,
+    detect_swing_abdr_sm1h_12_lem193033_aroon_osc25_d5_tq_lo_none_brk5_grn_long,
+    detect_swing_rsdr_tskh_20_ge105157_kurt_r20_tq_lo_none_out_grn_long,
+    detect_swing_clmd_lch4_12_ge162465_ulcer14_tq_lo_dry85_lo5_fail_grn_long,
+    detect_swing_clmd_tkrh_20_ge052105_ulcer14_tq_lo_none_sweep10_grn_long,
+    detect_swing_abdr_hfd4_24_le191588_skew_r20_d5_okx_lo_none_bear_eng_crypto_short,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
