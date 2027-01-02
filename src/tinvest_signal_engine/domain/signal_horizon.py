@@ -920,6 +920,13 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_brsk_tskh_12_ge092078_vol_z20_d5_tq_hi_dry90_nr4_red_short",
         "swing_cs_qsks_12_lem028350_hl_midpoint_z20_d5_okx_hi_dry90_nr4_grn_crypto_long",
         "swing_bpos_wskh_12_lem079968_hl_midpoint_z20_d5_okx_lo_none_ib_red_crypto_short",
+        "swing_brsk_gadh_25_ge051881_clv_z20_d5_tq_lo_none_brk5_grn_long",
+        "swing_shdw_wmad_25_lem110278_up_bar_share_d5_20_ex_tq_hi_dry90_doji30_r5n_long",
+        "swing_swk_md3s_12_lem120320_clv_z20_d5_tq_hi_none_brk5_red_short",
+        "swing_rsdr_sm1h_12_lem036561_clv_z20_d5_tq_hi_none_bear_eng_short",
+        "swing_clmd_tkrh_12_lem094492_hl_midpoint_z20_d5_tq_lo_none_doji30_r5p_short",
+        "swing_lmxb_lch4_25_lem059846_hl_midpoint_z20_d5_tq_lo_none_dc_short",
+        "swing_shdw_blsr_12_ge024283_ret_q80_q20_skew_20_tq_hi_none_evstar_short",
     }
     | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
@@ -1720,6 +1727,13 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_brsk_tskh_12_ge092078_vol_z20_d5_tq_hi_dry90_nr4_red_short": "Сдвиг усечённой асимметрии произведения тела и теней (12д, ≥+0.92) × Δ5д ст. разброса объёма(20)≥+0.9378 + узкий красный бар 4д при сухом объёме≤0.90 (TQBR, шорт)",
     "swing_cs_qsks_12_lem028350_hl_midpoint_z20_d5_okx_hi_dry90_nr4_grn_crypto_long": "Квантильный сдвиг хвостового разброса оценки спреда (12д, ≤−0.28) × Δ5д z-счёта середины диапазона(20)≥+0.8518 + узкий зелёный бар 4д при сухом объёме≤0.90 (OKX крипто, лонг)",
     "swing_bpos_wskh_12_lem079968_hl_midpoint_z20_d5_okx_lo_none_ib_red_crypto_short": "Сдвиг винзоризованной асимметрии баланса теней (12д, ≤−0.80) × Δ5д z-счёта середины диапазона(20)≤−0.8374 + внутр. красный бар (OKX крипто, шорт)",
+    "swing_brsk_gadh_25_ge051881_clv_z20_d5_tq_lo_none_brk5_grn_long": "Сдвиг асимметрии Гиглии–Д’Агостино для баланса тела и теней (25д, ≥+0.52) × Δ5д ст. оценки положения закрытия(20)≤−1.0021 + пробой 5д вверх (TQBR, лонг)",
+    "swing_shdw_wmad_25_lem110278_up_bar_share_d5_20_ex_tq_hi_dry90_doji30_r5n_long": "Сдвиг взвешенной асимметрии отношения теней (25д, ≤−1.10) × Δ5д числа растущих дней(20)≥+1 + доджи после снижения 5д при сухом объёме≤0.90 (TQBR, лонг)",
+    "swing_swk_md3s_12_lem120320_clv_z20_d5_tq_hi_none_brk5_red_short": "Сдвиг нормированной асимметрии импульса и теней (12д, ≤−1.20) × Δ5д ст. оценки положения закрытия(20)≥+0.9942 + пробой 5д вниз (TQBR, шорт)",
+    "swing_rsdr_sm1h_12_lem036561_clv_z20_d5_tq_hi_none_bear_eng_short": "Сдвиг гладкой асимметрии остаточной волатильности (12д, ≤−0.37) × Δ5д ст. оценки положения закрытия(20)≥+0.9942 + медвежье поглощение (TQBR, шорт)",
+    "swing_clmd_tkrh_12_lem094492_hl_midpoint_z20_d5_tq_lo_none_doji30_r5p_short": "Сдвиг усечённого эксцесса смещения закрытия к середине (12д, ≤−0.94) × Δ5д ст. оценки середины диапазона(20)≤−0.8545 + доджи после роста 5д (TQBR, шорт)",
+    "swing_lmxb_lch4_25_lem059846_hl_midpoint_z20_d5_tq_lo_none_dc_short": "Сдвиг гиперболического момента баланса тела и теней (25д, ≤−0.60) × Δ5д ст. оценки середины диапазона(20)≤−0.8545 + завеса из тёмных облаков (TQBR, шорт)",
+    "swing_shdw_blsr_12_ge024283_ret_q80_q20_skew_20_tq_hi_none_evstar_short": "Отношение разбросов Бикеля–Лемана отношения теней (12д, ≥+0.24) × квантильная асимметрия доходностей(20)≥+0.2215 + вечерняя звезда (TQBR, шорт)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
