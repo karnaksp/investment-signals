@@ -282,14 +282,17 @@ def evaluate_autonomous_shadow_cycle(
                         )
                     )
                 elif prev_mode == "LIVE" and final_mode == "SHADOW":
+                    is_manual_shadow = ov_map.get(st) == "SHADOW" and (
+                        verdict is None or verdict.gate_status == "AUTO_PROMOTED"
+                    )
                     transitions.append(
                         ShadowLifecycleTransition(
                             signal_type=st,
                             previous_mode=prev_mode,
                             new_mode="SHADOW",
                             action="DEMOTED_TO_SHADOW",
-                            trigger_source="auto_audit",
-                            reason_ru=v_reason,
+                            trigger_source="manual_override" if is_manual_shadow else "auto_audit",
+                            reason_ru="Переведён в SHADOW вручную" if is_manual_shadow else v_reason,
                             at_iso=at_iso,
                             n=v_n,
                             win_rate_pct=v_wr,
@@ -297,14 +300,17 @@ def evaluate_autonomous_shadow_cycle(
                         )
                     )
                 elif final_mode == "OFF":
+                    is_manual_off = ov_map.get(st) == "OFF" and (
+                        verdict is None or verdict.gate_status != "DISABLE_NEGATIVE"
+                    )
                     transitions.append(
                         ShadowLifecycleTransition(
                             signal_type=st,
                             previous_mode=prev_mode,
                             new_mode="OFF",
                             action="DISABLED_NEGATIVE",
-                            trigger_source="auto_audit",
-                            reason_ru=v_reason,
+                            trigger_source="manual_override" if is_manual_off else "auto_audit",
+                            reason_ru="Отключён вручную" if is_manual_off else v_reason,
                             at_iso=at_iso,
                             n=v_n,
                             win_rate_pct=v_wr,
@@ -411,9 +417,17 @@ def _format_transition_meta_ru(t: ShadowLifecycleTransition) -> str:
         )
         tag = "Включён вручную" if is_manual else "Авто-отбор"
     elif t.action == "DEMOTED_TO_SHADOW":
-        tag = "Просадка в эфире" if t.trigger_source == "live_drift_guard" else "Пауза по аудиту"
+        if t.trigger_source == "manual_override" or "вручную" in reason.lower():
+            tag = "Переведён в SHADOW вручную"
+        elif t.trigger_source == "live_drift_guard":
+            tag = "Просадка в эфире"
+        else:
+            tag = "Пауза по аудиту"
     elif t.action == "DISABLED_NEGATIVE":
-        tag = "Устойчивый минус"
+        if t.trigger_source == "manual_override" or "вручную" in reason.lower() or "Авто-промоушен" in reason:
+            tag = "Отключён вручную"
+        else:
+            tag = "Устойчивый минус"
     else:
         tag = reason or "Обновление"
 
@@ -434,9 +448,11 @@ def _format_transition_meta_ru(t: ShadowLifecycleTransition) -> str:
 
 
 def is_manual_reason_skip(tag: str, reason: str) -> bool:
-    return tag == "Включён вручную" and any(
+    if tag == "Включён вручную" and any(
         marker in reason for marker in ("Накопление", "ниже порога", "Shadow-проверка")
-    )
+    ):
+        return True
+    return tag in {"Отключён вручную", "Переведён в SHADOW вручную"} and "Авто-промоушен" in reason
 
 
 def format_shadow_rotation_alert_html(

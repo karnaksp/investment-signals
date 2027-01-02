@@ -8,6 +8,7 @@ from dataclasses import dataclass
 DAMPEN_MIN_SAMPLES = 10
 DAMPEN_MAX_WIN_RATE_PCT = 35.0
 DAMPEN_NOTIONAL_MULTIPLIER = 1.75
+DAMPEN_RANGE_NEGATIVE_EV_MIN_SAMPLES = 20
 MIN_REGIME_SAMPLES = 10
 MIN_DISPLAY_SAMPLES = 10
 
@@ -106,9 +107,16 @@ def evaluate_pattern_dampening(
 ) -> RegimePatternStats:
     """Flag underperforming patterns so delivery raises their notional filter to 1.75x."""
     dampened = (
-        n >= DAMPEN_MIN_SAMPLES
-        and win_rate_pct < DAMPEN_MAX_WIN_RATE_PCT
-        and net_avg_bps < 0.0
+        (
+            n >= DAMPEN_MIN_SAMPLES
+            and win_rate_pct < DAMPEN_MAX_WIN_RATE_PCT
+            and net_avg_bps < 0.0
+        )
+        or (
+            regime == "RANGE"
+            and n >= DAMPEN_RANGE_NEGATIVE_EV_MIN_SAMPLES
+            and net_avg_bps < 0.0
+        )
     )
     return RegimePatternStats(
         signal_type=signal_type,
