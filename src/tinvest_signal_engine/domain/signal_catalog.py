@@ -3902,6 +3902,36 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Шорт",
         "PDSICRMX_ZSGM35 (SMOOTH26 zsigp3xl2_m35R_re — коротко-оконный низкочастотный вейвлет Морле w0=3.5 [Re, позднее окно] на 3-ногом ядре sigmoid lag-2 по 10m путям Si·CR·MX прошлой сессии, Итерация 225, 0 весов!) FORTS 12:00→13:30 МСК MXRI UP20 SHORT: pd_Si_CR_MX_s26_zsigp3xl2_m35R_re ≤ -0.017113, AIR ∈ [+20, +500) б.п. (откат→SHORT, 120м до 15:30 МСК). TRUE 22d EX_ADJ30 vs 650: OV=4/30 REM=26(19d,14+) ALL +23.63 TR +7.0 OOS +46.4 w4 WR 90.9% PF 37.01 D=0.21 P0=0.9875 dr3=+9.3 lodo=+20.2 loto=+19.4 y3=True ttl=4:+54.7. CH 5m: A=98.3% corr=+0.8048 TP=9. Sizing (100% REUSE zl3_c2sq, na=0, 5/5): r2_GD_SV_MX_s11_zl3_c2sq ≤ +0.45 (d=+11.54, P=1.0000, hi=24:+37.4, lo=6:+5.3, lodo=+8.90, ttl=4:+12.32, CH A=96.4% corr=+0.8468). Строго SHADOW 0/5.",
     ),
+    "r2mxrigd_zsm3hd4_gdsv_1230_airup20_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "R2MXRIGD_ZSM3HD4 (FIRST SMOOTH27 zsigm3xl2_henv_d4 — проекция аналитической огибающей Гильберта на мультитейпер Слепяна DPSS NW=3.0 порядок 4 [EISPACK tql2] на 3-ногом ядре (1-sigmoid) lag-2 по 10m путям MX·RI·GD текущей сессии, Итерация 226, 0 весов!) FORTS 11:00→12:30 МСК GDSV UP20 LONG: r2_MX_RI_GD_s27_zsigm3xl2_henv_d4 ≥ +0.016836, AIR ∈ [+20, +500) б.п. (продолжение→LONG, 120м до 14:30 МСК; пустой час GDSV 12:xx 0→1). TRUE 22d EX_ADJ30 vs 654: OV=3/46 REM=43(34d,19+) ALL +24.16 TR +1.6 OOS +55.5 w4 WR 66.7% PF 12.57 D=0.51 P0=0.9770 dr3=+4.0 lodo=+11.8 loto=+20.6 y3=True ttl=3:+16.4. CH 5m: A=89.8% corr=+0.8053 TP=6. Sizing (100% REUSE zl3_c2sq, na=0, 5/5): r2_MX_RI_Si_s11_zl3_c2sq ≤ +0.25 (d=+16.13, P=1.0000, hi=36:+46.7, lo=10:-17.5, lodo=+11.82, ttl=4:+4.98, CH A=94.0% corr=+0.9190). Строго SHADOW 0/5.",
+    ),
+    "r2gdsvsi_zsm3se_gdsv_1520_airup45_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "R2GDSVSI_ZSM3SE (FIRST SMOOTH27 zsigm3xl2_spec_ent — спектральная энтропия Шеннона Hann-оконного ДПФ-спектра 3-ногого ядра (1-sigmoid) lag-2 по 10m путям GD·SV·Si текущей сессии, Итерация 226, 0 весов!) FORTS 11:00→15:20 МСК GDSV UP45 SHORT: r2_GD_SV_Si_s27_zsigm3xl2_spec_ent ≤ +0.380443, AIR ∈ [+45, +500) б.п. (откат→SHORT, 120м до 17:20 МСК). TRUE 22d EX_ADJ30 vs 654: OV=8/46 REM=38(32d,19+) ALL +27.34 TR +27.7 OOS +26.8 w5 WR 68.8% PF 2.87 D=0.25 P0=0.9740 dr3=+11.1 lodo=+21.1 loto=+10.0 y3=True (24:+32.9/25:+26.2/26:+25.4) ttl=11:+26.2. CH 5m: A=98.2% corr=+0.9198 TP=13. Sizing (100% REUSE ztri_x, na=0, 5/5): r2_Si_CR_s9_ztri_x ≥ +0.30 (d=+16.51, P=1.0000, hi=35:+43.3, lo=11:-34.8, lodo=+13.78, ttl=12:+17.18, CH A=93.0% corr=+0.9444). Строго SHADOW 0/5.",
+    ),
+    "r2gdrisi_zsgpfc4_gdsv_1600_airup20_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "R2GDRISI_ZSGPFC4 (FIRST SMOOTH27 zsigp3xl2_fej_c4 — модулированный косинус k=4 с треугольным окном Фейера–Чезаро на 3-ногом ядре sigmoid lag-2 по 10m путям GD·RI·Si текущей сессии, Итерация 226, 0 весов!) FORTS 13:00→16:00 МСК GDSV UP20 SHORT: r2_GD_RI_Si_s27_zsigp3xl2_fej_c4 ≥ +0.016592, AIR ∈ [+20, +500) б.п. (откат→SHORT, 120м до 18:00 МСК). TRUE 22d EX_ADJ30 vs 654: OV=30/62 REM=32(30d,19+) ALL +43.40 TR +27.2 OOS +67.1 w4 WR 76.9% PF 9.14 D=0.43 P0=0.9975 dr3=+16.9 lodo=+32.2 loto=+22.8 y3=True ttl=4:+42.5. CH 5m: A=94.8% corr=+0.8355 TP=5. Sizing (100% REUSE zl3_c2sq, na=0, 5/5): r2_Si_CR_GD_s11_zl3_c2sq ≤ +0.15 (d=+20.72, P=1.0000, hi=51:+53.7, lo=11:-43.0, lodo=+18.59, ttl=6:+13.42, CH A=87.9% corr=+0.9180). Строго SHADOW 0/5.",
+    ),
+    "pdgdricr_zslmk2_gdsv_1500_airdn20_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDGDRICR_ZSLMK2 (FIRST SMOOTH27 zsilu3xl2_mtim_k2 — кросс-спектральная циклическая мнимая когерентность Nolte et al. 2004 на K=3 мультитейперах Слепяна DPSS NW=2.5 [EISPACK tql2], бин k=2, поверх SiLU-преобразованных 10m путей GD·RI·CR прошлой сессии, Итерация 226, 0 весов!) FORTS 11:00→15:00 МСК GDSV DN20 SHORT: pd_GD_RI_CR_s27_zsilu3xl2_mtim_k2 ≤ -0.236231, AIR ∈ (-500, -20] б.п. (продолжение→SHORT, 120м до 17:00 МСК). TRUE 22d EX_ADJ30 vs 654: OV=24/56 REM=32(24d,12+) ALL +19.75 TR +20.2 OOS +19.1 w4 WR 53.8% PF 1.88 D=0.38 P0=0.9280 dr3=+2.1 lodo=+14.4 loto=+3.7 y3=True ttl=13:+19.1. CH 5m: A=89.8% corr=+0.8500 TP=12. Sizing (100% REUSE zl3_c2sq, na=0, 5/5): r2_GD_RI_Si_s11_zl3_c2sq ≤ +0.20 (d=+16.16, P=1.0000, hi=47:+37.4, lo=9:-56.0, lodo=+14.03, ttl=15:+20.08, CH A=91.1% corr=+0.9249). Строго SHADOW 0/5.",
+    ),
+    "pdsicrgd_zsgpfc4_mxri_1600_airup30_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "PDSICRGD_ZSGPFC4 (SMOOTH27 zsigp3xl2_fej_c4 — модулированный косинус k=4 с треугольным окном Фейера–Чезаро на 3-ногом ядре sigmoid lag-2 по 10m путям Si·CR·GD прошлой сессии, Итерация 226, 0 весов!) FORTS 10:00→16:00 МСК MXRI UP30 LONG: pd_Si_CR_GD_s27_zsigp3xl2_fej_c4 ≥ +0.026981, AIR ∈ [+30, +500) б.п. (продолжение→LONG, 120м до 18:00 МСК). TRUE 22d EX_ADJ30 vs 654: OV=16/41 REM=25(17d,12+) ALL +32.00 TR +38.5 OOS +22.3 w5 WR 80.0% PF 4.91 D=0.41 P0=0.9995 dr3=+15.1 lodo=+23.4 loto=+20.6 y3=True ttl=5:+9.3. CH 5m: A=86.4% corr=+0.8007 TP=10. Sizing (100% REUSE zl3_c2sq, na=0, 5/5): r2_GD_SV_CR_s11_zl3_c2sq ≤ +0.30 (d=+13.32, P=1.0000, hi=34:+39.1, lo=7:-5.0, lodo=+11.28, ttl=9:+12.58, CH A=98.3% corr=+0.8761). Строго SHADOW 0/5.",
+    ),
+    "pdgdsvsi_zslmk2_mxri_1600_airdn20_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDGDSVSI_ZSLMK2 (SMOOTH27 zsilu3xl2_mtim_k2 — кросс-спектральная циклическая мнимая когерентность Nolte et al. 2004 на K=3 мультитейперах Слепяна DPSS NW=2.5 [EISPACK tql2], бин k=2, поверх SiLU-преобразованных 10m путей GD·SV·Si прошлой сессии, Итерация 226, 0 весов!) FORTS 13:00→16:00 МСК MXRI DN20 SHORT: pd_GD_SV_Si_s27_zsilu3xl2_mtim_k2 ≤ -0.176561, AIR ∈ (-500, -20] б.п. (продолжение→SHORT, 120м до 18:00 МСК). TRUE 22d EX_ADJ30 vs 654: OV=22/50 REM=28(23d,15+) ALL +25.04 TR +21.1 OOS +30.3 w5 WR 66.7% PF 2.82 D=0.18 P0=0.9855 dr3=+15.4 lodo=+19.9 loto=+22.9 y3=True ttl=6:+39.3. CH 5m: A=91.5% corr=+0.7871 TP=4. Sizing (100% REUSE zpcov_c4q, na=0, 5/5): r2_SV_MX_Si_s13_zpcov_c4q ≤ +0.15 (d=+14.29, P=1.0000, hi=35:+41.6, lo=15:-22.1, lodo=+12.91, ttl=9:+17.88, CH A=94.8% corr=+0.9360). Строго SHADOW 0/5.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
