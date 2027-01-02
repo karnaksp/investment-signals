@@ -668,6 +668,10 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "pdmxrisi_zspw9_fx2_1640_airup15_cont_long",
         "pdsicrgd_zc2hr2_fx2_1530_airdn15_cont_short",
         "pdmxrigd_zsm3la_fx2_1640_airdn20_cont_short",
+        "r2gdsvcr_zsgpd5_gdsv_1400_airdn20_fade_long",
+        "r2metifx_zsm3dp4_gdsv_1700_airdn30_fade_long",
+        "pdgdcrmx_zspm35_gdsv_1700_airup30_fade_short",
+        "pdsicrmx_zsgm35_mxri_1330_airup20_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -3429,6 +3433,10 @@ def evaluate_alpha_lab_iter5_5m_universe(
         detections.extend(evaluate_pdmxrisi_zspw9_fx2_1640_airup15_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
         detections.extend(evaluate_pdsicrgd_zc2hr2_fx2_1530_airdn15_cont_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
         detections.extend(evaluate_pdmxrigd_zsm3la_fx2_1640_airdn20_cont_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_r2gdsvcr_zsgpd5_gdsv_1400_airdn20_fade_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_r2metifx_zsm3dp4_gdsv_1700_airdn30_fade_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_pdgdcrmx_zspm35_gdsv_1700_airup30_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_pdsicrmx_zsgm35_mxri_1330_airup20_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
 
         # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
         grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -91901,4 +91909,449 @@ def evaluate_pdmxrigd_zsm3la_fx2_1640_airdn20_cont_short_universe(
         sz_op_ge=True,
         sz_thr=-0.35,
         sz_label="r2_MET_IDX_s11_zck31_c2",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Iteration 225 — SMOOTH26 spectral & quadrature bases on lag-2 robust kernels:
+#   - Half-sample DST-II (k=5): dst2_5
+#   - Exact pure-stdlib Slepian DPSS multitaper (NW=3.0, order 4 via EISPACK tql2): dpss30_4
+#   - Short-window low-omega0 Morlet-2 (w0=3.5, real part, late): m35R_re
+#   #651 r2gdsvcr_zsgpd5_gdsv_1400_airdn20_fade_long   (FIRST DST-II dst2_5 GDSV 14:00 LONG, OV=2/59)
+#   #652 r2metifx_zsm3dp4_gdsv_1700_airdn30_fade_long  (FIRST Slepian DPSS dpss30_4 GDSV 17:00 LONG)
+#   #653 pdgdcrmx_zspm35_gdsv_1700_airup30_fade_short  (FIRST Morlet w0=3.5 m35R_re GDSV 17:00 SHORT)
+#   #654 pdsicrmx_zsgm35_mxri_1330_airup20_fade_short  (Morlet w0=3.5 m35R_re MXRI 13:30 SHORT, D=0.21)
+# 0/0/0/0 SAME_WIN mutual overlap, 4/4 y3=True, 4/4 100% REUSE na=0 5/5 P=1.0000.
+# ---------------------------------------------------------------------------
+
+_DPSS30_4_CACHE_225: dict[int, list[float]] = {}
+_UNIT_BASIS_CACHE_225: dict[tuple[str, int], list[float]] = {}
+
+
+def _tql2_tridiag_225(diag: list[float], off: list[float]) -> tuple[list[float], list[list[float]]]:
+    """Pure-stdlib EISPACK tql2 eigenvalues & eigenvectors of symmetric tridiagonal matrix."""
+    n = len(diag)
+    d = list(diag)
+    e = [0.0] * n
+    for i in range(1, n):
+        e[i - 1] = off[i - 1]
+    z = [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
+    if n == 1:
+        return d, z
+    for ell in range(n):
+        it = 0
+        while True:
+            m = ell
+            while m < n - 1:
+                dd = abs(d[m]) + abs(d[m + 1])
+                if abs(e[m]) + dd == dd:
+                    break
+                m += 1
+            if m == ell:
+                break
+            it += 1
+            if it > 60:
+                break
+            g = (d[ell + 1] - d[ell]) / (2.0 * e[ell])
+            r = math.hypot(g, 1.0)
+            g = d[m] - d[ell] + e[ell] / (g + math.copysign(r, g))
+            s = 1.0
+            c = 1.0
+            p = 0.0
+            for i in range(m - 1, ell - 1, -1):
+                f = s * e[i]
+                b = c * e[i]
+                r = math.hypot(f, g)
+                e[i + 1] = r
+                if r == 0.0:
+                    d[i + 1] -= p
+                    e[m] = 0.0
+                    break
+                s = f / r
+                c = g / r
+                g = d[i + 1] - p
+                r = (d[i] - g) * s + 2.0 * c * b
+                p = s * r
+                d[i + 1] = g + p
+                g = c * r - b
+                for k in range(n):
+                    zk1 = z[k][i + 1]
+                    zk0 = z[k][i]
+                    z[k][i + 1] = s * zk0 + c * zk1
+                    z[k][i] = c * zk0 - s * zk1
+            else:
+                d[ell] -= p
+                e[ell] = g
+                e[m] = 0.0
+                continue
+            if r == 0.0:
+                continue
+            d[ell] -= p
+            e[ell] = g
+            e[m] = 0.0
+    order = sorted(range(n), key=lambda idx: -d[idx])
+    evals = [d[idx] for idx in order]
+    evecs: list[list[float]] = []
+    for col in order:
+        vec = [z[r][col] for r in range(n)]
+        bi = max(range(n), key=lambda idx: abs(vec[idx]))
+        if vec[bi] < 0.0:
+            vec = [-v for v in vec]
+        evecs.append(vec)
+    return evals, evecs
+
+
+def _unit_vec_225(raw: list[float]) -> list[float]:
+    n = len(raw)
+    if n <= 1:
+        return [0.0] * max(0, n)
+    mu = sum(raw) / n
+    dv = [v - mu for v in raw]
+    sd = math.sqrt(sum(v * v for v in dv) / n)
+    if sd <= 1e-12:
+        return [0.0] * n
+    inv = 1.0 / sd
+    return [v * inv for v in dv]
+
+
+def _s26_basis_unit_225(basis: str, n: int) -> list[float]:
+    key = (basis, n)
+    cached = _UNIT_BASIS_CACHE_225.get(key)
+    if cached is not None:
+        return cached
+    if basis == "dst2_5":
+        raw = [math.sin(5.0 * math.pi * (i + 0.5) / n) for i in range(n)]
+        out = _unit_vec_225(raw)
+    elif basis == "m35R_re":
+        inv_nm1 = 1.0 / (n - 1) if n > 1 else 0.0
+        c0 = math.exp(-0.5 * 3.5 * 3.5)
+        raw = []
+        for i in range(n):
+            u = i * inv_nm1 if n > 1 else 0.5
+            s = (u - 0.72) / 0.18
+            raw.append((math.cos(3.5 * s) - c0) * math.exp(-0.5 * s * s))
+        out = _unit_vec_225(raw)
+    elif basis == "dpss30_4":
+        if n in _DPSS30_4_CACHE_225:
+            out = _DPSS30_4_CACHE_225[n]
+        elif n <= 4:
+            out = [0.0] * max(0, n)
+            _DPSS30_4_CACHE_225[n] = out
+        else:
+            w = 3.0 / float(n)
+            cw = math.cos(2.0 * math.pi * w)
+            half = 0.5 * (n - 1)
+            diag = [((half - i) ** 2) * cw for i in range(n)]
+            off = [0.5 * (i + 1) * (n - 1 - i) for i in range(n - 1)]
+            _, evecs = _tql2_tridiag_225(diag, off)
+            scale = math.sqrt(float(n))
+            out = _unit_vec_225([v * scale for v in evecs[4]])
+            _DPSS30_4_CACHE_225[n] = out
+    else:
+        raise ValueError(f"Unknown SMOOTH26 basis: {basis}")
+    _UNIT_BASIS_CACHE_225[key] = out
+    return out
+
+
+def _triple_s26_lag2_from_rets_225(
+    rets_a: Mapping[int, float],
+    rets_b: Mapping[int, float],
+    rets_c: Mapping[int, float],
+    *,
+    min_bars: int,
+    max_em: int,
+    step_mod: int = 10,
+    kernel: str,
+    basis: str,
+) -> float | None:
+    """SMOOTH26 symmetric cyclic lag-2 3-leg robust kernel (DST-II / DPSS / Morlet w0=3.5, Iter 225)."""
+    tri = _znorm_triple_209(
+        rets_a, rets_b, rets_c, min_bars=min_bars, max_em=max_em, step_mod=step_mod
+    )
+    if tri is None:
+        return None
+    za, zb, zc = tri
+    n = len(za)
+    if n < 4:
+        return None
+    m2 = n - 2
+
+    def _cl(x: float, lim: float) -> float:
+        return lim if x > lim else (-lim if x < -lim else x)
+
+    def _tr(x: float) -> float:
+        if kernel == "sigp":
+            return 1.0 / (1.0 + math.exp(-_cl(x, 20.0)))
+        if kernel == "sigm":
+            return 1.0 - 1.0 / (1.0 + math.exp(-_cl(x, 20.0)))
+        if kernel == "sp":
+            xc = _cl(x, 4.0)
+            if xc > 0.0:
+                return xc + math.log1p(math.exp(-xc)) - _LN2_224
+            return math.log1p(math.exp(xc)) - _LN2_224
+        raise ValueError(f"Unknown SMOOTH26 kernel: {kernel}")
+
+    ta = [_tr(x) for x in za]
+    tb = [_tr(x) for x in zb]
+    tc = [_tr(x) for x in zc]
+    inv3 = 1.0 / 3.0
+    seq = [
+        (
+            ta[i] * tb[i + 2] * tc[i + 2]
+            + tb[i] * tc[i + 2] * ta[i + 2]
+            + tc[i] * ta[i + 2] * tb[i + 2]
+        )
+        * inv3
+        for i in range(m2)
+    ]
+    mv = _s26_basis_unit_225(basis, m2)
+    out = sum(v * w for v, w in zip(seq, mv)) / m2
+    return out if math.isfinite(out) else None
+
+
+def _compute_cur_basket_triple_225(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    target_day: str,
+    roots_a: tuple[str, ...],
+    roots_b: tuple[str, ...],
+    roots_c: tuple[str, ...],
+    cur_end_m: int,
+    op_fn,
+) -> float | None:
+    cur = _front_day_ret_and_p10_by_root(
+        bars_by_inst, target_day, cur_end_m, roots_a + roots_b + roots_c, min_bars=10
+    )
+    sa = _basket_ret_series_199(cur, roots_a, min_bars=10, max_em=cur_end_m)
+    sb = _basket_ret_series_199(cur, roots_b, min_bars=10, max_em=cur_end_m)
+    sc = _basket_ret_series_199(cur, roots_c, min_bars=10, max_em=cur_end_m)
+    if sa is None or sb is None or sc is None:
+        return None
+    return op_fn(sa, sb, sc, min_bars=10, max_em=cur_end_m, step_mod=10)
+
+
+def evaluate_r2gdsvcr_zsgpd5_gdsv_1400_airdn20_fade_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    max_r2_gd_sv_cr_zsigp3xl2_dst2_5: float = -0.019266,
+    min_dn_bps: float = 20.0,
+    max_dn_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Current-session 10m GD·SV·CR sigmoid lag-2 half-sample DST-II k=5 (FIRST SMOOTH26 dst2_5, Iter 225).
+
+    FORTS GDSV (GD/SV) 12:00->14:00 MSK DN20 FADE->LONG (native h=120m to 16:00 MSK).
+    TRUE 22d EX_ADJ30 vs 650: OV=2/59 REM=57(46d,28+) ALL +22.27 TR +14.1 OOS +34.4 w5
+    WR=60.9% PF=4.01 D=0.25 P0=0.9925 dr3=+12.0 lodo=+18.1 loto=+10.9 y3=True ttl=7:+28.9.
+    CH=(92.9%,0.8432,8). Sizing (100% REUSE levy, na=0, 5/5): r2_sm_SV_Si_levy <= +0.45 (d=+15.93 P=1.0000 ttl=4:+6.78 CH A=96.4% r=+0.8899).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="r2gdsvcr_zsgpd5_gdsv_1400_airdn20_fade_long",
+        direction="long",
+        anchor_min_end=720,
+        cur_min_end=840,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_dn_bps,
+        max_abs_res_bps_exclusive=max_dn_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_cur_fut_triple_214(
+            bars_by_inst,
+            d,
+            "GD",
+            "SV",
+            "CR",
+            840,
+            lambda a, b, c, **kw: _triple_s26_lag2_from_rets_225(
+                a, b, c, kernel="sigp", basis="dst2_5", **kw
+            ),
+        ),
+        op_ge=False,
+        thr=max_r2_gd_sv_cr_zsigp3xl2_dst2_5,
+        scale_div=0.025392,
+        target_mult=1.008,
+        stop_mult=0.992,
+        res_up=False,
+        allowed_roots=("GD", "SV"),
+        reason_prefix="14:00 МСК GDSV r2 GD·SV·CR zsigp3xl2_dst2_5",
+        horizon_note="откат (лонг, 120м до 16:00; FIRST SMOOTH26 dst2_5+sigp OV=2 REM=57 +22.27 w5)",
+        sz_fn=lambda d: _compute_r2_fut_pair_levy_207(bars_by_inst, d, "SV", "SI", 840),
+        sz_op_ge=False,
+        sz_thr=0.45,
+        sz_label="r2_sm_SV_Si_levy",
+    )
+
+
+def evaluate_r2metifx_zsm3dp4_gdsv_1700_airdn30_fade_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    min_r2_met_idx_fx_zsigm3xl2_dpss30_4: float = 0.022940,
+    min_dn_bps: float = 30.0,
+    max_dn_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Current-session 10m MET·IDX·FX (1-sigmoid) lag-2 Slepian DPSS NW=3.0 order 4 (FIRST SMOOTH26 dpss30_4, Iter 225).
+
+    FORTS GDSV (GD/SV) 15:00->17:00 MSK DN30 FADE->LONG (native h=90m to 18:30 MSK).
+    TRUE 22d EX_ADJ30 vs 650: OV=6/34 REM=28(23d,16+) ALL +18.33 TR +0.7 OOS +41.9 w4
+    WR=83.3% PF=6.75 D=0.29 P0=0.9630 dr3=+6.5 lodo=+12.7 loto=+1.4 y3=True ttl=5:+30.0.
+    CH=(88.1%,0.8080,4). Sizing (100% REUSE zpcov_x, na=0, 5/5): r2_GD_SV_MX_s11_zpcov_x >= +0.05 (d=+12.98 P=1.0000 ttl=3:+7.40 CH A=89.8% r=+0.8965).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="r2metifx_zsm3dp4_gdsv_1700_airdn30_fade_long",
+        direction="long",
+        anchor_min_end=900,
+        cur_min_end=1020,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_dn_bps,
+        max_abs_res_bps_exclusive=max_dn_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_cur_basket_triple_225(
+            bars_by_inst,
+            d,
+            ("GD", "SV"),
+            ("MX", "RI"),
+            ("SI", "CR"),
+            1020,
+            lambda a, b, c, **kw: _triple_s26_lag2_from_rets_225(
+                a, b, c, kernel="sigm", basis="dpss30_4", **kw
+            ),
+        ),
+        op_ge=True,
+        thr=min_r2_met_idx_fx_zsigm3xl2_dpss30_4,
+        scale_div=0.026111,
+        target_mult=1.007,
+        stop_mult=0.993,
+        res_up=False,
+        allowed_roots=("GD", "SV"),
+        reason_prefix="17:00 МСК GDSV r2 MET·IDX·FX zsigm3xl2_dpss30_4",
+        horizon_note="откат (лонг, 90м до 18:30; FIRST SMOOTH26 DPSS dpss30_4 REM=28 +18.33 w4 WR=83.3%)",
+        sz_fn=lambda d: _compute_cur_fut_triple_214(
+            bars_by_inst, d, "GD", "SV", "MX", 1020, _triple_zpcov_x_from_rets_210
+        ),
+        sz_op_ge=True,
+        sz_thr=0.05,
+        sz_label="r2_GD_SV_MX_s11_zpcov_x",
+    )
+
+
+def evaluate_pdgdcrmx_zspm35_gdsv_1700_airup30_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    max_pd_gd_cr_mx_zsp3xl2_m35r_re: float = -0.023594,
+    min_up_bps: float = 30.0,
+    max_up_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-session 10m GD·CR·MX softplus lag-2 low-omega0 Morlet w0=3.5 Re late (FIRST SMOOTH26 m35R_re, Iter 225).
+
+    FORTS GDSV (GD/SV) 10:00->17:00 MSK UP30 FADE->SHORT (native h=90m to 18:30 MSK).
+    TRUE 22d EX_ADJ30 vs 650: OV=8/37 REM=29(21d,15+) ALL +29.09 TR +15.5 OOS +48.4 w4
+    WR=75.0% PF=7.15 D=0.27 P0=0.9465 dr3=+9.9 lodo=+22.2 loto=+20.3 y3=True ttl=4:+85.6.
+    CH=(89.8%,0.8011,4). Sizing (100% REUSE zl3_c2sq, na=0, 5/5): r2_MX_RI_CR_s11_zl3_c2sq <= +0.05 (d=+22.63 P=1.0000 ttl=8:+30.36 CH A=94.9% r=+0.9397).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdgdcrmx_zspm35_gdsv_1700_airup30_fade_short",
+        direction="short",
+        anchor_min_end=600,
+        cur_min_end=1020,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_up_bps,
+        max_abs_res_bps_exclusive=max_up_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_fut_triple_s12_211(
+            bars_by_inst,
+            d,
+            "GD",
+            "CR",
+            "MX",
+            lambda a, b, c, **kw: _triple_s26_lag2_from_rets_225(
+                a, b, c, kernel="sp", basis="m35R_re", **kw
+            ),
+        ),
+        op_ge=False,
+        thr=max_pd_gd_cr_mx_zsp3xl2_m35r_re,
+        scale_div=0.024634,
+        target_mult=0.993,
+        stop_mult=1.007,
+        res_up=True,
+        allowed_roots=("GD", "SV"),
+        reason_prefix="17:00 МСК GDSV prev GD·CR·MX zsp3xl2_m35R_re",
+        horizon_note="откат (шорт, 90м до 18:30; FIRST SMOOTH26 m35R_re+sp REM=29 +29.09 w4 ttl=4:+85.6)",
+        sz_fn=lambda d: _compute_cur_fut_triple_214(
+            bars_by_inst, d, "MX", "RI", "CR", 1020, _triple_zl3_c2sq_from_rets_210
+        ),
+        sz_op_ge=False,
+        sz_thr=0.05,
+        sz_label="r2_MX_RI_CR_s11_zl3_c2sq",
+    )
+
+
+def evaluate_pdsicrmx_zsgm35_mxri_1330_airup20_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    max_pd_si_cr_mx_zsigp3xl2_m35r_re: float = -0.017113,
+    min_up_bps: float = 20.0,
+    max_up_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-session 10m Si·CR·MX sigmoid lag-2 low-omega0 Morlet w0=3.5 Re late (SMOOTH26 m35R_re MXRI, Iter 225).
+
+    FORTS MXRI (MX/RI) 12:00->13:30 MSK UP20 FADE->SHORT (native h=120m to 15:30 MSK).
+    TRUE 22d EX_ADJ30 vs 650: OV=4/30 REM=26(19d,14+) ALL +23.63 TR +7.0 OOS +46.4 w4
+    WR=90.9% PF=37.01 D=0.21 P0=0.9875 dr3=+9.3 lodo=+20.2 loto=+19.4 y3=True ttl=4:+54.7.
+    CH=(98.3%,0.8048,9). Sizing (100% REUSE zl3_c2sq, na=0, 5/5): r2_GD_SV_MX_s11_zl3_c2sq <= +0.45 (d=+11.54 P=1.0000 ttl=4:+12.32 CH A=96.4% r=+0.8468).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdsicrmx_zsgm35_mxri_1330_airup20_fade_short",
+        direction="short",
+        anchor_min_end=720,
+        cur_min_end=810,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_up_bps,
+        max_abs_res_bps_exclusive=max_up_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_fut_triple_s12_211(
+            bars_by_inst,
+            d,
+            "SI",
+            "CR",
+            "MX",
+            lambda a, b, c, **kw: _triple_s26_lag2_from_rets_225(
+                a, b, c, kernel="sigp", basis="m35R_re", **kw
+            ),
+        ),
+        op_ge=False,
+        thr=max_pd_si_cr_mx_zsigp3xl2_m35r_re,
+        scale_div=0.018745,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=True,
+        allowed_roots=("MX", "RI"),
+        reason_prefix="13:30 МСК MXRI prev Si·CR·MX zsigp3xl2_m35R_re",
+        horizon_note="откат (шорт, 120м до 15:30; SMOOTH26 m35R_re+sigp OV=4 REM=26 +23.63 WR=90.9%)",
+        sz_fn=lambda d: _compute_cur_fut_triple_214(
+            bars_by_inst, d, "GD", "SV", "MX", 810, _triple_zl3_c2sq_from_rets_210
+        ),
+        sz_op_ge=False,
+        sz_thr=0.45,
+        sz_label="r2_GD_SV_MX_s11_zl3_c2sq",
     )

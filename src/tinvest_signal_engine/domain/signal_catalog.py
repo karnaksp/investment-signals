@@ -3882,6 +3882,26 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Шорт",
         "PDMXRIGD_ZSM3LA (SMOOTH23 zsigm3xl2_lg2a1s5 — резерв Ит. 222, (1-sigmoid) lag-2 × усиленно затухающий Лагерр L2(5u)·exp(-3.75u) по 10m путям MX·RI·GD прошлой сессии, Итерация 224, 0 весов!) FORTS 12:00→16:40 МСК FX2 DN20 SHORT: pd_MX_RI_GD_s23_zsigm3xl2_lg2a1s5 ≥ +0.036446, AIR ∈ (-500, -20] б.п. (продолжение→SHORT, 120м до 18:40 МСК). TRUE 22d EX_ADJ30 vs 646: OV=4/34 REM=30(18d,13+) ALL +22.33 TR +27.3 OOS +14.9 w5 WR 66.7% PF 3.28 D=0.43 P0=1.0000 dr3=+11.8 lodo=+15.7 loto=+18.0 y3=True ttl=2:+5.0. CH 5m: A=91.5% corr=+0.9058 TP=7. Sizing (100% REUSE zck31_c2, na=0, 5/5): r2_MET_IDX_s11_zck31_c2 ≥ -0.35 (d=+13.05, P=1.0000, hi=28:+36.2, lo=6:-16.0, lodo=+10.99, ttl=2:+1.99, CH A=93.2% corr=+0.8684). Строго SHADOW 0/5.",
     ),
+    "r2gdsvcr_zsgpd5_gdsv_1400_airdn20_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "R2GDSVCR_ZSGPD5 (FIRST SMOOTH26 zsigp3xl2_dst2_5 — полуцелое дискретное синусное преобразование DST-II k=5 на 3-ногом ядре sigmoid lag-2 по 10m путям GD·SV·CR текущей сессии, Итерация 225, 0 весов!) FORTS 12:00→14:00 МСК GDSV DN20 LONG: r2_GD_SV_CR_s26_zsigp3xl2_dst2_5 ≤ -0.019266, AIR ∈ (-500, -20] б.п. (откат→LONG, 120м до 16:00 МСК). TRUE 22d EX_ADJ30 vs 650: OV=2/59 REM=57(46d,28+) ALL +22.27 TR +14.1 OOS +34.4 w5 WR 60.9% PF 4.01 D=0.25 P0=0.9925 dr3=+12.0 lodo=+18.1 loto=+10.9 y3=True ttl=7:+28.9. CH 5m: A=92.9% corr=+0.8432 TP=8. Sizing (100% REUSE levy, na=0, 5/5): r2_sm_SV_Si_levy ≤ +0.45 (d=+15.93, P=1.0000, hi=40:+45.6, lo=19:-27.7, lodo=+14.46, ttl=4:+6.78, CH A=96.4% corr=+0.8899). Строго SHADOW 0/5.",
+    ),
+    "r2metifx_zsm3dp4_gdsv_1700_airdn30_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "R2METIFX_ZSM3DP4 (FIRST SMOOTH26 zsigm3xl2_dpss30_4 — мультитейпер Слепяна DPSS NW=3.0 порядок 4 [чистый stdlib EISPACK tql2] на 3-ногом ядре (1-sigmoid) lag-2 по 10m путям корзин MET·IDX·FX текущей сессии, Итерация 225, 0 весов!) FORTS 15:00→17:00 МСК GDSV DN30 LONG: r2_MET_IDX_FX_s26_zsigm3xl2_dpss30_4 ≥ +0.022940, AIR ∈ (-500, -30] б.п. (откат→LONG, 90м до 18:30 МСК). TRUE 22d EX_ADJ30 vs 650: OV=6/34 REM=28(23d,16+) ALL +18.33 TR +0.7 OOS +41.9 w4 WR 83.3% PF 6.75 D=0.29 P0=0.9630 dr3=+6.5 lodo=+12.7 loto=+1.4 y3=True ttl=5:+30.0. CH 5m: A=88.1% corr=+0.8080 TP=4. Sizing (100% REUSE zpcov_x, na=0, 5/5): r2_GD_SV_MX_s11_zpcov_x ≥ +0.05 (d=+12.98, P=1.0000, hi=21:+42.0, lo=13:-17.1, lodo=+11.09, ttl=3:+7.40, CH A=89.8% corr=+0.8965). Строго SHADOW 0/5.",
+    ),
+    "pdgdcrmx_zspm35_gdsv_1700_airup30_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDGDCRMX_ZSPM35 (FIRST SMOOTH26 zsp3xl2_m35R_re — коротко-оконный низкочастотный вейвлет Морле w0=3.5 [Re, позднее окно] на 3-ногом ядре softplus lag-2 по 10m путям GD·CR·MX прошлой сессии, Итерация 225, 0 весов!) FORTS 10:00→17:00 МСК GDSV UP30 SHORT: pd_GD_CR_MX_s26_zsp3xl2_m35R_re ≤ -0.023594, AIR ∈ [+30, +500) б.п. (откат→SHORT, 90м до 18:30 МСК). TRUE 22d EX_ADJ30 vs 650: OV=8/37 REM=29(21d,15+) ALL +29.09 TR +15.5 OOS +48.4 w4 WR 75.0% PF 7.15 D=0.27 P0=0.9465 dr3=+9.9 lodo=+22.2 loto=+20.3 y3=True ttl=4:+85.6. CH 5m: A=89.8% corr=+0.8011 TP=4. Sizing (100% REUSE zl3_c2sq, na=0, 5/5): r2_MX_RI_CR_s11_zl3_c2sq ≤ +0.05 (d=+22.63, P=1.0000, hi=29:+59.6, lo=8:-45.8, lodo=+19.78, ttl=8:+30.36, CH A=94.9% corr=+0.9397). Строго SHADOW 0/5.",
+    ),
+    "pdsicrmx_zsgm35_mxri_1330_airup20_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDSICRMX_ZSGM35 (SMOOTH26 zsigp3xl2_m35R_re — коротко-оконный низкочастотный вейвлет Морле w0=3.5 [Re, позднее окно] на 3-ногом ядре sigmoid lag-2 по 10m путям Si·CR·MX прошлой сессии, Итерация 225, 0 весов!) FORTS 12:00→13:30 МСК MXRI UP20 SHORT: pd_Si_CR_MX_s26_zsigp3xl2_m35R_re ≤ -0.017113, AIR ∈ [+20, +500) б.п. (откат→SHORT, 120м до 15:30 МСК). TRUE 22d EX_ADJ30 vs 650: OV=4/30 REM=26(19d,14+) ALL +23.63 TR +7.0 OOS +46.4 w4 WR 90.9% PF 37.01 D=0.21 P0=0.9875 dr3=+9.3 lodo=+20.2 loto=+19.4 y3=True ttl=4:+54.7. CH 5m: A=98.3% corr=+0.8048 TP=9. Sizing (100% REUSE zl3_c2sq, na=0, 5/5): r2_GD_SV_MX_s11_zl3_c2sq ≤ +0.45 (d=+11.54, P=1.0000, hi=24:+37.4, lo=6:+5.3, lodo=+8.90, ttl=4:+12.32, CH A=96.4% corr=+0.8468). Строго SHADOW 0/5.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
