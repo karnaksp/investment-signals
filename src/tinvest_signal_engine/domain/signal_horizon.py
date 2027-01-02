@@ -907,6 +907,9 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_brsk_trmh_15_lem052199_abs_ret_z20_d5_tq_hi_none_dc_short",
         "swing_rsdr_md3s_16_lem102325_clv_autocorr1_20_okx_hi_dry90_doji30_r5n_crypto_long",
         "swing_shdw_qsks_12_lem039244_vol_range_corr_20_okx_hi_none_ib_grn_crypto_long",
+        "swing_swk_iqah_25_lem088371_range_rel20_tq_hi_none_ib_grn_long",
+        "swing_shrt_ktcv_12_ge090949_wick_asymmetry_mean_14_tq_hi_none_shoot_short",
+        "swing_lmxb_idsk_24_lem043036_vol_z20_d5_okx_hi_none_lo5_fail_grn_crypto_long",
     }
     | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
@@ -1694,6 +1697,9 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_brsk_trmh_15_lem052199_abs_ret_z20_d5_tq_hi_none_dc_short": "Сдвиг усечённого сдвига асимметрии тела и размаха (15д, ≤−0.52) × Δ5д ст. разброса модуля доходности(20)≥+0.80 + завеса тёмных облаков (TQBR, шорт)",
     "swing_rsdr_md3s_16_lem102325_clv_autocorr1_20_okx_hi_dry90_doji30_r5n_crypto_long": "Сдвиг медианной асимметрии направленного размаха (16д, ≤−1.02) × автокорреляция позиции закрытия(20)≥+0.047 + низкий объём≤0.90 + дожи после снижения 5д (OKX крипто, лонг)",
     "swing_shdw_qsks_12_lem039244_vol_range_corr_20_okx_hi_none_ib_grn_crypto_long": "Квантильная асимметрия доли теней (12д, ≤−0.39) × корреляция объёма и размаха(20)≥+0.8521 + внутр. зелёный бар (OKX крипто, лонг)",
+    "swing_swk_iqah_25_lem088371_range_rel20_tq_hi_none_ib_grn_long": "Интерквартильный сдвиг асимметрии теней (25д, ≤−0.88) × отн. дневного размаха(20)≥1.2230 + внутр. зелёный бар (TQBR, лонг)",
+    "swing_shrt_ktcv_12_ge090949_wick_asymmetry_mean_14_tq_hi_none_shoot_short": "Кривизна наклона Тейла–Сена доли короткой тени (12д, ≥+0.91) × ср. асимметрия теней(14)≥+0.1489 + падающая звезда (TQBR, шорт)",
+    "swing_lmxb_idsk_24_lem043036_vol_z20_d5_okx_hi_none_lo5_fail_grn_crypto_long": "Междецильный сдвиг лог-смещения тела к размаху (24д, ≤−0.43) × Δ5д ст. разброса объёма(20)≥+1.0111 + ложный пробой 5д вниз (OKX крипто, лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",

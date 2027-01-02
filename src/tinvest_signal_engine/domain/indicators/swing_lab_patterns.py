@@ -44012,6 +44012,9 @@ SWING_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
     "swing_brsk_trmh_15_lem052199_abs_ret_z20_d5_tq_hi_none_dc_short",
     "swing_rsdr_md3s_16_lem102325_clv_autocorr1_20_okx_hi_dry90_doji30_r5n_crypto_long",
     "swing_shdw_qsks_12_lem039244_vol_range_corr_20_okx_hi_none_ib_grn_crypto_long",
+    "swing_swk_iqah_25_lem088371_range_rel20_tq_hi_none_ib_grn_long",
+    "swing_shrt_ktcv_12_ge090949_wick_asymmetry_mean_14_tq_hi_none_shoot_short",
+    "swing_lmxb_idsk_24_lem043036_vol_z20_d5_okx_hi_none_lo5_fail_grn_crypto_long",
     }
 )
 
@@ -51595,6 +51598,194 @@ def detect_swing_shdw_qsks_12_lem039244_vol_range_corr_20_okx_hi_none_ib_grn_cry
     )
 
 
+def _wick_asymmetry_mean_14_160(bars: Sequence[DailyBar]) -> float | None:
+    """Strictly causal 14-bar mean of (lower_wick - upper_wick) / (lower_wick + upper_wick) (VQ75 slot 71)."""
+    n = len(bars)
+    if n < 14:
+        return None
+    total = 0.0
+    for b in bars[n - 14 :]:
+        hi_body = max(b.open, b.close)
+        lo_body = min(b.open, b.close)
+        uw = max(0.0, b.high - hi_body)
+        lw = max(0.0, lo_body - b.low)
+        wsum = lw + uw
+        if wsum > 1e-12:
+            total += (lw - uw) / wsum
+    return total / 14.0
+
+
+def _vol_z20_d5_160(bars: Sequence[DailyBar]) -> float | None:
+    """Strictly causal z20(log1p(V))[i] - z20(log1p(V))[i-5] (VQ80 slot 77)."""
+    n = len(bars)
+    if n < 25:
+        return None
+
+    def _z20_at(idx: int) -> float | None:
+        seg: list[float] = []
+        for k in range(idx - 19, idx + 1):
+            v = bars[k].volume
+            if v < 0.0:
+                return None
+            seg.append(math.log1p(v))
+        mu = sum(seg) / 20.0
+        var = sum((x - mu) * (x - mu) for x in seg) / 20.0
+        sd = math.sqrt(var)
+        if sd <= 1e-18:
+            return None
+        return (seg[-1] - mu) / sd
+
+    z_now = _z20_at(n - 1)
+    z_prev = _z20_at(n - 6)
+    if z_now is None or z_prev is None:
+        return None
+    return z_now - z_prev
+
+
+def detect_swing_swk_iqah_25_lem088371_range_rel20_tq_hi_none_ib_grn_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long green inside bar under range_rel20>=1.2230, iqah(swk,25)<=-0.88371 (TQBR).
+
+    Iter 160 (exact 743-AP CD5, wb-features + raw-exit, Iter 159 WL):
+    n=26(T=19,mo=15), WR=61.54%, +1.765%, PF=3.21, oo=+1.483%(63.6%,PF=3.31),
+    ovA=ovD=0.385, uqA=uqD=16/+1.318%, tCl=+1.49, dSR=+0.0042, dDD=+0.00pp,
+    PLAT=16(24)/27, FINE=6(7)/9, ST=5(8)/8, 3/4y, 730=aP, ctrl=3/3.
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-170:])
+    if len(wb) < 43:
+        return None
+    last, p1 = wb[-1], wb[-2]
+    if last.high - last.low <= 0.0:
+        return None
+    if not (last.close > last.open and last.high <= p1.high and last.low >= p1.low):
+        return None
+    rr = _range_rel20_158(wb)
+    if rr is None or rr < 1.2230:
+        return None
+    fv = _iqah_shift_145([_swk_val_134(b) for b in wb[-25:]])
+    if fv is None or not math.isfinite(fv) or fv > -0.88371:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_swk_iqah_25_lem088371_range_rel20_tq_hi_none_ib_grn_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=("отн. размах(20)≥1.223", "iqah(swk,25)≤−0.88", "внутр. зелёный бар"),
+    )
+
+
+def detect_swing_shrt_ktcv_12_ge090949_wick_asymmetry_mean_14_tq_hi_none_shoot_short(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Short shooting star under wick_asymmetry_mean_14>=0.1489, ktcv(shrt,12)>=0.90949 (TQBR).
+
+    Iter 160 (exact 743-AP CD5, wb-features + raw-exit, NEW VQ75 max|r|=0.359):
+    n=45(T=33,mo=29), WR=62.22%, +1.030%, PF=1.80, oo=+2.055%(66.7%,PF=2.69),
+    ovA=0.444, ovD=0.422, uqA=25/+0.458%, uqD=26/+0.331%, tCl=+1.43, dSR=+0.0018,
+    PLAT=4(8)/27, FINE=2(2)/9, ST=7(7)/8, 3/4y, 730=AP, ctrl=3/3.
+    """
+    if not bars or not instrument_id.upper().endswith("_TQBR") or bars[-1].ts.weekday() >= 5:
+        return None
+    wb = _weekday_bars(bars[-170:])
+    if len(wb) < 43:
+        return None
+    last = wb[-1]
+    rng = last.high - last.low
+    if rng <= 0.0:
+        return None
+    body = abs(last.close - last.open)
+    uw = last.high - max(last.open, last.close)
+    lw = min(last.open, last.close) - last.low
+    if not (body > 0.0 and uw >= 2.0 * body and lw <= 0.25 * rng and body / rng <= 0.35):
+        return None
+    wa = _wick_asymmetry_mean_14_160(wb)
+    if wa is None or wa < 0.1489:
+        return None
+    fv = _shrt_ktcv_132(wb, 12)
+    if fv is None or not math.isfinite(fv) or fv < 0.90949:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_shrt_ktcv_12_ge090949_wick_asymmetry_mean_14_tq_hi_none_shoot_short",
+        direction="short",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=("асимметрия теней(14)≥+0.1489", "ktcv(shrt,12)≥+0.91", "падающая звезда"),
+    )
+
+
+def detect_swing_lmxb_idsk_24_lem043036_vol_z20_d5_okx_hi_none_lo5_fail_grn_crypto_long(
+    ticker: str,
+    instrument_id: str,
+    bars: Sequence[DailyBar],
+) -> SwingCandidate | None:
+    """Long crypto failed 5-bar low breakdown under vol_z20_d5>=1.0111, idsk(lmxb,24)<=-0.43036 (OKX3).
+
+    Iter 160 (exact 743-AP CD5, OKX crypto only, _is_crypto_perp gated, NEW VQ80):
+    n=20(T=5,mo=18), WR=75.00%, +2.001%, PF=2.53, oo=+2.052%(62.5%,PF=2.14),
+    H=(+2.73,+1.27), ovD=0.450, ovA=0.750, uqA=5/+0.234%, uqD=11/+0.585%,
+    tCl=+1.71, dSR=+0.0049, dDD=+0.00pp, 4/4y>0, PLAT=9(10)/27, FINE=3(3)/9,
+    ST=5(7)/8, ctrl=3/3, OKXEQ=16 [gated].
+    """
+    if not bars or not instrument_id.upper().endswith("_SPBDMFUT") or not _is_crypto_perp(ticker, instrument_id):
+        return None
+    wb = bars[-170:]
+    if len(wb) < 43:
+        return None
+    last = wb[-1]
+    if last.high - last.low <= 0.0 or last.close <= last.open:
+        return None
+    lo5 = min(b.low for b in wb[-6:-1])
+    if not (last.low < lo5 and last.close > lo5):
+        return None
+    vz = _vol_z20_d5_160(wb)
+    if vz is None or vz < 1.0111:
+        return None
+    fv = _idsk_shift_146([_lmxb_val_142(b) for b in wb[-24:]])
+    if fv is None or not math.isfinite(fv) or fv > -0.43036:
+        return None
+    atr14 = compute_daily_atr(wb[-21:], period=14)
+    if atr14 is None or atr14 <= 0.0:
+        return None
+    return build_swing_candidate(
+        ticker=ticker,
+        instrument_id=instrument_id,
+        signal_type="swing_lmxb_idsk_24_lem043036_vol_z20_d5_okx_hi_none_lo5_fail_grn_crypto_long",
+        direction="long",
+        last_bar=last,
+        daily_atr=atr14,
+        stop_atr_mult=1.25,
+        tp1_atr_mult=1.2,
+        tp2_atr_mult=2.6,
+        holding_window_ru="3–10 дн.",
+        reasons=("Δ5д объём z20≥+1.01", "idsk(lmxb,24)≤−0.43", "ложный пробой 5д вниз"),
+    )
+
+
 SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_tight_3bar_coil_short,
     detect_swing_sym_triangle_breakout_long,
@@ -52258,6 +52449,9 @@ SWING_LAB_DETECTORS: tuple[SwingLabDetectorFn, ...] = (
     detect_swing_brsk_trmh_15_lem052199_abs_ret_z20_d5_tq_hi_none_dc_short,
     detect_swing_rsdr_md3s_16_lem102325_clv_autocorr1_20_okx_hi_dry90_doji30_r5n_crypto_long,
     detect_swing_shdw_qsks_12_lem039244_vol_range_corr_20_okx_hi_none_ib_grn_crypto_long,
+    detect_swing_swk_iqah_25_lem088371_range_rel20_tq_hi_none_ib_grn_long,
+    detect_swing_shrt_ktcv_12_ge090949_wick_asymmetry_mean_14_tq_hi_none_shoot_short,
+    detect_swing_lmxb_idsk_24_lem043036_vol_z20_d5_okx_hi_none_lo5_fail_grn_crypto_long,
 )
 
 SWING_LAB_BENCHMARK_DETECTORS: tuple[SwingLabBenchmarkDetectorFn, ...] = (
