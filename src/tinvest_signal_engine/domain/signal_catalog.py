@@ -3772,6 +3772,31 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Шорт",
         "PDSVMXSI_ZRNG310 (SMOOTH10 zrng3_s1 — 3-ногий размах (max−min)·sin(πu) для 10m путей SV·MX·Si прошлой сессии, FX2 резерв Итерации 219 → 220, 0 весов!) FORTS 10:00→10:20 МСК FX2 DN15 SHORT: pd_SV_MX_Si_s10_zrng3_s1 ≤ +0.749865, AIR ∈ (-500, -15] б.п. (продолжение→SHORT, 120м до 12:20 МСК). TRUE 22d EX_ADJ30 vs 621: OV=6/33 REM=27(19d,14+) ALL +24.76 TR +31.8 OOS +14.5 w5 WR 54.5% PF 2.19 D=0.48 P0=0.9640 dr3=+6.4 lodo=+20.1 loto=+22.6 y3=True ttl=3:+44.9. CH 5m: A=94.9% corr=+0.8064 TP=6. Sizing (100% REUSE zco_c2, na=0, 5/5): pd_MX_RI_s7_zco_c2 ≥ +0.15 (d=+13.82, P=1.0000, hi=20:+48.4, lo=13:-13.3, lodo=+12.56, ttl=4:+13.38, CH A=91.5% corr=+0.9316). Строго SHADOW 0/5.",
     ),
+    "pdsicrmx_zcp3l22_fx2_1050_airup30_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDSICRMX_ZCP3L22 (FIRST SMOOTH22 не-тригонометрический zcop3_lag2 — 3-ногая Gaussian-copula erf(z/√2) с каузальным экспоненциальным затуханием Лагерра e^(-2.5u)·L2(5u) для 10m путей Si·CR·MX прошлой сессии, Итерация 221, 0 весов!) FORTS 10:00→10:50 МСК FX2 UP30 SHORT: pd_Si_CR_MX_s22_zcop3_lag2 ≥ +0.095022, AIR ∈ [+30, +500) б.п. (FADE→SHORT, 120м до 12:50 МСК). TRUE 22d EX_ADJ30 vs 628: OV=14/40 REM=26(20d,16+) ALL +28.01 TR +23.5 OOS +34.2 w5 WR 72.7% PF 5.98 D=0.26 P0=1.0000 dr3=+21.4 lodo=+24.9 loto=+6.9 y3=True ttl=1:+60.3. CH 5m: A=91.5% corr=+0.8357 TP=9. Sizing (100% REUSE zrng, na=0, 5/5): pd_SV_CR_s5b_zrng ≤ +0.45 (d=+11.52, P=1.0000, hi=33:+34.9, lo=7:-0.1, lodo=+10.20, ttl=2:+18.29, CH A=93.2% corr=+0.8775). Строго SHADOW 0/5.",
+    ),
+    "pdhods_zcp3l22_fx2_1600_airdn20_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDHODS_ZCP3L22 (FIRST SMOOTH22 pd_h_* zcop3_lag2 — почасовая сектор-тройка OIL·DOM·Si, Gaussian-copula × Лагерр L2 прошлой сессии, Итерация 221, 0 весов!) FORTS 13:00→16:00 МСК FX2 DN20 SHORT: pd_h_oil_dom_Si_s22_zcop3_lag2 ≤ -0.108810, AIR ∈ (-500, -20] б.п. (продолжение→SHORT, 120м до 18:00 МСК). TRUE 22d EX_ADJ30 vs 628: OV=7/32 REM=25(19d,15+) ALL +22.27 TR +25.4 OOS +17.6 w5 WR 70.0% PF 5.35 D=0.25 P0=0.9970 dr3=+13.0 lodo=+18.4 loto=+20.2 y3=True ttl=6:+16.7. CH 5m: A=100.0% corr=+0.9092 TP=11. Sizing (100% REUSE zlin, na=0, 5/5): r2_MET_FX_s5b_zlin ≥ -0.25 (d=+10.50, P=1.0000, hi=25:+32.4, lo=7:-4.2, lodo=+9.42, ttl=8:+12.06, CH A=89.7% corr=+0.8005). Строго SHADOW 0/5.",
+    ),
+    "pdgdmx_ddcor_fx2_1600_airup20_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDGDMX_DDCOR (резерв Итерации 219 → 221: корреляция скользящих просадок GD·MX прошлой сессии 10m, 0 весов!) FORTS 13:00→16:00 МСК FX2 UP20 SHORT: pd_sm_GD_MX_ddcor ≤ -0.148828, AIR ∈ [+20, +500) б.п. (FADE→SHORT, 120м до 18:00 МСК). TRUE 22d EX_ADJ30 vs 628: OV=8/38 REM=30(23d,17+) ALL +20.72 TR +18.5 OOS +24.1 w4 WR 66.7% PF 3.66 D=0.36 P0=0.9885 dr3=+9.1 lodo=+16.4 loto=+9.9 y3=True ttl=2:+46.4. CH 5m: A=91.5% corr=+0.8997 TP=8. Sizing (100% REUSE zdiv_c2, na=0, 5/5): pd_SV_CR_s7_zdiv_c2 ≥ +0.10 (d=+14.18, P=1.0000, hi=30:+36.2, lo=8:-32.6, lodo=+13.00, ttl=2:+18.55, CH A=86.4% corr=+0.9148). Строго SHADOW 0/5.",
+    ),
+    "r2gdricr_zw3l22_fx2_1640_airdn20_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "R2GDRICR_ZW3L22 (FIRST r2_* SMOOTH22 zwel3_lag2 — внутридневное 3-ногое ядро Welsch redescending x·exp(-0.25x²) × Лагерр L2 для 10m путей GD·RI·CR, Итерация 221, 0 весов!) FORTS 14:00→16:40 МСК FX2 DN20 SHORT: r2_GD_RI_CR_s22_zwel3_lag2 ≤ -0.062336, AIR ∈ (-500, -20] б.п. (продолжение→SHORT, 120м до 18:40 МСК). TRUE 22d EX_ADJ30 vs 628: OV=5/36 REM=31(23d,17+) ALL +23.80 TR +8.6 OOS +44.8 w5 WR 84.6% PF 56.32 D=0.38 P0=0.9990 dr3=+16.6 lodo=+17.8 loto=+19.2 y3=True ttl=3:+2.4. CH 5m: A=86.4% corr=+0.8385 TP=3. Sizing (100% REUSE ztri_x, na=0, 5/5): pd_Si_CR_s9_ztri_x ≤ +0.10 (d=+14.35, P=1.0000, hi=26:+44.7, lo=10:-12.8, lodo=+12.19, ttl=4:+0.15, CH A=94.9% corr=+0.9674). Строго SHADOW 0/5.",
+    ),
+    "pdsicrmx_zcu3l22_fx2_1510_airup20_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDSICRMX_ZCU3L22 (FIRST SMOOTH22 zcau3_lag2 — 3-ногое ядро Cauchy redescending x/(1+0.25x²) × Лагерр L2 для 10m путей Si·CR·MX прошлой сессии, Итерация 221, 0 весов!) FORTS 13:00→15:10 МСК FX2 UP20 SHORT: pd_Si_CR_MX_s22_zcau3_lag2 ≥ +0.124107, AIR ∈ [+20, +500) б.п. (FADE→SHORT, 120м до 17:10 МСК). TRUE 22d EX_ADJ30 vs 628: OV=11/36 REM=25(19d,11+) ALL +22.40 TR +17.6 OOS +29.5 w5 WR 70.0% PF 17.21 D=0.40 P0=0.9825 dr3=+9.2 lodo=+18.8 loto=+8.8 y3=True ttl=1:+4.3. CH 5m: A=89.8% corr=+0.8298 TP=8. Sizing (100% REUSE levy, na=0, 5/5): r2_sm_SV_Si_levy ≤ +0.45 (d=+12.67, P=1.0000, hi=25:+38.4, lo=11:-16.4, lodo=+10.68, ttl=2:+0.18, CH A=94.7% corr=+0.8914). Строго SHADOW 0/5.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
