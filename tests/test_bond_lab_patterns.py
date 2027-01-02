@@ -6541,3 +6541,735 @@ def test_bond_corp_same_issuer_g4_gap_absorb_long_detection_and_guards() -> None
     b_nc, r_nc, p_nc = _make_same_issuer_g4_gap_fixture(coupon_pct=None)
     assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, alias="РЖД 1Р-TEST", coupon_pct=None, peer_g4_by_date=p_nc) is None
 
+
+def _make_same_issuer_cmom60_disp_fixture(
+    *,
+    n_days: int = 30,
+    my_iss: str = "RZD",
+    my_cm: float = -1.20,
+    sib_cm: float = 0.20,
+    include_sib: bool = True,
+    cur_date_only_gap: bool = False,
+    green_absorb: bool = True,
+    last_yld: float = 17.0,
+    last_dur: float = 650.0,
+    last_val: float = 50_000_000.0,
+    coupon_pct: float | None = 15.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+) -> tuple[tuple[BondDailyBar, ...], tuple[DailyBar, ...], dict]:
+    from datetime import date as _date
+
+    base_d = _date(2026, 6, 1)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    peer_cm: dict[_date, dict[str, tuple[str, float]]] = {}
+    for i in range(n_days):
+        d = base_d + timedelta(days=i)
+        ts = datetime(d.year, d.month, d.day, 18, 0, tzinfo=UTC)
+        is_last = i == n_days - 1
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=98.0 if (not is_last or green_absorb) else 98.4,
+                high=98.5,
+                low=97.9,
+                close=98.4 if (not is_last or green_absorb) else 98.0,
+                volume=50_000.0,
+                value_rub=last_val if is_last else 50_000_000.0,
+                yield_close=last_yld if is_last else 17.0,
+                duration_days=last_dur if is_last else 650.0,
+                coupon_pct=coupon_pct,
+                days_to_maturity=700,
+            )
+        )
+        rg = 110.0 * (1.0 + (rgbi_last_drop_pct / 100.0 if is_last else 0.0))
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+
+        cm_here = my_cm if (not cur_date_only_gap or is_last) else sib_cm
+        pm: dict[str, tuple[str, float]] = {"RU000A10TEST": (my_iss, cm_here)}
+        if include_sib:
+            pm["RU000A10SIB1"] = (my_iss, sib_cm)
+            pm["RU000A10OTH1"] = ("GTLK", 5.50)  # different issuer must be ignored
+        peer_cm[d] = pm
+    return tuple(bars), tuple(rgbi), peer_cm
+
+
+def test_bond_corp_same_issuer_cmom60_disp_absorb_long_detection_and_guards() -> None:
+    sig = "bond_corp_same_issuer_cmom60_disp_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_same_issuer_cmom60_disp_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    # Negative tail (laggard) triggers
+    bars, rgbi, peer_cm = _make_same_issuer_cmom60_disp_fixture(my_cm=-1.20, sib_cm=0.20)
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST",
+        "RU000A10TEST_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="РЖД 1Р-TEST",
+        coupon_pct=15.0,
+        duration_days=650.0,
+        days_to_maturity=700,
+        peer_cmom60_by_date=peer_cm,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+    assert "отставание" in hits[0].confluence_reasons_ru[0]
+
+    # Positive tail (leader) also triggers (symmetric dispersion)
+    b_lead, r_lead, p_lead = _make_same_issuer_cmom60_disp_fixture(my_cm=1.50, sib_cm=0.20)
+    lead_hit = fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lead, rgbi_bars=r_lead, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_cmom60_by_date=p_lead)
+    assert lead_hit is not None and lead_hit.direction == "long"
+    assert "лидерство" in lead_hit.confluence_reasons_ru[0]
+
+    # Stagnant center (|gap| < 1.00) rejected
+    b_ctr, r_ctr, p_ctr = _make_same_issuer_cmom60_disp_fixture(my_cm=0.70, sib_cm=0.20)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ctr, rgbi_bars=r_ctr, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_cmom60_by_date=p_ctr) is None
+    # Fallback ISIN prefix bucket RU000A10 must NEVER be treated as same issuer
+    b_fb, r_fb, p_fb = _make_same_issuer_cmom60_disp_fixture(my_iss="RU000A10", my_cm=-1.20, sib_cm=0.20)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_fb, rgbi_bars=r_fb, alias="НЕИЗВ", coupon_pct=15.0, peer_cmom60_by_date=p_fb) is None
+    # Strictly causal lag at prev.ts.date() — gap only on last bar ignored
+    b_lag, r_lag, p_lag = _make_same_issuer_cmom60_disp_fixture(cur_date_only_gap=True)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lag, rgbi_bars=r_lag, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_cmom60_by_date=p_lag) is None
+    # Single bond of issuer (no sibling) rejected
+    b_ns, r_ns, p_ns = _make_same_issuer_cmom60_disp_fixture(include_sib=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ns, rgbi_bars=r_ns, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_cmom60_by_date=p_ns) is None
+    # Guards: missing peer_cmom60, non-absorption, wrong board, CNY, HY, dur, low val, RGBI drop/misalign, coupon None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="РЖД 1Р-TEST", coupon_pct=15.0) is None
+    b_red, r_red, p_red = _make_same_issuer_cmom60_disp_fixture(green_absorb=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_red, rgbi_bars=r_red, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_cmom60_by_date=p_red) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_cmom60_by_date=peer_cm) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="РЖД CNY", coupon_pct=15.0, peer_cmom60_by_date=peer_cm) is None
+    b_hy, r_hy, p_hy = _make_same_issuer_cmom60_disp_fixture(last_yld=22.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_hy, rgbi_bars=r_hy, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_cmom60_by_date=p_hy) is None
+    b_ld, r_ld, p_ld = _make_same_issuer_cmom60_disp_fixture(last_dur=1100.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ld, rgbi_bars=r_ld, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_cmom60_by_date=p_ld) is None
+    b_lv, r_lv, p_lv = _make_same_issuer_cmom60_disp_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lv, rgbi_bars=r_lv, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_cmom60_by_date=p_lv) is None
+    b_rg, r_rg, p_rg = _make_same_issuer_cmom60_disp_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_rg, rgbi_bars=r_rg, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_cmom60_by_date=p_rg) is None
+    b_ms, r_ms, p_ms = _make_same_issuer_cmom60_disp_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ms, rgbi_bars=r_ms, alias="РЖД 1Р-TEST", coupon_pct=15.0, peer_cmom60_by_date=p_ms) is None
+    b_nc, r_nc, p_nc = _make_same_issuer_cmom60_disp_fixture(coupon_pct=None)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, alias="РЖД 1Р-TEST", coupon_pct=None, peer_cmom60_by_date=p_nc) is None
+
+
+def _make_tkt_cv20_fixture(
+    *,
+    n_days: int = 25,
+    high_cv: bool = True,
+    cur_bar_only_spike: bool = False,
+    green_absorb: bool = True,
+    zero_trades_count: int = 0,
+    last_yld: float = 17.0,
+    last_dur: float = 650.0,
+    last_val: float = 50_000_000.0,
+    coupon_pct: float | None = 15.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+) -> tuple[tuple[BondDailyBar, ...], tuple[DailyBar, ...]]:
+    from datetime import date as _date
+
+    base_d = _date(2026, 6, 1)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    for i in range(n_days):
+        d = base_d + timedelta(days=i)
+        ts = datetime(d.year, d.month, d.day, 18, 0, tzinfo=UTC)
+        is_last = i == n_days - 1
+        # Ticket dispersion across bars[-21:-1]: mix of small odd-lots & huge institutional block
+        if is_last and cur_bar_only_spike:
+            nt = 1
+            val = 500_000_000.0
+        elif i < zero_trades_count:
+            nt = 0
+            val = 50_000_000.0
+        elif high_cv and not cur_bar_only_spike and i == n_days - 3:
+            nt = 2
+            val = 200_000_000.0  # ticket = 100M vs ~500k baseline -> CV >> 1.10
+        else:
+            nt = 100
+            val = last_val if is_last else 50_000_000.0
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=98.0 if (not is_last or green_absorb) else 98.4,
+                high=98.5,
+                low=97.9,
+                close=98.4 if (not is_last or green_absorb) else 98.0,
+                volume=50_000.0,
+                value_rub=val,
+                num_trades=nt,
+                yield_close=last_yld if is_last else 17.0,
+                duration_days=last_dur if is_last else 650.0,
+                coupon_pct=coupon_pct,
+                days_to_maturity=700,
+            )
+        )
+        rg = 110.0 * (1.0 + (rgbi_last_drop_pct / 100.0 if is_last else 0.0))
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_bond_corp_tkt_cv20_absorb_long_detection_and_guards() -> None:
+    sig = "bond_corp_tkt_cv20_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_tkt_cv20_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    # High CV (mixed blocks + odd-lots) triggers with zero peer/curve dependencies
+    bars, rgbi = _make_tkt_cv20_fixture(high_cv=True)
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST",
+        "RU000A10TEST_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="МГНТ БО 01",
+        coupon_pct=15.0,
+        duration_days=650.0,
+        days_to_maturity=700,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+    assert "CV=" in hits[0].confluence_reasons_ru[0]
+
+    # Uniform ticket size (low CV) rejected
+    b_lo, r_lo = _make_tkt_cv20_fixture(high_cv=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lo, rgbi_bars=r_lo, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    # Strictly causal bars[-21:-1]: spike only on current bar ignored
+    b_cur, r_cur = _make_tkt_cv20_fixture(cur_bar_only_spike=True)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_cur, rgbi_bars=r_cur, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    # Fewer than 12 valid ticket bars in bars[-21:-1] rejected
+    b_zt, r_zt = _make_tkt_cv20_fixture(zero_trades_count=15)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_zt, rgbi_bars=r_zt, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    # Guards: short bars, non-absorption, wrong board, CNY, HY, dur, low val, RGBI drop/misalign, coupon None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars[:20], rgbi_bars=rgbi, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    b_red, r_red = _make_tkt_cv20_fixture(green_absorb=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_red, rgbi_bars=r_red, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="МГНТ CNY", coupon_pct=15.0) is None
+    b_hy, r_hy = _make_tkt_cv20_fixture(last_yld=22.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_hy, rgbi_bars=r_hy, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    b_ld, r_ld = _make_tkt_cv20_fixture(last_dur=1100.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ld, rgbi_bars=r_ld, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    b_lv, r_lv = _make_tkt_cv20_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lv, rgbi_bars=r_lv, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    b_rg, r_rg = _make_tkt_cv20_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_rg, rgbi_bars=r_rg, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    b_ms, r_ms = _make_tkt_cv20_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ms, rgbi_bars=r_ms, alias="МГНТ БО 01", coupon_pct=15.0) is None
+    b_nc, r_nc = _make_tkt_cv20_fixture(coupon_pct=None)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, alias="МГНТ БО 01", coupon_pct=None) is None
+
+
+def _make_tkt_dn_disp20_fixture(
+    *,
+    high_dn_disp: bool = True,
+    up_only_spike: bool = False,
+    cur_bar_only_spike: bool = False,
+    green_last: bool = False,
+    few_down_days: bool = False,
+    last_yld: float = 17.0,
+    last_dur: float = 650.0,
+    last_val: float = 50_000_000.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    coupon_pct: float | None = 15.0,
+    n_days: int = 25,
+):
+    bars = []
+    rgbi = []
+    base = datetime(2026, 9, 1, tzinfo=UTC)
+    price = 99.0
+    for i in range(n_days):
+        ts = base + timedelta(days=i)
+        is_last = i == n_days - 1
+        # Alternate down/up bars in lagged window unless few_down_days requested
+        if is_last:
+            prev_close = price
+            close = price + (0.2 if green_last else -0.2)
+            op = prev_close if not green_last else price
+            nt = 2 if cur_bar_only_spike else 100
+            val = 200_000_000.0 if cur_bar_only_spike else last_val
+        elif few_down_days:
+            close = price + (0.05 if i != 5 else -0.05)
+            op = price
+            nt = 2 if i == 5 else 100
+            val = 200_000_000.0 if i == 5 else 50_000_000.0
+        else:
+            is_down = i % 2 == 1
+            close = price + (-0.1 if is_down else 0.1)
+            op = price
+            if high_dn_disp and not up_only_spike and not cur_bar_only_spike and is_down and i == n_days - 4:
+                nt = 2
+                val = 200_000_000.0  # large institutional block on red day
+            elif high_dn_disp and not up_only_spike and not cur_bar_only_spike and is_down and i == n_days - 6:
+                nt = 500
+                val = 40_000_000.0  # fragmented retail selling on red day -> high SD(ln ticket)
+            elif up_only_spike and (not is_down) and i == n_days - 3:
+                nt = 2
+                val = 200_000_000.0  # spike only on green day must NOT trigger
+            elif up_only_spike and (not is_down) and i == n_days - 5:
+                nt = 500
+                val = 40_000_000.0
+            else:
+                nt = 100
+                val = 50_000_000.0
+        price = close
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=op,
+                high=max(op, close) + 0.1,
+                low=min(op, close) - 0.1,
+                close=close,
+                volume=50_000.0,
+                value_rub=val,
+                num_trades=nt,
+                yield_close=last_yld if is_last else 17.0,
+                duration_days=last_dur if is_last else 650.0,
+                coupon_pct=coupon_pct,
+                days_to_maturity=700,
+            )
+        )
+        rg = 110.0 * (1.0 + (rgbi_last_drop_pct / 100.0 if is_last else 0.0))
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+    return tuple(bars), tuple(rgbi)
+
+
+def test_bond_corp_tkt_dn_disp20_long_detection_and_guards() -> None:
+    sig = "bond_corp_tkt_dn_disp20_long"
+    fn = bond_lab_patterns.detect_bond_corp_tkt_dn_disp20_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    # Triggers on red bar too (no absorption candle required) with zero curve/peer deps
+    bars, rgbi = _make_tkt_dn_disp20_fixture(high_dn_disp=True, green_last=False)
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST",
+        "RU000A10TEST_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="РЖД 1Р-54R",
+        coupon_pct=15.0,
+        duration_days=650.0,
+        days_to_maturity=700,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+    assert "SD(ln чек)=" in hits[0].confluence_reasons_ru[0]
+
+    # Uniform down-day tickets rejected
+    b_lo, r_lo = _make_tkt_dn_disp20_fixture(high_dn_disp=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lo, rgbi_bars=r_lo, alias="РЖД 1Р-54R", coupon_pct=15.0) is None
+    # Dispersion only on green days rejected
+    b_up, r_up = _make_tkt_dn_disp20_fixture(high_dn_disp=False, up_only_spike=True)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_up, rgbi_bars=r_up, alias="РЖД 1Р-54R", coupon_pct=15.0) is None
+    # Strictly causal bars[-21:-1]: spike only on current bar ignored
+    b_cur, r_cur = _make_tkt_dn_disp20_fixture(high_dn_disp=False, cur_bar_only_spike=True)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_cur, rgbi_bars=r_cur, alias="РЖД 1Р-54R", coupon_pct=15.0) is None
+    # Fewer than 4 down-day ticket observations rejected
+    b_fd, r_fd = _make_tkt_dn_disp20_fixture(few_down_days=True)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_fd, rgbi_bars=r_fd, alias="РЖД 1Р-54R", coupon_pct=15.0) is None
+    # Guards: short bars, wrong board, CNY, HY, dur, low val, RGBI drop/misalign, coupon None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars[:20], rgbi_bars=rgbi, alias="РЖД 1Р-54R", coupon_pct=15.0) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, alias="РЖД 1Р-54R", coupon_pct=15.0) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="РЖД CNY", coupon_pct=15.0) is None
+    b_hy, r_hy = _make_tkt_dn_disp20_fixture(last_yld=22.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_hy, rgbi_bars=r_hy, alias="РЖД 1Р-54R", coupon_pct=15.0) is None
+    b_ld, r_ld = _make_tkt_dn_disp20_fixture(last_dur=1100.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ld, rgbi_bars=r_ld, alias="РЖД 1Р-54R", coupon_pct=15.0) is None
+    b_lv, r_lv = _make_tkt_dn_disp20_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lv, rgbi_bars=r_lv, alias="РЖД 1Р-54R", coupon_pct=15.0) is None
+    b_rg, r_rg = _make_tkt_dn_disp20_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_rg, rgbi_bars=r_rg, alias="РЖД 1Р-54R", coupon_pct=15.0) is None
+    b_ms, r_ms = _make_tkt_dn_disp20_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ms, rgbi_bars=r_ms, alias="РЖД 1Р-54R", coupon_pct=15.0) is None
+    b_nc, r_nc = _make_tkt_dn_disp20_fixture(coupon_pct=None)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, alias="РЖД 1Р-54R", coupon_pct=None) is None
+
+
+def _make_g4_z_mad60_fixture(
+    *,
+    high_prev_g4: bool = True,
+    cur_bar_only_spike: bool = False,
+    green_last: bool = True,
+    last_yld: float = 16.5,
+    last_dur: float = 650.0,
+    last_val: float = 60_000_000.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    coupon_pct: float | None = 15.0,
+    n_bars: int = 65,
+    missing_peer_days: int = 0,
+) -> tuple[tuple[BondDailyBar, ...], tuple[DailyBar, ...], dict]:
+    start = datetime(2026, 8, 1, tzinfo=UTC)
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    peer_g4: dict = {}
+    for i in range(n_bars):
+        ts = start + timedelta(days=i)
+        is_last = i == n_bars - 1
+        is_prev = i == n_bars - 2
+        if is_last:
+            o, h, lo, c = (99.8, 100.3, 99.7, 100.2) if green_last else (100.2, 100.3, 99.9, 99.92)
+        else:
+            o, h, lo, c = 100.0, 100.2, 99.8, 100.0 + (0.05 if i % 2 == 0 else -0.05)
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=o,
+                high=h,
+                low=lo,
+                close=c,
+                volume=1000.0,
+                value_rub=last_val if is_last else 50_000_000.0,
+                yield_close=last_yld if is_last else 16.5,
+                duration_days=last_dur if is_last else 650.0,
+                coupon_pct=coupon_pct,
+                num_trades=100,
+            )
+        )
+        rg = 110.0 * (1.0 + (rgbi_last_drop_pct / 100.0 if is_last else 0.0))
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+        if i >= missing_peer_days:
+            # Oscillate around 2.00 +/- 0.10 so MAD is strictly positive
+            g_val = 2.00 + (0.10 if i % 2 == 0 else -0.10)
+            if is_prev and high_prev_g4:
+                g_val = 2.50
+            elif is_last and cur_bar_only_spike:
+                g_val = 3.20
+            peer_g4[ts.date()] = {"RU000A10TEST": ("RZD", g_val)}
+    return tuple(bars), tuple(rgbi), peer_g4
+
+
+def test_bond_corp_g4_z_mad60_absorb_long_detection_and_guards() -> None:
+    sig = "bond_corp_g4_z_mad60_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_g4_z_mad60_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, pg4 = _make_g4_z_mad60_fixture(high_prev_g4=True, green_last=True)
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST",
+        "RU000A10TEST_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="РЖД 1Р-54R",
+        coupon_pct=15.0,
+        duration_days=650.0,
+        days_to_maturity=700,
+        peer_g4_by_date=pg4,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+    assert "Z_MAD(60)" in hits[0].confluence_reasons_ru[0]
+
+    # Normal lagged G4 rejected
+    b_lo, r_lo, p_lo = _make_g4_z_mad60_fixture(high_prev_g4=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lo, rgbi_bars=r_lo, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_lo) is None
+    # Strictly causal bars[-61:-1]: spike only on current bar ignored
+    b_cur, r_cur, p_cur = _make_g4_z_mad60_fixture(high_prev_g4=False, cur_bar_only_spike=True)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_cur, rgbi_bars=r_cur, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_cur) is None
+    # Non-absorption red candle rejected
+    b_red, r_red, p_red = _make_g4_z_mad60_fixture(green_last=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_red, rgbi_bars=r_red, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_red) is None
+    # Insufficient peer_g4 history (<30 obs) rejected
+    b_mp, r_mp, p_mp = _make_g4_z_mad60_fixture(missing_peer_days=40)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_mp, rgbi_bars=r_mp, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_mp) is None
+    # Guards: short bars, missing peer_g4, wrong board, CNY, HY, dur, low val, RGBI drop/misalign, coupon None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars[:25], rgbi_bars=rgbi, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=pg4) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=None) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=pg4) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="РЖД CNY", coupon_pct=15.0, peer_g4_by_date=pg4) is None
+    b_hy, r_hy, p_hy = _make_g4_z_mad60_fixture(last_yld=22.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_hy, rgbi_bars=r_hy, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_hy) is None
+    b_ld, r_ld, p_ld = _make_g4_z_mad60_fixture(last_dur=1100.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ld, rgbi_bars=r_ld, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_ld) is None
+    b_lv, r_lv, p_lv = _make_g4_z_mad60_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lv, rgbi_bars=r_lv, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_lv) is None
+    b_rg, r_rg, p_rg = _make_g4_z_mad60_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_rg, rgbi_bars=r_rg, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_rg) is None
+    b_ms, r_ms, p_ms = _make_g4_z_mad60_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ms, rgbi_bars=r_ms, alias="РЖД 1Р-54R", coupon_pct=15.0, peer_g4_by_date=p_ms) is None
+    b_nc, r_nc, p_nc = _make_g4_z_mad60_fixture(coupon_pct=None)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, alias="РЖД 1Р-54R", coupon_pct=None, peer_g4_by_date=p_nc) is None
+
+
+def _make_g4_aroon_hi60_fixture(
+    *,
+    peak_offset_from_prev: int = 5,
+    cur_bar_only_peak: bool = False,
+    green_last: bool = True,
+    last_val: float = 55_000_000.0,
+    last_yld: float = 16.5,
+    last_dur: float = 650.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    missing_peer_days: int = 0,
+    coupon_pct: float | None = 15.0,
+    out_of_range_peak: bool = False,
+) -> tuple[tuple[BondDailyBar, ...], tuple[DailyBar, ...], dict]:
+    base_ts = datetime(2026, 9, 1, tzinfo=UTC)
+    n_bars = 65
+    bars: list[BondDailyBar] = []
+    rgbi: list[DailyBar] = []
+    peer_g4: dict = {}
+    for i in range(n_bars):
+        ts = base_ts + timedelta(days=i)
+        is_last = i == n_bars - 1
+        c = 98.0 + (0.01 * i)
+        if is_last:
+            o, h, l_, cl = (c - 0.15, c + 0.10, c - 0.20, c + 0.08) if green_last else (c + 0.20, c + 0.22, c - 0.20, c - 0.18)
+        else:
+            o, h, l_, cl = c - 0.05, c + 0.08, c - 0.08, c
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=o,
+                high=h,
+                low=l_,
+                close=cl,
+                volume=50000.0,
+                value_rub=last_val if is_last else 50_000_000.0,
+                yield_close=last_yld if is_last else 16.0,
+                duration_days=last_dur if is_last else 650.0,
+                coupon_pct=coupon_pct if is_last else 15.0,
+                num_trades=100,
+            )
+        )
+        rg = 110.0 * (1.0 + (rgbi_last_drop_pct / 100.0 if is_last else 0.0))
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rgbi.append(DailyBar(ts=rg_ts, open=rg, high=rg + 0.1, low=rg - 0.1, close=rg, volume=0.0))
+        if i >= missing_peer_days:
+            g_val = 2.00 + 0.002 * i
+            if i == (n_bars - 2 - peak_offset_from_prev):
+                g_val = 6.20 if out_of_range_peak else 3.10
+            elif is_last and cur_bar_only_peak:
+                g_val = 4.50
+            peer_g4[ts.date()] = {"RU000A10TEST": ("RZD", g_val)}
+    return tuple(bars), tuple(rgbi), peer_g4
+
+
+def test_bond_corp_g4_aroon_hi60_absorb_long_detection_and_guards() -> None:
+    sig = "bond_corp_g4_aroon_hi60_absorb_long"
+    fn = bond_lab_patterns.detect_bond_corp_g4_aroon_hi60_absorb_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, pg4 = _make_g4_aroon_hi60_fixture(peak_offset_from_prev=5, green_last=True)
+    cands = detect_bond_lab_candidates(
+        "RU000A10TEST",
+        "RU000A10TEST_TQCB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="РЖД 1Р-55R",
+        coupon_pct=15.0,
+        duration_days=650.0,
+        days_to_maturity=700,
+        peer_g4_by_date=pg4,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+    assert "Aroon60" in hits[0].confluence_reasons_ru[0]
+
+    # Stale peak (offset=40 > 0.30*59=17.7) rejected
+    b_old, r_old, p_old = _make_g4_aroon_hi60_fixture(peak_offset_from_prev=40)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_old, rgbi_bars=r_old, alias="РЖД 1Р-55R", coupon_pct=15.0, peer_g4_by_date=p_old) is None
+    # Strictly causal bars[-61:-1]: peak only on current bar ignored
+    b_cur, r_cur, p_cur = _make_g4_aroon_hi60_fixture(peak_offset_from_prev=40, cur_bar_only_peak=True)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_cur, rgbi_bars=r_cur, alias="РЖД 1Р-55R", coupon_pct=15.0, peer_g4_by_date=p_cur) is None
+    # Out-of-range spread (>5.5) ignored
+    b_oor, r_oor, p_oor = _make_g4_aroon_hi60_fixture(peak_offset_from_prev=5, out_of_range_peak=True)
+    # Remove any later peak effect by ensuring old peak at offset=40 stays stale -> test with offset=5 out_of_range & base slope flat
+    p_oor_flat = {d: {"RU000A10TEST": ("RZD", 6.20 if d == (datetime(2026, 9, 1, tzinfo=UTC) + timedelta(days=58)).date() else (2.20 if d == (datetime(2026, 9, 1, tzinfo=UTC) + timedelta(days=10)).date() else 2.00))} for d in p_oor}
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_oor, rgbi_bars=r_oor, alias="РЖД 1Р-55R", coupon_pct=15.0, peer_g4_by_date=p_oor_flat) is None
+    # Non-absorption red candle rejected
+    b_red, r_red, p_red = _make_g4_aroon_hi60_fixture(green_last=False)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_red, rgbi_bars=r_red, alias="РЖД 1Р-55R", coupon_pct=15.0, peer_g4_by_date=p_red) is None
+    # Insufficient peer_g4 history (<30 obs) rejected
+    b_mp, r_mp, p_mp = _make_g4_aroon_hi60_fixture(missing_peer_days=40)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_mp, rgbi_bars=r_mp, alias="РЖД 1Р-55R", coupon_pct=15.0, peer_g4_by_date=p_mp) is None
+    # Guards: short bars, missing peer_g4, wrong board, CNY, HY, dur, low val, RGBI drop/misalign, coupon None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars[:25], rgbi_bars=rgbi, alias="РЖД 1Р-55R", coupon_pct=15.0, peer_g4_by_date=pg4) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="РЖД 1Р-55R", coupon_pct=15.0, peer_g4_by_date=None) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, alias="РЖД 1Р-55R", coupon_pct=15.0, peer_g4_by_date=pg4) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", bars, rgbi_bars=rgbi, alias="РЖД CNY", coupon_pct=15.0, peer_g4_by_date=pg4) is None
+    b_hy, r_hy, p_hy = _make_g4_aroon_hi60_fixture(last_yld=22.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_hy, rgbi_bars=r_hy, alias="РЖД 1Р-55R", coupon_pct=15.0, peer_g4_by_date=p_hy) is None
+    b_ld, r_ld, p_ld = _make_g4_aroon_hi60_fixture(last_dur=1100.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ld, rgbi_bars=r_ld, alias="РЖД 1Р-55R", coupon_pct=15.0, peer_g4_by_date=p_ld) is None
+    b_lv, r_lv, p_lv = _make_g4_aroon_hi60_fixture(last_val=30_000_000.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_lv, rgbi_bars=r_lv, alias="РЖД 1Р-55R", coupon_pct=15.0, peer_g4_by_date=p_lv) is None
+    b_rg, r_rg, p_rg = _make_g4_aroon_hi60_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_rg, rgbi_bars=r_rg, alias="РЖД 1Р-55R", coupon_pct=15.0, peer_g4_by_date=p_rg) is None
+    b_ms, r_ms, p_ms = _make_g4_aroon_hi60_fixture(shift_last_rgbi_days=1)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_ms, rgbi_bars=r_ms, alias="РЖД 1Р-55R", coupon_pct=15.0, peer_g4_by_date=p_ms) is None
+    b_nc, r_nc, p_nc = _make_g4_aroon_hi60_fixture(coupon_pct=None)
+    assert fn("RU000A10TEST", "RU000A10TEST_TQCB", b_nc, rgbi_bars=r_nc, alias="РЖД 1Р-55R", coupon_pct=None, peer_g4_by_date=p_nc) is None
+
+
+def _make_ns4_vwas_fixture(
+    *,
+    prev_bump_yld: float = 0.25,
+    cur_bar_only_bump: bool = False,
+    last_val: float = 80_000_000.0,
+    last_dur: float = 650.0,
+    last_yld: float | None = None,
+    coupon_pct: float | None = 11.0,
+    rgbi_last_drop_pct: float = 0.0,
+    shift_last_rgbi_days: int = 0,
+    missing_curve_days: int = 0,
+    weight_tilt_recent: bool = False,
+):
+    n = 48
+    start = datetime(2026, 9, 1, tzinfo=UTC)
+    bars = []
+    rgbi = []
+    ofz_curve: dict = {}
+    # Fixed curve grid with exact NS4 fit (flat 14.0% + 0.0*cpn)
+    curve_tks = [
+        ("SU26207RMFS9", 300.0, 8.15),
+        ("SU26212RMFS9", 450.0, 7.05),
+        ("SU26224RMFS4", 700.0, 6.90),
+        ("SU26232RMFS7", 900.0, 6.00),
+        ("SU26236RMFS8", 1100.0, 5.70),
+        ("SU26237RMFS6", 1400.0, 6.70),
+        ("SU26242RMFS6", 1700.0, 9.00),
+        ("SU26243RMFS4", 2000.0, 9.80),
+        ("SU26247RMFS5", 2300.0, 12.25),
+        ("SU26248RMFS3", 2600.0, 12.25),
+    ]
+    ofz_coupons = {tc: cpn for tc, _, cpn in curve_tks}
+    ofz_coupons["SU26299RMFS1"] = 11.0
+
+    for i in range(n):
+        ts = start + timedelta(days=i)
+        dt = ts.date()
+        is_last = i == n - 1
+        is_prev = i == n - 2
+        yld = 14.0
+        if is_prev and not cur_bar_only_bump:
+            yld = 14.0 + prev_bump_yld
+        elif is_last and cur_bar_only_bump:
+            yld = 14.0 + prev_bump_yld
+        if is_last and last_yld is not None:
+            yld = last_yld
+        dur = last_dur if is_last else 650.0
+        val = last_val if is_last else (900_000_000.0 if (weight_tilt_recent and is_prev) else 60_000_000.0)
+        bars.append(
+            BondDailyBar(
+                ts=ts,
+                open=90.0,
+                high=90.3,
+                low=89.7,
+                close=89.9 if is_last else 90.0,  # red bar allowed (NA mode)
+                volume=100.0,
+                value_rub=val,
+                num_trades=120,
+                yield_close=yld,
+                duration_days=dur,
+                coupon_pct=coupon_pct,
+            )
+        )
+        rg_ts = ts + timedelta(days=shift_last_rgbi_days if is_last else 0)
+        rg_close = 110.0 * (1.0 + rgbi_last_drop_pct / 100.0) if is_last else 110.0
+        rgbi.append(DailyBar(ts=rg_ts, open=rg_close, high=rg_close, low=rg_close, close=rg_close, volume=1.0))
+        if i >= missing_curve_days:
+            ofz_curve[dt] = tuple((tc, d, 14.0) for tc, d, _ in curve_tks)
+    return bars, rgbi, ofz_curve, ofz_coupons
+
+
+def test_bond_ofz_ns4_vwas_dev20_s1100_long_detection_and_guards() -> None:
+    sig = "bond_ofz_ns4_vwas_dev20_s1100_long"
+    fn = bond_lab_patterns.detect_bond_ofz_ns4_vwas_dev20_s1100_long
+    assert sig in bond_lab_patterns.BOND_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in bond_lab_patterns.BOND_SIGNAL_LABELS_RU
+    assert fn in bond_lab_patterns.BOND_LAB_DETECTORS
+
+    bars, rgbi, curve, cpns = _make_ns4_vwas_fixture(prev_bump_yld=0.25)
+    cands = detect_bond_lab_candidates(
+        "SU26299RMFS1",
+        "SU26299RMFS1_TQOB",
+        bars,
+        rgbi_bars=rgbi,
+        alias="ОФЗ 26299",
+        coupon_pct=11.0,
+        duration_days=650.0,
+        days_to_maturity=700,
+        ofz_curve_by_date=curve,
+        ofz_coupons=cpns,
+    )
+    hits = [c for c in cands if c.signal_type == sig]
+    assert len(hits) == 1
+    assert hits[0].direction == "long"
+    assert hits[0].holding_window_ru == "5–20 торг. дн."
+    assert hits[0].confluence_score == 4
+    assert hits[0].stop_price < hits[0].entry_mid < hits[0].tp1_price < hits[0].tp2_price
+    assert "VWAS" in hits[0].confluence_reasons_ru[0]
+
+    # Below threshold rejected
+    b_lo, r_lo, c_lo, p_lo = _make_ns4_vwas_fixture(prev_bump_yld=0.05)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_lo, rgbi_bars=r_lo, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=c_lo, ofz_coupons=p_lo) is None
+    # Strictly causal bars[-21:-1]: bump only on current bar ignored
+    b_cur, r_cur, c_cur, p_cur = _make_ns4_vwas_fixture(prev_bump_yld=0.25, cur_bar_only_bump=True)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_cur, rgbi_bars=r_cur, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=c_cur, ofz_coupons=p_cur) is None
+    # Volume weighting tilts VWAS up toward prev bar -> dev shrinks below +0.10 -> rejected
+    b_vw, r_vw, c_vw, p_vw = _make_ns4_vwas_fixture(prev_bump_yld=0.15, weight_tilt_recent=True)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_vw, rgbi_bars=r_vw, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=c_vw, ofz_coupons=p_vw) is None
+    # Insufficient curve history (<10 valid obs) rejected
+    b_mc, r_mc, c_mc, p_mc = _make_ns4_vwas_fixture(missing_curve_days=42)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_mc, rgbi_bars=r_mc, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=c_mc, ofz_coupons=p_mc) is None
+    # Guards: short bars, missing curve/coupons, wrong board, non-SU26, CNY, dur>1100, low val, RGBI drop/misalign, coupon None
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", bars[:30], rgbi_bars=rgbi, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=curve, ofz_coupons=cpns) is None
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=None, ofz_coupons=cpns) is None
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=curve, ofz_coupons=None) is None
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQCB", bars, rgbi_bars=rgbi, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=curve, ofz_coupons=cpns) is None
+    assert fn("RU000A10TEST", "RU000A10TEST_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=curve, ofz_coupons=cpns) is None
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", bars, rgbi_bars=rgbi, alias="ОФЗ CNY", coupon_pct=11.0, ofz_curve_by_date=curve, ofz_coupons=cpns) is None
+    b_ld, r_ld, c_ld, p_ld = _make_ns4_vwas_fixture(last_dur=1300.0)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_ld, rgbi_bars=r_ld, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=c_ld, ofz_coupons=p_ld) is None
+    b_lv, r_lv, c_lv, p_lv = _make_ns4_vwas_fixture(last_val=30_000_000.0)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_lv, rgbi_bars=r_lv, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=c_lv, ofz_coupons=p_lv) is None
+    b_rg, r_rg, c_rg, p_rg = _make_ns4_vwas_fixture(rgbi_last_drop_pct=-5.0)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_rg, rgbi_bars=r_rg, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=c_rg, ofz_coupons=p_rg) is None
+    b_ms, r_ms, c_ms, p_ms = _make_ns4_vwas_fixture(shift_last_rgbi_days=1)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_ms, rgbi_bars=r_ms, alias="ОФЗ 26299", coupon_pct=11.0, ofz_curve_by_date=c_ms, ofz_coupons=p_ms) is None
+    b_nc, r_nc, c_nc, p_nc = _make_ns4_vwas_fixture(coupon_pct=None)
+    assert fn("SU26299RMFS1", "SU26299RMFS1_TQOB", b_nc, rgbi_bars=r_nc, alias="ОФЗ 26299", coupon_pct=None, ofz_curve_by_date=c_nc, ofz_coupons=p_nc) is None
+
+
+
+
+

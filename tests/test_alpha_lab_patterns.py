@@ -999,6 +999,149 @@ def test_alpha_lab_labels_and_playbooks_registered() -> None:
             "pdfhv25_fsv_mcjac83506_nofx4_1030_airdn45_cont_short",
             "r2flv25_fmx_ewbnkt217_all6_1410_airup45_cont_long",
             "pdfhv25_fsv_hlwebd415_nofx4_1740_airup45_cont_long",
+            "pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long",
+            "pdefbnk_fri_hlmeix1905_nofx4_1300_airdn45_cont_short",
+            "pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short",
+            "r2svcr_hdiv125_hb115_eq_1600_resup100_fade_short",
+            "pddom7_fsi_ddcor031_lb85_eq_1400_resup100_fade_short",
+            "r2ehv60_rwpfdz006_nofx4_1040_airdn45_cont_long",
+            "r2ehv60_mcspbw028_nofx4_1230_airup45_fade_short",
+            "r2ehv60_gcwpent081_nofx4_1500_airup45_cont_long",
+            "r2fhv25_fgd_mcsplohi810_all6_1020_airup45_fade_short",
+            "pdsvmx_levy65_all6_1520_airdn45_fade_short",
+            "pdmetfx_levy76_nofx4_1610_airdn45_fade_short",
+            "pdgdsv_hdiv75_nofx4_1520_airdn45_fade_short",
+            "pdoilsi_hdiv134_nofx4_1050_airdn45_cont_long",
+            "pdhoilmet_zarea26_eq_1500_resup100_cont_long",
+            "r2svcr_hdiv129_eq_1500_resup100_cont_long",
+            "pdgdsv_levy46_eq_1600_resdn100_cont_long",
+            "pdbnkdom_levy58_all6_1040_airup45_fade_short",
+            "pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short",
+            "r2svmx_copu03_eq_1700_resup100_fade_short",
+            "r2mxri_hwr2164_nofx4_1240_airup45_cont_long",
+            "pdmetfx_zlin28_nofx4_1020_airdn35_cont_long",
+            "r2svmx_hwr2245_nofx4_1310_airdn35_fade_short",
+            "pdhbnkmet_zhrgap046_nofx4_1420_airup35_cont_long",
+            "pdhoilmet_zcoc256_nofx4_1550_airdn45_fade_short",
+            "r2metidx_zst2178_nofx4_1520_airdn45_fade_short",
+            "pdmetfx_zcgf112_nofx4_1140_airdn35_fade_short",
+            "r2gdmx_zoccsgn027_eq_1500_resup100_cont_long",
+            "pdmxri_zrads394_eq_1600_resdn75_fade_long",
+            "r2svmx_zradwsq66_nofx4_1550_airup45_cont_long",
+            "pdmetidx_zst2182_nofx4_1410_airdn45_fade_short",
+            "r2gdsi_zhrco465_nofx4_1540_airup45_cont_long",
+            "r2gdsv_zdivc256_nofx4_1640_airup45_fade_short",
+            "pdhdomsi_zlgds314_eq_1600_resdn75_fade_long",
+            "pdhmetsv_zmnc2sq02_nofx4_1020_airdn35_fade_long",
+            "r2metidx_ztrix35_nofx4_1440_airup45_fade_short",
+            "pdhbnkdom_zcows18_nofx4_1230_airdn45_fade_short",
+            "pdgdsi_zcop4_nofx4_1410_airdn45_fade_short",
+            "pdmxrisi_zskw3x77_nofx4_1140_airup45_fade_short",
+            "r2gdricr_zrng3s111_nofx4_1440_airdn45_fade_short",
+            "pdmxri_ztrix53_nofx4_1110_airdn45_fade_long",
+            "r2gdmx_zmnc2sq43_nofx4_1210_airdn45_fade_short",
+            "pdmetfx_zrads345_nofx4_1640_airdn45_fade_long",
+            "pdgdsvcr_zl3c222_nofx4_1020_airdn35_fade_long",
+            "pdgdsvsi_zpcovx18_nofx4_1440_airup35_cont_long",
+            "pdmetidx_zck31t02_nofx4_1640_airup45_fade_short",
+            "pdgdsv_zck31c264_eq_1600_resdn75_fade_long",
+            "r2gdcrmx_zph3c221_nofx4_1330_airup45_fade_short",
+            "pdsicr_zck53tc106_eq_1200_resup100_fade_short",
+            "pdsicrmx_zmeddc22_nofx4_1540_airdn45_fade_short",
+            "pdgdcrmx_zrbf3s04_nofx4_1440_airup35_cont_long",
+            "pdsicrgd_zpcovc20_nofx4_1240_airup45_fade_short",
+            "pdsicr_zllsym10_eq_1400_resup100_fade_short",
+            "pdmif_zpcovc4q10_eq_1600_resdn100_fade_long",
+            "pdmxricr_zt3pc504_nofx4_1520_airdn45_fade_short",
+            "pdgdsvsi_zpcov2r20_nofx4_1440_airup35_cont_long",
+            "pdgdsvmx_zmeddc20_nofx4_1620_airdn45_fade_long",
+            "pdgdmxsi_zrng3c238_nofx4_1130_airup45_fade_short",
+            "pdmxrisi_zdcau3r04_nofx4_1200_airup35_fade_short",
+            "pdmif_zsc3s604_nofx4_1540_airdn45_fade_short",
+            "pdidxfx_zck31x85_nofx4_1040_airdn35_fade_short",
+            "pdsvcr_zllsym12_nofx4_1440_airup45_cont_long",
+            "pdgdsi_zmxs301_eq_1600_resdn75_fade_long",
+            "pdgdmxsi_zpcovc3q14_nofx4_1040_airdn35_fade_short",
+            "pdmif_zpcovs4r09_nofx4_1140_airup45_fade_short",
+            "r2sicrmx_zashd3r17_nofx4_1230_airup45_fade_short",
+            "pdgdsvcr_zpcovs6r17_nofx4_1440_airup35_cont_long",
+            "r2svmxsi_zpcovs5r11_nofx4_1510_airdn35_fade_short",
+            "pdmxsi_zxlcp323_nofx4_1120_airdn45_fade_long",
+            "r2gdsv_zxlch324_nofx4_1510_airup45_cont_long",
+            "pdmxsi_zthc2h12_nofx4_1540_airdn45_fade_short",
+            "r2mxrisi_zpcovs4r11_nofx4_1450_airup35_cont_long",
+            "pdmxricr_zpcovc3q16_nofx4_1610_airdn45_fade_long",
+            "pdgdsv_zsgp2qc16_nofx4_1150_airdn45_fade_short",
+            "r2gdmx_zsgp2q516_nofx4_1530_airup45_fade_short",
+            "pdgdsi_zxl2smq516_nofx4_1530_airdn45_fade_short",
+            "pdgdsvsi_zmpcq516_nofx4_1450_airdn35_fade_short",
+            "pdgdmx_zsgp2qh16_nofx4_1040_airup45_fade_short",
+            "pdgdsvsi_zl3c2sq11_nofx4_1020_airdn35_fade_long",
+            "pdgdsv_zsw2q518_nofx4_1050_airdn45_fade_long",
+            "pdmxsi_zsw2q518_nofx4_1150_airdn45_fade_short",
+            "pdgdcrmx_zsgm3ch18_nofx4_1240_airdn35_fade_short",
+            "pdgdmxsi_zsgp3q518_nofx4_1540_airdn45_fade_short",
+            "pdgdmxsi_zpcovc3q15_nofx4_1050_airdn35_fade_short",
+            "pdmxri_zsgp2q517_nofx4_1130_airup45_fade_short",
+            "pdhmbgd_zsgp3x19_nofx4_1340_airdn45_cont_short",
+            "pdgdsv_zsw2x19_fx2_1030_airup20_fade_short",
+            "pdhomb_zsfp3q19_fx2_1130_airup30_cont_long",
+            "pdmif_zrng3q517_fx2_1300_airup20_cont_long",
+            "pdsvmxs_zsp3s414_fx2_1630_airdn20_cont_short",
+            "pdmif_zsgp3x20_fx2_1430_airup20_cont_long",
+            "pdhomb_zsw3e19_fx2_1020_airdn15_cont_short",
+            "pdgdsvcr_zsw3s719_nofx4_1720_airup35_fade_short",
+            "pdmxrisi_zsfp3ch19_fx2_1600_airup15_fade_short",
+            "pdhods_zsgm3x19_fx2_1500_airup30_fade_short",
+            "pdgdsi_zck53t12_fx2_1200_airup15_cont_long",
+            "pdsvmxsi_zslc3x20_idx2_1200_airup35_cont_long",
+            "r2svmx_zsw2x20_fx2_1530_airdn15_cont_short",
+            "pdgdsvcr_zrng3q517_fx2_1300_airdn20_fade_long",
+            "pdhobm_zsfp3ch19_fx2_1230_airup30_cont_long",
+            "pdsvmx_cll1_fx2_1530_airup20_fade_short",
+            "pdif_zmn9_fx2_1050_airup30_fade_short",
+            "pdsvmxsi_zrng310_fx2_1020_airdn15_cont_short",
+            "pdsicrmx_zcp3l22_fx2_1050_airup30_fade_short",
+            "pdhods_zcp3l22_fx2_1600_airdn20_cont_short",
+            "pdgdmx_ddcor_fx2_1600_airup20_fade_short",
+            "r2gdricr_zw3l22_fx2_1640_airdn20_cont_short",
+            "pdsicrmx_zcu3l22_fx2_1510_airup20_fade_short",
+            "r2mxricr_zsp3lg1_fx2_1210_airdn20_fade_long",
+            "pdmetifx_zsm3ct3_fx2_1610_airup30_cont_long",
+            "pdhobm_zsgprl_fx2_1400_airdn30_fade_long",
+            "r2mxrigd_zsilct4_fx2_1640_airdn30_cont_short",
+            "pdhobm_zsilbw_fx2_1100_airup15_fade_short",
+            "pdhoms_zsm3la_fx2_1540_airdn15_cont_short",
+            "r2gdmxsi_zw3rd2_fx2_1340_airdn15_fade_long",
+            "pdsvcrmx_zw3rd2_fx2_1420_airup20_cont_long",
+            "pdgdricr_zsgpw5_fx2_1710_airup30_cont_long",
+            "pdgdmxsi_zsgpw5_fx2_1010_airdn15_cont_short",
+            "pdgdsvsi_zsm3r3_fx2_1610_airdn20_cont_short",
+            "pdgdricr_zcp3rk_fx2_1650_airdn20_cont_short",
+            "pdsicrmx_zw3rd2_fx2_1010_airup15_fade_short",
+            "pdgdsvcr_zc2hr2_fx2_1420_airup20_cont_long",
+            "pdmxrisi_zspw9_fx2_1640_airup15_cont_long",
+            "pdsicrgd_zc2hr2_fx2_1530_airdn15_cont_short",
+            "pdmxrigd_zsm3la_fx2_1640_airdn20_cont_short",
+            "r2gdsvcr_zsgpd5_gdsv_1400_airdn20_fade_long",
+            "r2metifx_zsm3dp4_gdsv_1700_airdn30_fade_long",
+            "pdgdcrmx_zspm35_gdsv_1700_airup30_fade_short",
+            "pdsicrmx_zsgm35_mxri_1330_airup20_fade_short",
+            "r2mxrigd_zsm3hd4_gdsv_1230_airup20_cont_long",
+            "r2gdsvsi_zsm3se_gdsv_1520_airup45_fade_short",
+            "r2gdrisi_zsgpfc4_gdsv_1600_airup20_fade_short",
+            "pdgdricr_zslmk2_gdsv_1500_airdn20_cont_short",
+            "pdsicrgd_zsgpfc4_mxri_1600_airup30_cont_long",
+            "pdgdsvsi_zslmk2_mxri_1600_airdn20_cont_short",
+            "r2metifx_zwmga23_all6_1330_airdn45_cont_long",
+            "pdgdcrmx_zspst2_gdsv_1040_airdn20_cont_short",
+            "r2svmxsi_zcpk3_gdsv_1250_airup45_cont_long",
+            "r2svcrmx_zspst2_gdsv_1520_airup20_fade_short",
+            "pdgdcrmx_zsgst2_gdsv_1340_airup30_fade_short",
+            "r2gdcrmx_zsgpkb8_gdsv_1600_airdn20_fade_long",
+            "pdgdricr_zslmk3_mxri_1700_airup30_cont_long",
+            "r2svcrmx_zslmk3_mxri_1520_airdn30_cont_short",
+            "r2sicrmx_zsm3hd4_mxri_1300_airup45_fade_short",
             "okx_moex_basis_z_mr_long",
             "okx_moex_basis_z_mr_short",
             "okx_moex_fast_basis_rsj_long",
@@ -17899,7 +18042,7 @@ def test_iter137_cs5em_hjcmn_and_zero_drop_sizings() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     assert evaluate_pdefdom_fsi_cs5em13_hb115_eq_1100_resup100_cont_long_universe({}) == []
     assert evaluate_r2efbnk_fsi_hjcmn200_hb115_eq_1100_resdn100_cont_short_universe({}) == []
 
@@ -17994,7 +18137,7 @@ def test_iter138_lacmn_aduem_and_sizings_298_300() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     assert evaluate_r2fsv_med_lacmn34_allb_eq_1400_resup100_cont_long_universe({}) == []
     assert evaluate_pdefbnk_fcr_lacmn34_hb115_eq_1400_resdn100_cont_short_universe({}) == []
 
@@ -18086,7 +18229,7 @@ def test_iter139_at2rm_p3rc_e6irm_e4iem_and_sizings_contract() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     assert evaluate_r2efmet_fsv_at2rm13_hb115_eq_1300_resup100_cont_long_universe({}) == []
     assert evaluate_r2fhv25_fgd_p3rc24_allb_eq_1600_resdn100_cont_short_universe({}) == []
     assert evaluate_pdebnk_met_e6irm225_hb115_eq_1600_resdn100_cont_short_universe({}) == []
@@ -18179,7 +18322,7 @@ def test_iter140_p4evr_e5re2_and_sizings_contract() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     assert evaluate_r2efmet_fcr_p4evr165_lb85_eq_1400_resdn100_cont_short_universe({}) == []
     assert evaluate_pdfsi_med_e5re2184_1214_eq_1400_resup100_fade_short_universe({}) == []
 
@@ -18271,7 +18414,7 @@ def test_iter141_lsker_e5re2_and_six_na0_sizings() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     assert evaluate_pdefbnk_fsi_lsker140_hb115_eq_1300_resdn100_cont_short_universe({}) == []
     assert evaluate_pdefmet_fri_lsker140_all6_1730_airup45_fade_short_universe({}) == []
     assert evaluate_r2ebnkmet_e5re2184_1316_allb_eq_1600_resup100_cont_long_universe({}) == []
@@ -18376,7 +18519,7 @@ def test_iter142_bs6uv_bs9ul_hvmul_omgul_scnru_sizings_and_si_upper() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     # AST regression: zero non-default lowercase "Si" literals inside _front_day_ret_and_p10_by_root callers
     src = Path(alp.__file__).read_text()
@@ -18508,7 +18651,7 @@ def test_iter143_patterns_sizing_and_helpers() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     assert evaluate_pdefdid_en2uc186_allb_eq_1600_resdn100_cont_short_universe({}) == []
     assert evaluate_pdfmxmed_omgul824_nofx4_1500_airdn45_cont_short_universe({}) == []
@@ -18594,7 +18737,7 @@ def test_iter144_new_patterns_and_zero_unwired_evaluators() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     assert evaluate_pdfmxri_fx_ac1e8152_allb_eq_1300_resdn100_fade_long_universe({}) == []
     assert evaluate_r2fhvlv_rwktz170_nofx4_1500_airup45_cont_long_universe({}) == []
@@ -18698,7 +18841,7 @@ def test_iter145_new_patterns_and_helpers() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     assert evaluate_r2fmx_med_rutkb138_allb_eq_1600_resup100_fade_short_universe({}) == []
     assert evaluate_r2fmxri_met_pkoc2219_hb115_eq_1200_resdn100_cont_short_universe({}) == []
@@ -18783,7 +18926,7 @@ def test_iter146_new_patterns_and_guards() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     assert evaluate_pdefbnk_fcr_emgca096_allb_eq_1600_resdn100_fade_long_universe({}) == []
     assert evaluate_r2efdid_cslm4068_allb_eq_1600_resup100_fade_short_universe({}) == []
@@ -18862,7 +19005,7 @@ def test_alpha_lab_iter147_four_new_detectors_and_primitives() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     assert evaluate_pdef_oil_fmx_gccxt067_hb115_eq_1200_resup100_fade_short_universe({}) == []
     assert evaluate_r2efdom_fri_gccxt067_allb_eq_1600_resdn100_cont_short_universe({}) == []
@@ -18945,7 +19088,7 @@ def test_iter148_csatk_pdkat_rwtkt_and_sizing() -> None:
         assert sig in SIGNAL_PLAYBOOKS
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
         assert signal_type_label_ru(sig) != sig
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     assert evaluate_r2fri_med_csatk055_allb_eq_1100_resup100_fade_short_universe({}) == []
     assert evaluate_r2fsv_med_pdkat285_all6_1500_airup45_cont_long_universe({}) == []
@@ -19021,7 +19164,7 @@ def test_iter149_rujsd_miqad_and_sizings() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19092,7 +19235,7 @@ def test_iter150_rww1s_miw1s_ruwt2_and_sizings() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19167,7 +19310,7 @@ def test_alpha_lab_iter151_mcptt_hlcgf_ewcgf_pdtdv_and_sizing() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19239,7 +19382,7 @@ def test_alpha_lab_iter152_wmcgf_ewdcv_mcmpl_and_sizing() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19308,7 +19451,7 @@ def test_iter153_hlecr_ewplm_ruhbd_patterns_and_guards() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19374,7 +19517,7 @@ def test_iter154_sqhe4_rudc2_and_sizings_registration_and_guards() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19438,7 +19581,7 @@ def test_iter155_hfsjp_ewht2_and_sizings_registration_and_guards() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19499,7 +19642,7 @@ def test_iter156_gcwhc_wmgr2_hlpz2_ddcgf_and_sizings_registration_and_guards() -
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19567,7 +19710,7 @@ def test_iter157_rus2d_gcwhc_wmks7_ddep1_and_sizings_registration_and_guards() -
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19637,7 +19780,7 @@ def test_iter158_rwwa3_rww1e_wmwa3_wmep1_ddjs2_and_sizings_363_366() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19717,7 +19860,7 @@ def test_iter159_ewfm4_arep2_eww1e_pdwa3_gcfm2_and_sizings_367_371() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19789,7 +19932,7 @@ def test_iter160_wmep5_gcef7_and_6_sizings_registered() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19865,7 +20008,7 @@ def test_iter161_p160_p161_6_detectors_and_3_sizings_registered() -> None:
         assert signal_type_label_ru(sig) != sig
         entry = SIGNAL_PLAYBOOKS[sig]
         assert entry[0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -19940,7 +20083,7 @@ def test_iter162_probe162_detectors_sizings_and_sector_min_bounds() -> None:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(sig) != sig
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -20028,7 +20171,7 @@ def test_iter163_probe162_163_detectors_and_5_na0_sizings() -> None:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(sig) != sig
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -20103,7 +20246,7 @@ def test_iter164_probe162_163_164_detectors_and_389_392_sizings() -> None:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(sig) != sig
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -20183,7 +20326,7 @@ def test_iter165_probe162_165_detectors_and_394_397_sizings() -> None:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(sig) != sig
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -20263,7 +20406,7 @@ def test_iter166_probe162_166_detectors_and_398_403_sizings() -> None:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(sig) != sig
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -20343,7 +20486,7 @@ def test_iter167_probe164_167_detectors_and_404_409_sizings() -> None:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(sig) != sig
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -20421,7 +20564,7 @@ def test_iter168_probe166_168_detectors_and_410_415_sizings() -> None:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(sig) != sig
         assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
 
     flat = {600 + 10 * i: 0.0 for i in range(20)}
     swing = {600 + 10 * i: 45.0 * math.sin(i * 0.65) + 3.0 * i + 12.0 * math.cos(i * 1.1) for i in range(20)}
@@ -20488,7 +20631,7 @@ def test_iter169_wmsm3_ewbsa_ewkl1_pdkl2_ddht2_and_cbr_guard() -> None:
         "r2eoil_dom_ewkl115_nofx4_1630_airdn45_cont_short",
         "pdfmet_fx_pdkl210_allb_eq_1500_resup100_cont_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for s in new_sigs:
         assert s in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(s) != s
@@ -20556,7 +20699,7 @@ def test_iter170_mcdp2_mcchlr4_ewlgr6_ddgpd1_ewdp2_ewhahn1_rucs1_and_cbr_guard()
         "r2ebnk_met_ewdp214_nofx4_1730_airdn45_cont_short",
         "r2eoil_met_ewhahn115_lb85_eq_1200_resdn100_fade_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for s in new_sigs:
         assert s in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(s) != s
@@ -20635,7 +20778,7 @@ def test_iter171_patterns_registered_finite_and_cbr_excluded() -> None:
         "r2efbnk_fsi_ewst013_hb115_eq_1400_resup100_fade_short",
         "r2efmet_fmx_mckmrs13_lb85_eq_1600_resdn100_cont_short",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert signal_type_label_ru(st) != st
@@ -20715,7 +20858,7 @@ def test_iter172_six_new_orthogonal_detectors_and_sizings() -> None:
         "pdefbnk_fri_wmbur13_hb115_eq_1400_resup100_fade_short",
         "r2efoil_fsv_rwst015_hb115_eq_1100_resup100_cont_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -20797,7 +20940,7 @@ def test_iter173_six_new_orthogonal_detectors_and_sizings() -> None:
         "r2fri_med_rwjac412_nofx4_1530_airup45_fade_short",
         "r2flv25_fsi_hlst014_hb115_eq_1300_resup100_cont_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -20883,7 +21026,7 @@ def test_iter174_six_new_and_three_sizings() -> None:
         "r2eoil_met_gcnaray413_all6_1630_airup45_fade_short",
         "r2efdom_fmx_mcbern516_all6_1530_airup45_cont_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -20964,7 +21107,7 @@ def test_iter175_four_detectors_and_sizings() -> None:
         "pdfhv25_fcr_gckelvr109_allb_eq_1300_resdn100_fade_long",
         "pdfgd_med_wmdgm217_nofx4_1130_airdn45_fade_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -21051,7 +21194,7 @@ def test_iter176_seven_detectors_and_sizings() -> None:
         "r2efdom_fri_wmmlf115_nofx4_1400_airup45_fade_short",
         "r2eoil_met_mcdick215_nofx4_1330_airdn45_fade_short",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -21143,7 +21286,7 @@ def test_iter177_shadow_patterns_and_helpers() -> None:
         "r2eoildm_ewclaus212_all6_1700_airup45_cont_long",
         "r2ehvlv_hfkraw608_nofx4_1410_airdn45_fade_short",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -21223,7 +21366,7 @@ def test_iter178_shadow_patterns_and_helpers() -> None:
         "r2efdom_fmx_ewzern6214_nofx4_1410_airdn45_fade_short",
         "r2flv25_fcr_wmkelbei09_all6_1700_airup45_fade_short",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -21296,7 +21439,7 @@ def test_iter179_rwdick2_hfdebye2_ewclaus3_hfjacz06_and_sizings() -> None:
         "pdemet_dom_ewclaus313_all6_1600_airdn45_cont_short",
         "pdflv25_fcr_hfjacz0612_all6_1330_airdn45_fade_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -21375,7 +21518,7 @@ def test_iter180_pdcosint_mcangr3_wmlomms2_rwgeg804_ewchebu8_and_sizings() -> No
         "pdehvlv_rwgeg80410_nofx4_1600_airup45_fade_short",
         "r2ebkdm_ewchebu810_nofx4_1030_airdn45_fade_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -21452,7 +21595,7 @@ def test_iter181_alpha_lab_patterns_and_sizings() -> None:
         "r2fri_med_ddairybd11_nofx4_1130_airup45_cont_long",
         "r2efoil_fmx_mcbessk214_all6_1500_airdn45_fade_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for st in new_types:
         assert st in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert st in _SIGNAL_TYPE_RU
@@ -21582,7 +21725,7 @@ def test_iter183_hfpellq5_rwburr12_ewkraw8_ewellipz_and_sizing_helpers() -> None
     from tinvest_signal_engine.domain.recent_signals_view import _SIGNAL_TYPE_RU
     from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
 
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     new_sigs = (
         "r2fmetfx_hfpellq509_all6_1300_airdn45_fade_long",
         "r2fmxmed_rwburr1216_nofx4_1700_airup45_cont_long",
@@ -21659,7 +21802,7 @@ def test_iter184_mclg5_rkdag_mckelvk2_pdchar11_and_sizing_helpers() -> None:
         "r2efbnk_fri_mckelvk208_all6_1410_airup45_cont_long",
         "pdefbnk_fmx_pdchar1106_all6_1530_airup45_fade_short",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for sig in sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in SIGNAL_PLAYBOOKS
@@ -21731,7 +21874,7 @@ def test_iter185_gcluc13_ewjacz06_ddzern12_ddalag12_and_sizing_helpers() -> None
         "r2efmet_fcr_ddzern1211_nofx4_1410_airup45_fade_short",
         "r2flv25_fmx_ddalag1204_nofx4_1430_airdn45_fade_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for sig in sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in SIGNAL_PLAYBOOKS
@@ -21804,7 +21947,7 @@ def test_iter186_ddluc15_hlmeix12_ewmeix12_ewkelvk1_and_sizing_helpers() -> None
         "r2efoil_fgd_ewmeix1214_nofx4_1400_airdn45_cont_short",
         "r2efmed_ewkelvk115_all6_1700_airup45_cont_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for sig in sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in SIGNAL_PLAYBOOKS
@@ -21876,7 +22019,7 @@ def test_iter187_ddkraw10_hlzern15_ddlegp12_pdlegp10_and_sizing_helpers() -> Non
         "pdflv25_fcr_ddlegp1210_nofx4_1230_airup45_cont_long",
         "r2efmet_fmx_pdlegp1009_nofx4_1300_airup45_fade_short",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for sig in sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in SIGNAL_PLAYBOOKS
@@ -21947,7 +22090,7 @@ def test_iter188_ewdgm2_ewdaw_pdbessy0_rwgumb2_and_sizing_helpers() -> None:
         "pdefmed_pdbessy012_nofx4_1330_airup45_cont_long",
         "r2fsi_med_rwgumb215_nofx4_1800_airup45_fade_short",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for sig in sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in SIGNAL_PLAYBOOKS
@@ -22020,7 +22163,7 @@ def test_iter189_hlpoll7_mcscor1_pdkl1_mcclaus3_and_sizing_helpers() -> None:
         "r2fsi_med_pdkl113_nofx4_1700_airdn45_fade_short",
         "pdefmet_fmx_mcclaus313_hb115_eq_1700_resup100_cont_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for sig in sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in SIGNAL_PLAYBOOKS
@@ -22089,7 +22232,7 @@ def test_iter190_wmalag93_mcjac835_ewbnkt2_hlwebd4_and_sizings() -> None:
         "r2flv25_fmx_ewbnkt217_all6_1410_airup45_cont_long",
         "pdfhv25_fsv_hlwebd415_nofx4_1740_airup45_cont_long",
     )
-    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 526
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
     for sig in sigs:
         assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
         assert sig in SIGNAL_PLAYBOOKS
@@ -22149,6 +22292,2476 @@ def test_iter191_wmef8_and_sizing_smoke() -> None:
         assert val is not None and math.isfinite(val)
     assert _wmef8_from_rets({600 + 10 * i: 0.0 for i in range(18)}) is None
     assert _wmef8_from_rets({600 + 10 * i: float(i) for i in range(5)}) is None
+
+
+def test_iter192_mcellip13_detector() -> None:
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _mcellip13_from_rets,
+        evaluate_pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    sig = "pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long"
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SIGNAL_PLAYBOOKS
+    assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+    assert signal_type_label_ru(sig) != sig
+
+    series = {600 + 10 * i: 25.0 * math.sin(i * 0.65) + 4.0 * i for i in range(20)}
+    val = _mcellip13_from_rets(series)
+    assert val is not None and math.isfinite(val)
+    assert _mcellip13_from_rets({600 + 10 * i: 0.0 for i in range(18)}) is None
+    assert _mcellip13_from_rets({600 + 10 * i: float(i) for i in range(5)}) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    uni: dict[str, list[TradeBar5m]] = {
+        f"{root}H7_SPBFUT": [
+            _bar(cur_d, 9 + i, 55, 100.0 + 0.5 * math.cos(i * (0.9 + 0.07 * idx)))
+            for i in range(9)
+        ]
+        for idx, root in enumerate(("GD", "SV", "MX", "RI", "SI", "CR"))
+    }
+    cbr = frozenset({cur_d.isoformat()})
+    assert evaluate_pdeoil_dom_mcellip1312_nofx4_1730_airdn45_fade_long_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+
+
+def test_iter193_hlmeix19_and_mcellip13_sizing() -> None:
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _hlmeix19_from_rets,
+        _mckmrs_from_rets,
+        evaluate_pdefbnk_fri_hlmeix1905_nofx4_1300_airdn45_cont_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    sig = "pdefbnk_fri_hlmeix1905_nofx4_1300_airdn45_cont_short"
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SIGNAL_PLAYBOOKS
+    assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+    assert signal_type_label_ru(sig) != sig
+
+    series = {600 + 10 * i: 25.0 * math.sin(i * 0.65) + 4.0 * i for i in range(20)}
+    for fn in (_hlmeix19_from_rets, _mckmrs_from_rets):
+        val = fn(series)
+        assert val is not None and math.isfinite(val)
+    assert _hlmeix19_from_rets({600 + 10 * i: 0.0 for i in range(18)}) is None
+    assert _hlmeix19_from_rets({600 + 10 * i: float(i) for i in range(5)}) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    uni: dict[str, list[TradeBar5m]] = {
+        f"{root}H7_SPBFUT": [
+            _bar(cur_d, 9 + i, 55, 100.0 + 0.5 * math.cos(i * (0.9 + 0.07 * idx)))
+            for i in range(9)
+        ]
+        for idx, root in enumerate(("GD", "SV", "MX", "RI", "SI", "CR"))
+    }
+    cbr = frozenset({cur_d.isoformat()})
+    assert evaluate_pdefbnk_fri_hlmeix1905_nofx4_1300_airdn45_cont_short_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+
+
+def test_iter195_gchurz67_and_528_mcwrigh16_sizing() -> None:
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _gchurz67_from_rets,
+        _mcwrigh16_from_rets,
+        evaluate_pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    sig = "pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short"
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SIGNAL_PLAYBOOKS
+    assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+    assert signal_type_label_ru(sig) != sig
+
+    series = {600 + 10 * i: 25.0 * math.sin(i * 0.65) + 4.0 * i for i in range(20)}
+    for fn in (_gchurz67_from_rets, _mcwrigh16_from_rets):
+        val = fn(series)
+        assert val is not None and math.isfinite(val)
+    assert _gchurz67_from_rets({600 + 10 * i: 0.0 for i in range(18)}) is None
+    assert _mcwrigh16_from_rets({600 + 10 * i: 0.0 for i in range(18)}) is None
+    assert _gchurz67_from_rets({600 + 10 * i: float(i) for i in range(5)}) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    uni: dict[str, list[TradeBar5m]] = {
+        f"{root}H7_SPBFUT": [
+            _bar(cur_d, 9 + i, 55, 100.0 + 0.5 * math.cos(i * (0.9 + 0.07 * idx)))
+            for i in range(9)
+        ]
+        for idx, root in enumerate(("GD", "SV", "MX", "RI", "SI", "CR"))
+    }
+    cbr = frozenset({cur_d.isoformat()})
+    assert evaluate_pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+
+
+def test_iter196_529_rwgeg804_sizing() -> None:
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _rwgeg804_from_rets,
+        evaluate_pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short_universe,
+    )
+
+    sig = "pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short"
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+
+    series = {600 + 10 * i: 25.0 * math.sin(i * 0.65) + 4.0 * i for i in range(20)}
+    val = _rwgeg804_from_rets(series)
+    assert val is not None and math.isfinite(val)
+    assert _rwgeg804_from_rets({600 + 10 * i: 0.0 for i in range(18)}) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    uni: dict[str, list[TradeBar5m]] = {
+        f"{root}H7_SPBFUT": [
+            _bar(cur_d, 9 + i, 55, 100.0 + 0.5 * math.cos(i * (0.9 + 0.07 * idx)))
+            for i in range(9)
+        ]
+        for idx, root in enumerate(("GD", "SV", "MX", "RI", "SI", "CR"))
+    }
+    cbr = frozenset({cur_d.isoformat()})
+    assert evaluate_pdfsv_med_gchurz6705_nofx4_1230_airdn45_cont_short_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+
+
+def test_iter197_smooth_ll_530_531() -> None:
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _pair_ddcor_from_rets_197,
+        _pair_hdiv_from_rets_197,
+        evaluate_pddom7_fsi_ddcor031_lb85_eq_1400_resup100_fade_short_universe,
+        evaluate_r2svcr_hdiv125_hb115_eq_1600_resup100_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import _SIGNAL_TYPE_RU
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    s530 = "r2svcr_hdiv125_hb115_eq_1600_resup100_fade_short"
+    s531 = "pddom7_fsi_ddcor031_lb85_eq_1400_resup100_fade_short"
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig in (s530, s531):
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in _SIGNAL_TYPE_RU
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+
+    ser_a = {600 + 10 * i: 20.0 * math.sin(i * 0.4) + 3.0 * i for i in range(24)}
+    ser_b = {600 + 10 * i: -15.0 * math.sin(i * 0.4) - 2.0 * i for i in range(24)}
+    hv = _pair_hdiv_from_rets_197(ser_a, ser_b, min_bars=10, max_em=960)
+    assert hv is not None and math.isfinite(hv)
+    # Positive affine invariance: z-normalization removes scale & offset shifts.
+    ser_a_scaled = {k: 3.5 * v + 17.0 for k, v in ser_a.items()}
+    hv_scaled = _pair_hdiv_from_rets_197(ser_a_scaled, ser_b, min_bars=10, max_em=960)
+    assert hv_scaled is not None and abs(hv_scaled - hv) < 1e-12
+    assert _pair_hdiv_from_rets_197({600 + 10 * i: 0.0 for i in range(15)}, ser_b) is None
+
+    hr_a = {600 + 60 * i: 30.0 * math.cos(i * 0.7) - 5.0 * i for i in range(9)}
+    hr_b = {600 + 60 * i: 25.0 * math.cos(i * 0.7) - 4.0 * i for i in range(9)}
+    dc = _pair_ddcor_from_rets_197(hr_a, hr_b, min_bars=6, max_em=1080)
+    assert dc is not None and math.isfinite(dc) and dc > 0.99
+    assert _pair_ddcor_from_rets_197({600 + 60 * i: 5.0 for i in range(9)}, hr_b) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    uni: dict[str, list[TradeBar5m]] = {
+        "SVH7_SPBFUT": [_bar(cur_d, 10 + i // 6, (i % 6) * 10, 100.0 + i * 0.2) for i in range(36)],
+        "CRH7_SPBFUT": [_bar(cur_d, 10 + i // 6, (i % 6) * 10, 100.0 - i * 0.2) for i in range(36)],
+        "SBER_TQBR": [_bar(cur_d, 13, 55, 100.0), _bar(cur_d, 15, 55, 103.0)],
+    }
+    cbr = frozenset({cur_d.isoformat()})
+    assert evaluate_r2svcr_hdiv125_hb115_eq_1600_resup100_fade_short_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+    assert evaluate_pddom7_fsi_ddcor031_lb85_eq_1400_resup100_fade_short_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+
+
+def test_iter198_probe197_empty_532_535_and_sizing() -> None:
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _gcwpent_from_rets_198,
+        _mcspbw_from_rets_198,
+        _mcsplohi_from_rets_198,
+        _rwpfdz_from_rets_198,
+        evaluate_r2ehv60_gcwpent081_nofx4_1500_airup45_cont_long_universe,
+        evaluate_r2ehv60_mcspbw028_nofx4_1230_airup45_fade_short_universe,
+        evaluate_r2ehv60_rwpfdz006_nofx4_1040_airdn45_cont_long_universe,
+        evaluate_r2fhv25_fgd_mcsplohi810_all6_1020_airup45_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import _SIGNAL_TYPE_RU
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    new_sigs = (
+        "r2ehv60_rwpfdz006_nofx4_1040_airdn45_cont_long",
+        "r2ehv60_mcspbw028_nofx4_1230_airup45_fade_short",
+        "r2ehv60_gcwpent081_nofx4_1500_airup45_cont_long",
+        "r2fhv25_fgd_mcsplohi810_all6_1020_airup45_fade_short",
+    )
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in _SIGNAL_TYPE_RU
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+
+    ser = {600 + 10 * i: 25.0 * math.sin(i * 0.6) + 2.5 * i for i in range(20)}
+    for fn in (
+        _rwpfdz_from_rets_198,
+        _mcspbw_from_rets_198,
+        _mcsplohi_from_rets_198,
+        _gcwpent_from_rets_198,
+    ):
+        val = fn(ser, 8)
+        assert val is not None and math.isfinite(val)
+        assert fn({600 + 10 * i: 1.0 for i in range(20)}, 8) is None
+        assert fn({600 + 10 * i: float(i * 5) for i in range(5)}, 8) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 10, 35, 99.0)],
+        "RIH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 10, 35, 100.5)],
+    }
+    assert evaluate_r2ehv60_rwpfdz006_nofx4_1040_airdn45_cont_long_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+    assert evaluate_r2ehv60_mcspbw028_nofx4_1230_airup45_fade_short_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+    assert evaluate_r2ehv60_gcwpent081_nofx4_1500_airup45_cont_long_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+    assert evaluate_r2fhv25_fgd_mcsplohi810_all6_1020_airup45_fade_short_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+
+
+def test_iter199_smooth_ll_empty_forts_536_539_and_sizing() -> None:
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _pair_hdiv_hourly_199,
+        _pair_levy_from_rets_199,
+        _pair_s3ll_from_rets_199,
+        evaluate_pdgdsv_hdiv75_nofx4_1520_airdn45_fade_short_universe,
+        evaluate_pdmetfx_levy76_nofx4_1610_airdn45_fade_short_universe,
+        evaluate_pdoilsi_hdiv134_nofx4_1050_airdn45_cont_long_universe,
+        evaluate_pdsvmx_levy65_all6_1520_airdn45_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import _SIGNAL_TYPE_RU
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    new_sigs = (
+        "pdsvmx_levy65_all6_1520_airdn45_fade_short",
+        "pdmetfx_levy76_nofx4_1610_airdn45_fade_short",
+        "pdgdsv_hdiv75_nofx4_1520_airdn45_fade_short",
+        "pdoilsi_hdiv134_nofx4_1050_airdn45_cont_long",
+    )
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in _SIGNAL_TYPE_RU
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+
+    ser_a = {600 + 10 * i: 20.0 * math.sin(i * 0.45) + 3.0 * i for i in range(18)}
+    ser_b = {600 + 10 * i: 20.0 * math.sin(i * 0.45 - 0.7) + 2.0 * i for i in range(18)}
+    lv = _pair_levy_from_rets_199(ser_a, ser_b, min_bars=12, max_em=1110, step_mod=10)
+    assert lv is not None and math.isfinite(lv) and abs(lv) > 0.0
+    assert _pair_levy_from_rets_199({600 + 10 * i: 0.0 for i in range(15)}, ser_b) is None
+
+    hr_a = {600 + 60 * i: 30.0 * math.sin(i * 0.55) + 4.0 * i for i in range(10)}
+    hr_b = {600 + 60 * i: 25.0 * math.sin(i * 0.55 - 0.6) + 2.0 * i for i in range(10)}
+    hd = _pair_hdiv_hourly_199(hr_a, hr_b, min_bars=6, max_em=1080)
+    assert hd is not None and math.isfinite(hd)
+    s3 = _pair_s3ll_from_rets_199(hr_a, hr_b, min_bars=9, max_em=1080, step_mod=60)
+    assert s3 is not None and math.isfinite(s3)
+    assert _pair_s3ll_from_rets_199({600 + 60 * i: 1.0 for i in range(9)}, hr_b) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 10, 45, 99.0)],
+        "RIH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 10, 45, 100.5)],
+    }
+    assert evaluate_pdsvmx_levy65_all6_1520_airdn45_fade_short_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+    assert evaluate_pdmetfx_levy76_nofx4_1610_airdn45_fade_short_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+    assert evaluate_pdgdsv_hdiv75_nofx4_1520_airdn45_fade_short_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+    assert evaluate_pdoilsi_hdiv134_nofx4_1050_airdn45_cont_long_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+
+
+def test_iter200_smooth_ll_and_sizings() -> None:
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_ddcor_10m_200,
+        _pair_zarea_from_rets_200,
+        evaluate_pdbnkdom_levy58_all6_1040_airup45_fade_short_universe,
+        evaluate_pdgdsv_levy46_eq_1600_resdn100_cont_long_universe,
+        evaluate_pdhoilmet_zarea26_eq_1500_resup100_cont_long_universe,
+        evaluate_r2svcr_hdiv129_eq_1500_resup100_cont_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    new_sigs = (
+        "pdhoilmet_zarea26_eq_1500_resup100_cont_long",
+        "r2svcr_hdiv129_eq_1500_resup100_cont_long",
+        "pdgdsv_levy46_eq_1600_resdn100_cont_long",
+        "pdbnkdom_levy58_all6_1040_airup45_fade_short",
+    )
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+
+    hr_a = {600 + 60 * i: 20.0 * math.sin(i * 0.6) + 3.0 * i for i in range(10)}
+    hr_b = {600 + 60 * i: 25.0 * math.sin(i * 0.55 - 0.6) + 2.0 * i for i in range(10)}
+    za = _pair_zarea_from_rets_200(hr_a, hr_b, min_bars=6, max_em=1080, step_mod=60)
+    assert za is not None and math.isfinite(za)
+    assert _pair_zarea_from_rets_200({600 + 60 * i: 1.0 for i in range(8)}, hr_b) is None
+
+    s10_a = {600 + 10 * i: 15.0 * math.sin(i * 0.35) + 0.5 * i for i in range(20)}
+    s10_b = {600 + 10 * i: 18.0 * math.sin(i * 0.35 - 0.4) + 0.2 * i for i in range(20)}
+    dc = _pair_ddcor_10m_200(s10_a, s10_b, min_bars=10, max_em=920)
+    assert dc is not None and math.isfinite(dc) and -1.0 <= dc <= 1.0
+    assert _pair_ddcor_10m_200({600 + 10 * i: 1.0 for i in range(12)}, s10_b) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 10, 35, 101.0)],
+        "SBER_TQBR": [_bar(cur_d, 13, 0, 100.0), _bar(cur_d, 14, 55, 102.0)],
+    }
+    assert evaluate_pdhoilmet_zarea26_eq_1500_resup100_cont_long_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+    assert evaluate_r2svcr_hdiv129_eq_1500_resup100_cont_long_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+    assert evaluate_pdgdsv_levy46_eq_1600_resdn100_cont_long_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+    assert evaluate_pdbnkdom_levy58_all6_1040_airup45_fade_short_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+
+
+def test_iter201_pdhoilmet_1040_and_sizing_540_541_543() -> None:
+    """Verify Iter 201 #544 registration, labels, catalog, reused helpers, and CBR guard."""
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_ddcor_10m_200,
+        _pair_hdiv_hourly_199,
+        _pair_zarea_from_rets_200,
+        evaluate_pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    sig = "pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short"
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SIGNAL_PLAYBOOKS
+    assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+    assert signal_type_label_ru(sig) != sig
+
+    hr_a = {600 + 60 * i: 20.0 * math.sin(i * 0.6) + 3.0 * i for i in range(10)}
+    hr_b = {600 + 60 * i: 25.0 * math.sin(i * 0.55 - 0.6) + 2.0 * i for i in range(10)}
+    za = _pair_zarea_from_rets_200(hr_a, hr_b, min_bars=6, max_em=1080, step_mod=60)
+    hd = _pair_hdiv_hourly_199(hr_a, hr_b, min_bars=6, max_em=1080)
+    dc = _pair_ddcor_10m_200(hr_a, hr_b, min_bars=6, max_em=1080, step_mod=60)
+    assert za is not None and math.isfinite(za)
+    assert hd is not None and math.isfinite(hd)
+    assert dc is not None and math.isfinite(dc) and -1.0 <= dc <= 1.0
+    assert _pair_ddcor_10m_200({600 + 60 * i: 1.0 for i in range(8)}, hr_b, min_bars=6, max_em=1080, step_mod=60) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 10, 35, 99.0)],
+    }
+    assert evaluate_pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+
+
+def test_iter202_r2svmx_copu_1700_and_sizing_542() -> None:
+    """Verify Iter 202 #545 registration, labels, catalog, copu helper, and CBR guard."""
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_copu_from_rets_202,
+        evaluate_pdgdsv_levy46_eq_1600_resdn100_cont_long_universe,
+        evaluate_r2svmx_copu03_eq_1700_resup100_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    sig = "r2svmx_copu03_eq_1700_resup100_fade_short"
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SIGNAL_PLAYBOOKS
+    assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+    assert signal_type_label_ru(sig) != sig
+
+    s10_a = {600 + 10 * i: 15.0 * math.sin(i * 0.35) + 0.5 * i for i in range(20)}
+    s10_b = {600 + 10 * i: 18.0 * math.sin(i * 0.35 - 0.5) + 0.2 * i for i in range(20)}
+    cp10 = _pair_copu_from_rets_202(s10_a, s10_b, min_bars=10, max_em=1020, step_mod=10)
+    assert cp10 is not None and math.isfinite(cp10) and -1.0 <= cp10 <= 1.0
+    assert _pair_copu_from_rets_202({600 + 10 * i: 1.0 for i in range(12)}, s10_b) is None
+
+    hr_a = {600 + 60 * i: 20.0 * math.sin(i * 0.6) + 3.0 * i for i in range(10)}
+    hr_b = {600 + 60 * i: 25.0 * math.sin(i * 0.55 - 0.6) + 2.0 * i for i in range(10)}
+    cp60 = _pair_copu_from_rets_202(hr_a, hr_b, min_bars=6, max_em=1080, step_mod=60)
+    assert cp60 is not None and math.isfinite(cp60) and -1.0 <= cp60 <= 1.0
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "SBER_TQBR": [_bar(cur_d, 15, 0, 100.0), _bar(cur_d, 16, 55, 102.0)],
+    }
+    assert evaluate_r2svmx_copu03_eq_1700_resup100_fade_short_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+    assert evaluate_pdgdsv_levy46_eq_1600_resdn100_cont_long_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+
+
+def test_iter203_r2mxri_hwr2_1240_and_sizing_544() -> None:
+    """Verify Iter 203 #546 registration, labels, catalog, hwr2/dctp helpers, and CBR guard."""
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_dctp_from_rets_203,
+        _pair_hwr2_from_rets_203,
+        evaluate_pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short_universe,
+        evaluate_r2mxri_hwr2164_nofx4_1240_airup45_cont_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    sig = "r2mxri_hwr2164_nofx4_1240_airup45_cont_long"
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SIGNAL_PLAYBOOKS
+    assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+    assert "hwr2" in signal_type_label_ru(sig).lower()
+
+    s10_a = {600 + 10 * i: 20.0 * math.sin(i * 0.35) + 2.0 * i for i in range(18)}
+    s10_b = {600 + 10 * i: 18.0 * math.sin(i * 0.85) + 0.2 * i for i in range(18)}
+    hw = _pair_hwr2_from_rets_203(s10_a, s10_b, min_bars=10, max_em=760, step_mod=10)
+    assert hw is not None and math.isfinite(hw)
+    assert _pair_hwr2_from_rets_203({600 + 10 * i: 1.0 for i in range(12)}, s10_b) is None
+
+    hr_a = {600 + 60 * i: 20.0 * math.sin(i * 0.6) + 3.0 * i for i in range(10)}
+    hr_b = {600 + 60 * i: 25.0 * math.sin(i * 0.55 - 0.6) + 2.0 * i for i in range(10)}
+    dp = _pair_dctp_from_rets_203(hr_a, hr_b, min_bars=6, max_em=1080, step_mod=60)
+    assert dp is not None and math.isfinite(dp)
+    assert _pair_dctp_from_rets_203({600 + 60 * i: 1.0 for i in range(8)}, hr_b) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 11, 0, 100.0), _bar(cur_d, 12, 35, 101.0)],
+    }
+    assert evaluate_r2mxri_hwr2164_nofx4_1240_airup45_cont_long_universe(
+        uni, cbr_key_rate_dates=cbr
+    ) == []
+    assert evaluate_pdhoilmet_zarea26_nofx4_1040_airdn45_fade_short_universe(
+        uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0
+    ) == []
+
+
+def test_alpha_lab_iter204_smooth5b_and_hwr2_and_sizing() -> None:
+    """Verify Iter 204 #547/#548 registration, labels, catalog, SMOOTH5b helpers, and CBR guard."""
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_zcrv_from_rets_204,
+        _pair_zlin_from_rets_204,
+        _pair_zrng_from_rets_204,
+        evaluate_pdmetfx_zlin28_nofx4_1020_airdn35_cont_long_universe,
+        evaluate_r2mxri_hwr2164_nofx4_1240_airup45_cont_long_universe,
+        evaluate_r2svmx_copu03_eq_1700_resup100_fade_short_universe,
+        evaluate_r2svmx_hwr2245_nofx4_1310_airdn35_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig, tok in (
+        ("pdmetfx_zlin28_nofx4_1020_airdn35_cont_long", "zlin"),
+        ("r2svmx_hwr2245_nofx4_1310_airdn35_fade_short", "hwr2"),
+    ):
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert tok in signal_type_label_ru(sig).lower()
+
+    s10_a = {600 + 10 * i: 20.0 * math.sin(i * 0.35) + 2.0 * i for i in range(18)}
+    s10_b = {600 + 10 * i: 18.0 * math.cos(i * 0.45) - 1.0 * i for i in range(18)}
+    for fn, mb, me in (
+        (_pair_zlin_from_rets_204, 12, 1110),
+        (_pair_zcrv_from_rets_204, 10, 760),
+        (_pair_zrng_from_rets_204, 10, 1020),
+    ):
+        val = fn(s10_a, s10_b, min_bars=mb, max_em=me, step_mod=10)
+        assert val is not None and math.isfinite(val)
+        assert fn({600 + 10 * i: 1.0 for i in range(14)}, s10_b, min_bars=mb, max_em=me, step_mod=10) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 10, 15, 99.0)],
+    }
+    assert evaluate_pdmetfx_zlin28_nofx4_1020_airdn35_cont_long_universe(
+        uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0
+    ) == []
+    assert evaluate_r2svmx_hwr2245_nofx4_1310_airdn35_fade_short_universe(
+        uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0
+    ) == []
+    assert evaluate_r2mxri_hwr2164_nofx4_1240_airup45_cont_long_universe(
+        uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0
+    ) == []
+    assert evaluate_r2svmx_copu03_eq_1700_resup100_fade_short_universe(
+        uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0
+    ) == []
+
+
+def test_alpha_lab_iter205_smooth6_zhrgap_and_sizing() -> None:
+    """Verify Iter 205 #549 registration, labels, catalog, SMOOTH6 zhrgap helper, and CBR guard."""
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_zhrgap_from_rets_205,
+        evaluate_pdhbnkmet_zhrgap046_nofx4_1420_airup35_cont_long_universe,
+        evaluate_pdmetfx_zlin28_nofx4_1020_airdn35_cont_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    sig = "pdhbnkmet_zhrgap046_nofx4_1420_airup35_cont_long"
+    assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+    assert sig in SIGNAL_PLAYBOOKS
+    assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+    assert "zhrgap" in signal_type_label_ru(sig).lower()
+
+    hr_a = {600 + 60 * i: 25.0 * math.sin(i * 0.7) + 3.0 * i for i in range(9)}
+    hr_b = {600 + 60 * i: 20.0 * math.cos(i * 0.5) - 2.0 * i for i in range(9)}
+    val = _pair_zhrgap_from_rets_205(hr_a, hr_b, min_bars=6, max_em=1080, step_mod=60)
+    assert val is not None and math.isfinite(val)
+    assert abs(_pair_zhrgap_from_rets_205(hr_a, hr_a, min_bars=6, max_em=1080, step_mod=60) or 0.0) < 1e-12
+    assert _pair_zhrgap_from_rets_205({600 + 60 * i: 1.0 for i in range(9)}, hr_b) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 12, 0, 100.0), _bar(cur_d, 14, 15, 101.0)],
+    }
+    assert evaluate_pdhbnkmet_zhrgap046_nofx4_1420_airup35_cont_long_universe(
+        uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0
+    ) == []
+    assert evaluate_pdmetfx_zlin28_nofx4_1020_airdn35_cont_long_universe(
+        uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0
+    ) == []
+
+
+def test_alpha_lab_iter206_smooth67_and_sizing() -> None:
+    """Verify Iter 206 #550..#553 registration, labels, catalog, SMOOTH6/7 helpers, and CBR guard."""
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_zcgf_from_rets_206,
+        _pair_zco_c2_from_rets_206,
+        _pair_zocc_sgn_from_rets_206,
+        _pair_zst_21_from_rets_206,
+        evaluate_pdhoilmet_zcoc256_nofx4_1550_airdn45_fade_short_universe,
+        evaluate_pdmetfx_zcgf112_nofx4_1140_airdn35_fade_short_universe,
+        evaluate_pdoilsi_hdiv134_nofx4_1050_airdn45_cont_long_universe,
+        evaluate_r2ehv60_gcwpent081_nofx4_1500_airup45_cont_long_universe,
+        evaluate_r2gdmx_zoccsgn027_eq_1500_resup100_cont_long_universe,
+        evaluate_r2metidx_zst2178_nofx4_1520_airdn45_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    sigs = {
+        "pdhoilmet_zcoc256_nofx4_1550_airdn45_fade_short": "zco_c2",
+        "r2metidx_zst2178_nofx4_1520_airdn45_fade_short": "zst_21",
+        "pdmetfx_zcgf112_nofx4_1140_airdn35_fade_short": "zcgf",
+        "r2gdmx_zoccsgn027_eq_1500_resup100_cont_long": "zocc_sgn",
+    }
+    for sig, tok in sigs.items():
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert tok in signal_type_label_ru(sig).lower()
+
+    hr_a = {600 + 10 * i: 25.0 * math.sin(i * 0.4) + 2.0 * i for i in range(18)}
+    hr_b = {600 + 10 * i: 20.0 * math.cos(i * 0.3) - 1.5 * i for i in range(18)}
+    for fn in (
+        _pair_zco_c2_from_rets_206,
+        _pair_zst_21_from_rets_206,
+        _pair_zcgf_from_rets_206,
+        _pair_zocc_sgn_from_rets_206,
+    ):
+        v = fn(hr_a, hr_b, min_bars=10, max_em=900, step_mod=10)
+        assert v is not None and math.isfinite(v)
+    assert abs(_pair_zst_21_from_rets_206(hr_a, hr_a, min_bars=10, max_em=900, step_mod=10) or 0.0) < 1e-12
+    assert abs(_pair_zcgf_from_rets_206(hr_a, hr_a, min_bars=10, max_em=900, step_mod=10) or 0.0) < 1e-12
+    assert abs(_pair_zocc_sgn_from_rets_206(hr_a, hr_a, min_bars=10, max_em=900, step_mod=10) or 0.0) < 1e-12
+    assert _pair_zco_c2_from_rets_206({600 + 10 * i: 1.0 for i in range(18)}, hr_b, min_bars=10, max_em=900, step_mod=10) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 13, 0, 100.0), _bar(cur_d, 15, 45, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdhoilmet_zcoc256_nofx4_1550_airdn45_fade_short_universe,
+        evaluate_r2metidx_zst2178_nofx4_1520_airdn45_fade_short_universe,
+        evaluate_pdmetfx_zcgf112_nofx4_1140_airdn35_fade_short_universe,
+        evaluate_r2gdmx_zoccsgn027_eq_1500_resup100_cont_long_universe,
+        evaluate_r2ehv60_gcwpent081_nofx4_1500_airup45_cont_long_universe,
+        evaluate_pdoilsi_hdiv134_nofx4_1050_airdn45_cont_long_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_alpha_lab_iter207_smooth78_and_sizing() -> None:
+    """Verify Iter 207 #554..#558 registration, labels, catalog, SMOOTH7/8 helpers, and CBR guard."""
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_zdiv_c2_from_rets_207,
+        _pair_zhr_co4_from_rets_207,
+        _pair_zrad_s3_from_rets_207,
+        _pair_zrad_wsq_from_rets_207,
+        evaluate_pdmetidx_zst2182_nofx4_1410_airdn45_fade_short_universe,
+        evaluate_pdmxri_zrads394_eq_1600_resdn75_fade_long_universe,
+        evaluate_r2ehv60_rwpfdz006_nofx4_1040_airdn45_cont_long_universe,
+        evaluate_r2gdsi_zhrco465_nofx4_1540_airup45_cont_long_universe,
+        evaluate_r2gdsv_zdivc256_nofx4_1640_airup45_fade_short_universe,
+        evaluate_r2svmx_zradwsq66_nofx4_1550_airup45_cont_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    sigs = {
+        "pdmxri_zrads394_eq_1600_resdn75_fade_long": "zrad_s3",
+        "r2svmx_zradwsq66_nofx4_1550_airup45_cont_long": "zrad_wsq",
+        "pdmetidx_zst2182_nofx4_1410_airdn45_fade_short": "zst_21",
+        "r2gdsi_zhrco465_nofx4_1540_airup45_cont_long": "zhr_co4",
+        "r2gdsv_zdivc256_nofx4_1640_airup45_fade_short": "zdiv_c2",
+    }
+    for sig, tok in sigs.items():
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert tok in signal_type_label_ru(sig).lower()
+
+    hr_a = {600 + 10 * i: 25.0 * math.sin(i * 0.4) + 2.0 * i for i in range(18)}
+    hr_b = {600 + 10 * i: 20.0 * math.cos(i * 0.3) - 1.5 * i for i in range(18)}
+    for fn in (
+        _pair_zrad_s3_from_rets_207,
+        _pair_zrad_wsq_from_rets_207,
+        _pair_zhr_co4_from_rets_207,
+        _pair_zdiv_c2_from_rets_207,
+    ):
+        v = fn(hr_a, hr_b, min_bars=10, max_em=900, step_mod=10)
+        assert v is not None and math.isfinite(v)
+    assert abs(_pair_zdiv_c2_from_rets_207(hr_a, hr_a, min_bars=10, max_em=900, step_mod=10) or 0.0) < 1e-12
+    assert abs((_pair_zhr_co4_from_rets_207(hr_a, hr_a, min_bars=10, max_em=900, step_mod=10) or 0.0) - 1.0) < 0.05
+    assert _pair_zrad_s3_from_rets_207({600 + 10 * i: 1.0 for i in range(18)}, hr_b, min_bars=10, max_em=900, step_mod=10) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 13, 0, 100.0), _bar(cur_d, 15, 45, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdmxri_zrads394_eq_1600_resdn75_fade_long_universe,
+        evaluate_r2svmx_zradwsq66_nofx4_1550_airup45_cont_long_universe,
+        evaluate_pdmetidx_zst2182_nofx4_1410_airdn45_fade_short_universe,
+        evaluate_r2gdsi_zhrco465_nofx4_1540_airup45_cont_long_universe,
+        evaluate_r2gdsv_zdivc256_nofx4_1640_airup45_fade_short_universe,
+        evaluate_r2ehv60_rwpfdz006_nofx4_1040_airdn45_cont_long_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter208_smooth9_and_smooth8_first_ops_and_sizing() -> None:
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_zco_p4_from_rets_208,
+        _pair_zco_wsq_s_from_rets_208,
+        _pair_zlgd_s3_from_rets_208,
+        _pair_zmn_c2sq_from_rets_208,
+        _triple_ztri_x_from_rets_208,
+        evaluate_pdgdsi_zcop4_nofx4_1410_airdn45_fade_short_universe,
+        evaluate_pdhbnkdom_zcows18_nofx4_1230_airdn45_fade_short_universe,
+        evaluate_pdhdomsi_zlgds314_eq_1600_resdn75_fade_long_universe,
+        evaluate_pdhmetsv_zmnc2sq02_nofx4_1020_airdn35_fade_long_universe,
+        evaluate_r2metidx_ztrix35_nofx4_1440_airup45_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    sigs = {
+        "pdhdomsi_zlgds314_eq_1600_resdn75_fade_long": "zlgd_s3",
+        "pdhmetsv_zmnc2sq02_nofx4_1020_airdn35_fade_long": "zmn_c2sq",
+        "r2metidx_ztrix35_nofx4_1440_airup45_fade_short": "ztri_x",
+        "pdhbnkdom_zcows18_nofx4_1230_airdn45_fade_short": "zco_wsq_s",
+        "pdgdsi_zcop4_nofx4_1410_airdn45_fade_short": "zco_p4",
+    }
+    for sig, tok in sigs.items():
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert tok in signal_type_label_ru(sig).lower()
+
+    hr_a = {600 + 10 * i: 25.0 * math.sin(i * 0.4) + 2.0 * i for i in range(18)}
+    hr_b = {600 + 10 * i: 20.0 * math.cos(i * 0.3) - 1.5 * i for i in range(18)}
+    hr_c = {600 + 10 * i: 15.0 * math.sin(i * 0.25 + 0.7) + 1.1 * i for i in range(18)}
+    for fn in (
+        _pair_zlgd_s3_from_rets_208,
+        _pair_zmn_c2sq_from_rets_208,
+        _pair_zco_wsq_s_from_rets_208,
+        _pair_zco_p4_from_rets_208,
+    ):
+        v = fn(hr_a, hr_b, min_bars=10, max_em=900, step_mod=10)
+        assert v is not None and math.isfinite(v)
+    vt = _triple_ztri_x_from_rets_208(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10)
+    assert vt is not None and math.isfinite(vt)
+    assert abs(_pair_zlgd_s3_from_rets_208(hr_a, hr_a, min_bars=10, max_em=900, step_mod=10) or 0.0) < 1e-12
+    assert _triple_ztri_x_from_rets_208({600 + 10 * i: 1.0 for i in range(18)}, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 13, 0, 100.0), _bar(cur_d, 15, 45, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdhdomsi_zlgds314_eq_1600_resdn75_fade_long_universe,
+        evaluate_pdhmetsv_zmnc2sq02_nofx4_1020_airdn35_fade_long_universe,
+        evaluate_r2metidx_ztrix35_nofx4_1440_airup45_fade_short_universe,
+        evaluate_pdhbnkdom_zcows18_nofx4_1230_airdn45_fade_short_universe,
+        evaluate_pdgdsi_zcop4_nofx4_1410_airdn45_fade_short_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter209_smooth10_and_zero_ov_champions() -> None:
+    """Verify Iter 209 #564..#568 registration, labels, catalog, SMOOTH10 helpers, and CBR guard."""
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _triple_zrng3_s1_from_rets_209,
+        _triple_zskw3_x_from_rets_209,
+        evaluate_pdmetfx_zrads345_nofx4_1640_airdn45_fade_long_universe,
+        evaluate_pdmxri_ztrix53_nofx4_1110_airdn45_fade_long_universe,
+        evaluate_pdmxrisi_zskw3x77_nofx4_1140_airup45_fade_short_universe,
+        evaluate_r2gdmx_zmnc2sq43_nofx4_1210_airdn45_fade_short_universe,
+        evaluate_r2gdricr_zrng3s111_nofx4_1440_airdn45_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    sigs = {
+        "pdmxrisi_zskw3x77_nofx4_1140_airup45_fade_short": "zskw3_x",
+        "r2gdricr_zrng3s111_nofx4_1440_airdn45_fade_short": "zrng3_s1",
+        "pdmxri_ztrix53_nofx4_1110_airdn45_fade_long": "ztri_x",
+        "r2gdmx_zmnc2sq43_nofx4_1210_airdn45_fade_short": "zmn_c2sq",
+        "pdmetfx_zrads345_nofx4_1640_airdn45_fade_long": "zrad_s3",
+    }
+    for sig, tok in sigs.items():
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert tok in signal_type_label_ru(sig).lower()
+
+    hr_a = {600 + 10 * i: 25.0 * math.sin(i * 0.4) + 2.0 * i for i in range(18)}
+    hr_b = {600 + 10 * i: 20.0 * math.cos(i * 0.3) - 1.5 * i for i in range(18)}
+    hr_c = {600 + 10 * i: 15.0 * math.sin(i * 0.25 + 0.7) + 1.1 * i for i in range(18)}
+    v_skw = _triple_zskw3_x_from_rets_209(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10)
+    v_rng = _triple_zrng3_s1_from_rets_209(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10)
+    assert v_skw is not None and math.isfinite(v_skw)
+    assert v_rng is not None and math.isfinite(v_rng)
+    assert abs(_triple_zskw3_x_from_rets_209(hr_a, hr_a, hr_c, min_bars=10, max_em=900, step_mod=10) or 0.0) < 1e-12
+    assert abs(_triple_zrng3_s1_from_rets_209(hr_a, hr_a, hr_a, min_bars=10, max_em=900, step_mod=10) or 0.0) < 1e-12
+    assert _triple_zskw3_x_from_rets_209({600 + 10 * i: 1.0 for i in range(18)}, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 13, 0, 100.0), _bar(cur_d, 15, 45, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdmxrisi_zskw3x77_nofx4_1140_airup45_fade_short_universe,
+        evaluate_r2gdricr_zrng3s111_nofx4_1440_airdn45_fade_short_universe,
+        evaluate_pdmxri_ztrix53_nofx4_1110_airdn45_fade_long_universe,
+        evaluate_r2gdmx_zmnc2sq43_nofx4_1210_airdn45_fade_short_universe,
+        evaluate_pdmetfx_zrads345_nofx4_1640_airdn45_fade_long_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+def test_iter210_smooth11_and_smooth10_patterns() -> None:
+    """Verify Iter 210 #569..#573 registration, labels, catalog, SMOOTH11/10 helpers, and CBR guard."""
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_zck31_c2_from_rets_210,
+        _pair_zck31t_c2sq_from_rets_210,
+        _triple_zl3_c2sq_from_rets_210,
+        _triple_zpcov_x_from_rets_210,
+        _triple_zph3_c2_from_rets_210,
+        evaluate_pdgdsv_zck31c264_eq_1600_resdn75_fade_long_universe,
+        evaluate_pdgdsvcr_zl3c222_nofx4_1020_airdn35_fade_long_universe,
+        evaluate_pdgdsvsi_zpcovx18_nofx4_1440_airup35_cont_long_universe,
+        evaluate_pdmetidx_zck31t02_nofx4_1640_airup45_fade_short_universe,
+        evaluate_r2gdcrmx_zph3c221_nofx4_1330_airup45_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    sigs = {
+        "pdgdsvcr_zl3c222_nofx4_1020_airdn35_fade_long": "zl3_c2sq",
+        "pdgdsvsi_zpcovx18_nofx4_1440_airup35_cont_long": "zpcov_x",
+        "pdmetidx_zck31t02_nofx4_1640_airup45_fade_short": "zck31t_c2sq",
+        "pdgdsv_zck31c264_eq_1600_resdn75_fade_long": "zck31_c2",
+        "r2gdcrmx_zph3c221_nofx4_1330_airup45_fade_short": "zph3_c2",
+    }
+    for sig, tok in sigs.items():
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert tok in signal_type_label_ru(sig).lower()
+
+    hr_a = {600 + 10 * i: 25.0 * math.sin(i * 0.4) + 2.0 * i for i in range(18)}
+    hr_b = {600 + 10 * i: 20.0 * math.cos(i * 0.3) - 1.5 * i for i in range(18)}
+    hr_c = {600 + 10 * i: 15.0 * math.sin(i * 0.25 + 0.7) + 1.1 * i for i in range(18)}
+    for val in (
+        _triple_zl3_c2sq_from_rets_210(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10),
+        _triple_zpcov_x_from_rets_210(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10),
+        _triple_zph3_c2_from_rets_210(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10),
+        _pair_zck31t_c2sq_from_rets_210(hr_a, hr_b, min_bars=10, max_em=900, step_mod=10),
+        _pair_zck31_c2_from_rets_210(hr_a, hr_b, min_bars=10, max_em=900, step_mod=10),
+    ):
+        assert val is not None and math.isfinite(val)
+    assert abs(_pair_zck31_c2_from_rets_210(hr_a, hr_a, min_bars=10, max_em=900, step_mod=10) or 0.0) < 1e-12
+    assert abs(_pair_zck31t_c2sq_from_rets_210(hr_a, hr_a, min_bars=10, max_em=900, step_mod=10) or 0.0) < 1e-12
+    assert abs(_triple_zl3_c2sq_from_rets_210(hr_a, hr_a, hr_a, min_bars=10, max_em=900, step_mod=10) or 0.0) < 1e-12
+    assert _triple_zl3_c2sq_from_rets_210({600 + 10 * i: 1.0 for i in range(18)}, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 13, 0, 100.0), _bar(cur_d, 15, 45, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdgdsvcr_zl3c222_nofx4_1020_airdn35_fade_long_universe,
+        evaluate_pdgdsvsi_zpcovx18_nofx4_1440_airup35_cont_long_universe,
+        evaluate_pdmetidx_zck31t02_nofx4_1640_airup45_fade_short_universe,
+        evaluate_pdgdsv_zck31c264_eq_1600_resdn75_fade_long_universe,
+        evaluate_r2gdcrmx_zph3c221_nofx4_1330_airup45_fade_short_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter211_smooth12_patterns() -> None:
+    """Verify Iter 211 #574..#578 registration, labels, catalog, SMOOTH12 helpers, and CBR guard."""
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_zck53t_c1_from_rets_211,
+        _pair_zllsym_c1_from_rets_211,
+        _triple_zmedd_c4_from_rets_211,
+        _triple_zpcov_c4_from_rets_211,
+        _triple_zrbf3_s2_from_rets_211,
+        evaluate_pdgdcrmx_zrbf3s04_nofx4_1440_airup35_cont_long_universe,
+        evaluate_pdsicr_zck53tc106_eq_1200_resup100_fade_short_universe,
+        evaluate_pdsicr_zllsym10_eq_1400_resup100_fade_short_universe,
+        evaluate_pdsicrgd_zpcovc20_nofx4_1240_airup45_fade_short_universe,
+        evaluate_pdsicrmx_zmeddc22_nofx4_1540_airdn45_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    sigs = {
+        "pdsicr_zck53tc106_eq_1200_resup100_fade_short": "zck53t_c1",
+        "pdsicrmx_zmeddc22_nofx4_1540_airdn45_fade_short": "zmedd_c4",
+        "pdgdcrmx_zrbf3s04_nofx4_1440_airup35_cont_long": "zrbf3_s2",
+        "pdsicrgd_zpcovc20_nofx4_1240_airup45_fade_short": "zpcov_c4",
+        "pdsicr_zllsym10_eq_1400_resup100_fade_short": "zllsym_c1",
+    }
+    for sig, tok in sigs.items():
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert tok in signal_type_label_ru(sig).lower()
+
+    hr_a = {600 + 10 * i: 25.0 * math.sin(i * 0.4) + 2.0 * i for i in range(18)}
+    hr_b = {600 + 10 * i: 20.0 * math.cos(i * 0.3) - 1.5 * i for i in range(18)}
+    hr_c = {600 + 10 * i: 15.0 * math.sin(i * 0.25 + 0.7) + 1.1 * i for i in range(18)}
+    for val in (
+        _pair_zck53t_c1_from_rets_211(hr_a, hr_b, min_bars=10, max_em=900, step_mod=10),
+        _pair_zllsym_c1_from_rets_211(hr_a, hr_b, min_bars=10, max_em=900, step_mod=10),
+        _triple_zmedd_c4_from_rets_211(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10),
+        _triple_zrbf3_s2_from_rets_211(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10),
+        _triple_zpcov_c4_from_rets_211(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10),
+    ):
+        assert val is not None and math.isfinite(val)
+    assert abs(_pair_zck53t_c1_from_rets_211(hr_a, hr_a, min_bars=10, max_em=900, step_mod=10) or 0.0) < 1e-12
+    assert abs(_triple_zmedd_c4_from_rets_211(hr_a, hr_a, hr_a, min_bars=10, max_em=900, step_mod=10) or 0.0) < 1e-12
+    assert _pair_zck53t_c1_from_rets_211({600 + 10 * i: 1.0 for i in range(18)}, hr_b, min_bars=10, max_em=900, step_mod=10) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 13, 0, 100.0), _bar(cur_d, 15, 45, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdsicr_zck53tc106_eq_1200_resup100_fade_short_universe,
+        evaluate_pdsicrmx_zmeddc22_nofx4_1540_airdn45_fade_short_universe,
+        evaluate_pdgdcrmx_zrbf3s04_nofx4_1440_airup35_cont_long_universe,
+        evaluate_pdsicrgd_zpcovc20_nofx4_1240_airup45_fade_short_universe,
+        evaluate_pdsicr_zllsym10_eq_1400_resup100_fade_short_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter212_smooth13_patterns() -> None:
+    """Verify Iter 212 #579..#583 registration, labels, catalog, SMOOTH13 helpers, and CBR guard."""
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _triple_zpcov_c2r_from_rets_212,
+        _triple_zpcov_c4q_from_rets_212,
+        _triple_zrng3_c2sq_from_rets_212,
+        _triple_zt3p_c5_from_rets_212,
+        evaluate_pdgdmxsi_zrng3c238_nofx4_1130_airup45_fade_short_universe,
+        evaluate_pdgdsvmx_zmeddc20_nofx4_1620_airdn45_fade_long_universe,
+        evaluate_pdgdsvsi_zpcov2r20_nofx4_1440_airup35_cont_long_universe,
+        evaluate_pdmif_zpcovc4q10_eq_1600_resdn100_fade_long_universe,
+        evaluate_pdmxricr_zt3pc504_nofx4_1520_airdn45_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    sigs = {
+        "pdmif_zpcovc4q10_eq_1600_resdn100_fade_long": "zpcov_c4q",
+        "pdmxricr_zt3pc504_nofx4_1520_airdn45_fade_short": "zt3p_c5",
+        "pdgdsvsi_zpcov2r20_nofx4_1440_airup35_cont_long": "zpcov_c2r",
+        "pdgdsvmx_zmeddc20_nofx4_1620_airdn45_fade_long": "zmedd_c4",
+        "pdgdmxsi_zrng3c238_nofx4_1130_airup45_fade_short": "zrng3_c2sq",
+    }
+    for sig, tok in sigs.items():
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert tok in signal_type_label_ru(sig).lower()
+
+    hr_a = {600 + 10 * i: 25.0 * math.sin(i * 0.4) + 2.0 * i for i in range(18)}
+    hr_b = {600 + 10 * i: 20.0 * math.cos(i * 0.3) - 1.5 * i for i in range(18)}
+    hr_c = {600 + 10 * i: 15.0 * math.sin(i * 0.25 + 0.7) + 1.1 * i for i in range(18)}
+    for val in (
+        _triple_zpcov_c4q_from_rets_212(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10),
+        _triple_zt3p_c5_from_rets_212(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10),
+        _triple_zpcov_c2r_from_rets_212(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10),
+        _triple_zrng3_c2sq_from_rets_212(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10),
+    ):
+        assert val is not None and math.isfinite(val)
+    assert abs(_triple_zrng3_c2sq_from_rets_212(hr_a, hr_a, hr_a, min_bars=10, max_em=900, step_mod=10) or 0.0) < 1e-12
+    assert _triple_zt3p_c5_from_rets_212({600 + 10 * i: 1.0 for i in range(18)}, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 13, 0, 100.0), _bar(cur_d, 15, 45, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdmif_zpcovc4q10_eq_1600_resdn100_fade_long_universe,
+        evaluate_pdmxricr_zt3pc504_nofx4_1520_airdn45_fade_short_universe,
+        evaluate_pdgdsvsi_zpcov2r20_nofx4_1440_airup35_cont_long_universe,
+        evaluate_pdgdsvmx_zmeddc20_nofx4_1620_airdn45_fade_long_universe,
+        evaluate_pdgdmxsi_zrng3c238_nofx4_1130_airup45_fade_short_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter213_smooth14_patterns() -> None:
+    """Verify Iter 213 #584..#588 registration, labels, catalog, SMOOTH14 helpers, and CBR guard."""
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_zck31_x_from_rets_213,
+        _pair_zmx_s3_from_rets_213,
+        _triple_zdcau3_c3r_from_rets_213,
+        _triple_zsc3_s6_from_rets_213,
+        evaluate_pdgdsi_zmxs301_eq_1600_resdn75_fade_long_universe,
+        evaluate_pdidxfx_zck31x85_nofx4_1040_airdn35_fade_short_universe,
+        evaluate_pdmif_zsc3s604_nofx4_1540_airdn45_fade_short_universe,
+        evaluate_pdmxrisi_zdcau3r04_nofx4_1200_airup35_fade_short_universe,
+        evaluate_pdsvcr_zllsym12_nofx4_1440_airup45_cont_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    sigs = {
+        "pdmxrisi_zdcau3r04_nofx4_1200_airup35_fade_short": "zdcau3_c3r",
+        "pdmif_zsc3s604_nofx4_1540_airdn45_fade_short": "zsc3_s6",
+        "pdidxfx_zck31x85_nofx4_1040_airdn35_fade_short": "zck31_x",
+        "pdsvcr_zllsym12_nofx4_1440_airup45_cont_long": "zllsym_c1",
+        "pdgdsi_zmxs301_eq_1600_resdn75_fade_long": "zmx_s3",
+    }
+    for sig, tok in sigs.items():
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert tok in signal_type_label_ru(sig).lower()
+
+    hr_a = {600 + 10 * i: 25.0 * math.sin(i * 0.4) + 2.0 * i for i in range(18)}
+    hr_b = {600 + 10 * i: 20.0 * math.cos(i * 0.3) - 1.5 * i for i in range(18)}
+    hr_c = {600 + 10 * i: 15.0 * math.sin(i * 0.25 + 0.7) + 1.1 * i for i in range(18)}
+    for val in (
+        _triple_zdcau3_c3r_from_rets_213(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10),
+        _triple_zsc3_s6_from_rets_213(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10),
+        _pair_zck31_x_from_rets_213(hr_a, hr_b, min_bars=10, max_em=900, step_mod=10),
+        _pair_zmx_s3_from_rets_213(hr_a, hr_b, min_bars=10, max_em=900, step_mod=10),
+    ):
+        assert val is not None and math.isfinite(val)
+    assert abs(_pair_zck31_x_from_rets_213(hr_a, hr_a, min_bars=10, max_em=900, step_mod=10) or 0.0) < 1e-12
+    assert _triple_zsc3_s6_from_rets_213({600 + 10 * i: 1.0 for i in range(18)}, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 13, 0, 100.0), _bar(cur_d, 15, 45, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdmxrisi_zdcau3r04_nofx4_1200_airup35_fade_short_universe,
+        evaluate_pdmif_zsc3s604_nofx4_1540_airdn45_fade_short_universe,
+        evaluate_pdidxfx_zck31x85_nofx4_1040_airdn35_fade_short_universe,
+        evaluate_pdsvcr_zllsym12_nofx4_1440_airup45_cont_long_universe,
+        evaluate_pdgdsi_zmxs301_eq_1600_resdn75_fade_long_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter214_smooth15_patterns() -> None:
+    """Verify Iter 214 #589..#593 registration, labels, catalog, SMOOTH15 helpers, and CBR guard."""
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _triple_zashd3_c4r_from_rets_214,
+        _triple_zpcov_warped_from_rets_214,
+        evaluate_pdgdmxsi_zpcovc3q14_nofx4_1040_airdn35_fade_short_universe,
+        evaluate_pdgdsvcr_zpcovs6r17_nofx4_1440_airup35_cont_long_universe,
+        evaluate_pdmif_zpcovs4r09_nofx4_1140_airup45_fade_short_universe,
+        evaluate_r2sicrmx_zashd3r17_nofx4_1230_airup45_fade_short_universe,
+        evaluate_r2svmxsi_zpcovs5r11_nofx4_1510_airdn35_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    sigs = {
+        "pdgdmxsi_zpcovc3q14_nofx4_1040_airdn35_fade_short": "zpcov_c3q",
+        "pdmif_zpcovs4r09_nofx4_1140_airup45_fade_short": "zpcov_s4r",
+        "r2sicrmx_zashd3r17_nofx4_1230_airup45_fade_short": "zashd3_c4r",
+        "pdgdsvcr_zpcovs6r17_nofx4_1440_airup35_cont_long": "zpcov_s6r",
+        "r2svmxsi_zpcovs5r11_nofx4_1510_airdn35_fade_short": "zpcov_s5r",
+    }
+    for sig, tok in sigs.items():
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert tok in signal_type_label_ru(sig).lower()
+
+    hr_a = {600 + 10 * i: 25.0 * math.sin(i * 0.4) + 2.0 * i for i in range(18)}
+    hr_b = {600 + 10 * i: 20.0 * math.cos(i * 0.3) - 1.5 * i for i in range(18)}
+    hr_c = {600 + 10 * i: 15.0 * math.sin(i * 0.25 + 0.7) + 1.1 * i for i in range(18)}
+    for mode in ("c3q", "s4r", "s6r", "s5r"):
+        val = _triple_zpcov_warped_from_rets_214(
+            hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, mode=mode
+        )
+        assert val is not None and math.isfinite(val)
+    ash_v = _triple_zashd3_c4r_from_rets_214(
+        hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10
+    )
+    assert ash_v is not None and math.isfinite(ash_v)
+    assert abs(_triple_zashd3_c4r_from_rets_214(hr_a, hr_a, hr_a, min_bars=10, max_em=900, step_mod=10) or 0.0) < 1e-12
+    assert _triple_zpcov_warped_from_rets_214({600 + 10 * i: 1.0 for i in range(18)}, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, mode="c3q") is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 10, 45, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdgdmxsi_zpcovc3q14_nofx4_1040_airdn35_fade_short_universe,
+        evaluate_pdmif_zpcovs4r09_nofx4_1140_airup45_fade_short_universe,
+        evaluate_r2sicrmx_zashd3r17_nofx4_1230_airup45_fade_short_universe,
+        evaluate_pdgdsvcr_zpcovs6r17_nofx4_1440_airup35_cont_long_universe,
+        evaluate_r2svmxsi_zpcovs5r11_nofx4_1510_airdn35_fade_short_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter215_smooth16_patterns() -> None:
+    """Verify Iter 215 #594..#598 registration, labels, catalog, SMOOTH16 helpers, and CBR guard."""
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_zthcov2_hc25_from_rets_215,
+        _pair_zxlcs2_warped_from_rets_215,
+        evaluate_pdmxricr_zpcovc3q16_nofx4_1610_airdn45_fade_long_universe,
+        evaluate_pdmxsi_zthc2h12_nofx4_1540_airdn45_fade_short_universe,
+        evaluate_pdmxsi_zxlcp323_nofx4_1120_airdn45_fade_long_universe,
+        evaluate_r2gdsv_zxlch324_nofx4_1510_airup45_cont_long_universe,
+        evaluate_r2mxrisi_zpcovs4r11_nofx4_1450_airup35_cont_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    sigs = {
+        "pdmxsi_zxlcp323_nofx4_1120_airdn45_fade_long": "zxlcs2_pc3",
+        "r2gdsv_zxlch324_nofx4_1510_airup45_cont_long": "zxlcs2_hs35",
+        "pdmxsi_zthc2h12_nofx4_1540_airdn45_fade_short": "zthcov2_hc25",
+        "r2mxrisi_zpcovs4r11_nofx4_1450_airup35_cont_long": "zpcov_s4r",
+        "pdmxricr_zpcovc3q16_nofx4_1610_airdn45_fade_long": "zpcov_c3q",
+    }
+    for sig, tok in sigs.items():
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert tok in signal_type_label_ru(sig).lower()
+
+    hr_a = {600 + 10 * i: 25.0 * math.sin(i * 0.4) + 2.0 * i for i in range(18)}
+    hr_b = {600 + 10 * i: 20.0 * math.cos(i * 0.3) - 1.5 * i for i in range(18)}
+    for mode in ("pc3", "hs35"):
+        val = _pair_zxlcs2_warped_from_rets_215(
+            hr_a, hr_b, min_bars=10, max_em=900, step_mod=10, mode=mode
+        )
+        assert val is not None and math.isfinite(val)
+    th_v = _pair_zthcov2_hc25_from_rets_215(
+        hr_a, hr_b, min_bars=10, max_em=900, step_mod=10
+    )
+    assert th_v is not None and math.isfinite(th_v)
+    assert _pair_zxlcs2_warped_from_rets_215({600 + 10 * i: 1.0 for i in range(18)}, hr_b, min_bars=10, max_em=900, step_mod=10, mode="pc3") is None
+    assert _pair_zthcov2_hc25_from_rets_215({600 + 10 * i: 1.0 for i in range(18)}, hr_b, min_bars=10, max_em=900, step_mod=10) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 11, 25, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdmxsi_zxlcp323_nofx4_1120_airdn45_fade_long_universe,
+        evaluate_r2gdsv_zxlch324_nofx4_1510_airup45_cont_long_universe,
+        evaluate_pdmxsi_zthc2h12_nofx4_1540_airdn45_fade_short_universe,
+        evaluate_r2mxrisi_zpcovs4r11_nofx4_1450_airup35_cont_long_universe,
+        evaluate_pdmxricr_zpcovc3q16_nofx4_1610_airdn45_fade_long_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter216_smooth17b_and_zl3_reserve() -> None:
+    """Iter 216 (#599..#604): 5x FIRST SMOOTH17b + S11 zl3_c2sq reserve + 6x reuse sizing."""
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_s17b_from_rets_216,
+        _triple_s17b_from_rets_216,
+        evaluate_pdgdmx_zsgp2qh16_nofx4_1040_airup45_fade_short_universe,
+        evaluate_pdgdsi_zxl2smq516_nofx4_1530_airdn45_fade_short_universe,
+        evaluate_pdgdsv_zsgp2qc16_nofx4_1150_airdn45_fade_short_universe,
+        evaluate_pdgdsvsi_zl3c2sq11_nofx4_1020_airdn35_fade_long_universe,
+        evaluate_pdgdsvsi_zmpcq516_nofx4_1450_airdn35_fade_short_universe,
+        evaluate_r2gdmx_zsgp2q516_nofx4_1530_airup45_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    new_sigs = (
+        "pdgdsv_zsgp2qc16_nofx4_1150_airdn45_fade_short",
+        "r2gdmx_zsgp2q516_nofx4_1530_airup45_fade_short",
+        "pdgdsi_zxl2smq516_nofx4_1530_airdn45_fade_short",
+        "pdgdsvsi_zmpcq516_nofx4_1450_airdn35_fade_short",
+        "pdgdmx_zsgp2qh16_nofx4_1040_airup45_fade_short",
+        "pdgdsvsi_zl3c2sq11_nofx4_1020_airdn35_fade_long",
+    )
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+
+    hr_a = {600 + 10 * i: float((i * 7) % 19 - 9) * 3.0 for i in range(18)}
+    hr_b = {600 + 10 * i: float((i * 5 + 3) % 17 - 8) * 2.5 for i in range(18)}
+    hr_c = {600 + 10 * i: float((i * 3 + 5) % 13 - 6) * 2.0 for i in range(18)}
+    for mode in ("zsigp2_qc45", "zsigp2_q5s45", "zsigp2_qs55", "zxl2sm_q5c35"):
+        val = _pair_s17b_from_rets_216(
+            hr_a, hr_b, min_bars=10, max_em=900, step_mod=10, mode=mode
+        )
+        assert val is not None and math.isfinite(val)
+    tri_v = _triple_s17b_from_rets_216(
+        hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, mode="zmpc_q5c35"
+    )
+    assert tri_v is not None and math.isfinite(tri_v)
+    flat = {600 + 10 * i: 1.0 for i in range(18)}
+    assert _pair_s17b_from_rets_216(flat, hr_b, min_bars=10, max_em=900, step_mod=10, mode="zsigp2_qc45") is None
+    assert _triple_s17b_from_rets_216(flat, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, mode="zmpc_q5c35") is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 11, 55, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdgdsv_zsgp2qc16_nofx4_1150_airdn45_fade_short_universe,
+        evaluate_r2gdmx_zsgp2q516_nofx4_1530_airup45_fade_short_universe,
+        evaluate_pdgdsi_zxl2smq516_nofx4_1530_airdn45_fade_short_universe,
+        evaluate_pdgdsvsi_zmpcq516_nofx4_1450_airdn35_fade_short_universe,
+        evaluate_pdgdmx_zsgp2qh16_nofx4_1040_airup45_fade_short_universe,
+        evaluate_pdgdsvsi_zl3c2sq11_nofx4_1020_airdn35_fade_long_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter217_smooth18_and_reserve() -> None:
+    """Iter 217 (#605..#610): 4x FIRST SMOOTH18 (zswish2/zsigm3_chc35/zsigp3) + 2x reserve + 6x reuse sizing."""
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_s18_from_rets_217,
+        _triple_s18_from_rets_217,
+        evaluate_pdgdcrmx_zsgm3ch18_nofx4_1240_airdn35_fade_short_universe,
+        evaluate_pdgdmxsi_zpcovc3q15_nofx4_1050_airdn35_fade_short_universe,
+        evaluate_pdgdmxsi_zsgp3q518_nofx4_1540_airdn45_fade_short_universe,
+        evaluate_pdgdsv_zsw2q518_nofx4_1050_airdn45_fade_long_universe,
+        evaluate_pdmxri_zsgp2q517_nofx4_1130_airup45_fade_short_universe,
+        evaluate_pdmxsi_zsw2q518_nofx4_1150_airdn45_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    new_sigs = (
+        "pdgdsv_zsw2q518_nofx4_1050_airdn45_fade_long",
+        "pdmxsi_zsw2q518_nofx4_1150_airdn45_fade_short",
+        "pdgdcrmx_zsgm3ch18_nofx4_1240_airdn35_fade_short",
+        "pdgdmxsi_zsgp3q518_nofx4_1540_airdn45_fade_short",
+        "pdgdmxsi_zpcovc3q15_nofx4_1050_airdn35_fade_short",
+        "pdmxri_zsgp2q517_nofx4_1130_airup45_fade_short",
+    )
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+
+    hr_a = {600 + 10 * i: float((i * 7) % 19 - 9) * 3.0 for i in range(18)}
+    hr_b = {600 + 10 * i: float((i * 5 + 3) % 17 - 8) * 2.5 for i in range(18)}
+    hr_c = {600 + 10 * i: float((i * 3 + 5) % 13 - 6) * 2.0 for i in range(18)}
+    val = _pair_s18_from_rets_217(
+        hr_a, hr_b, min_bars=10, max_em=900, step_mod=10, mode="zswish2_q5c55"
+    )
+    assert val is not None and math.isfinite(val)
+    for mode in ("zsigm3_chc35", "zsigp3_q5c55"):
+        tv = _triple_s18_from_rets_217(
+            hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, mode=mode
+        )
+        assert tv is not None and math.isfinite(tv)
+    flat = {600 + 10 * i: 1.0 for i in range(18)}
+    assert _pair_s18_from_rets_217(flat, hr_b, min_bars=10, max_em=900, step_mod=10, mode="zswish2_q5c55") is None
+    assert _triple_s18_from_rets_217(flat, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, mode="zsigm3_chc35") is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 11, 55, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdgdsv_zsw2q518_nofx4_1050_airdn45_fade_long_universe,
+        evaluate_pdmxsi_zsw2q518_nofx4_1150_airdn45_fade_short_universe,
+        evaluate_pdgdcrmx_zsgm3ch18_nofx4_1240_airdn35_fade_short_universe,
+        evaluate_pdgdmxsi_zsgp3q518_nofx4_1540_airdn45_fade_short_universe,
+        evaluate_pdgdmxsi_zpcovc3q15_nofx4_1050_airdn35_fade_short_universe,
+        evaluate_pdmxri_zsgp2q517_nofx4_1130_airup45_fade_short_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter218_smooth19_and_fx2() -> None:
+    """Iter 218 (#611..#615): 3x FIRST SMOOTH19 + 2x FX2 (Si/CR) + 5x reuse pure-futures sizing."""
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_s19_from_rets_218,
+        _triple_s19_from_rets_218,
+        _triple_zrng3_q5s45_from_rets_218,
+        _triple_zsp3_s4q_from_rets_218,
+        evaluate_pdgdsv_zsw2x19_fx2_1030_airup20_fade_short_universe,
+        evaluate_pdhmbgd_zsgp3x19_nofx4_1340_airdn45_cont_short_universe,
+        evaluate_pdhomb_zsfp3q19_fx2_1130_airup30_cont_long_universe,
+        evaluate_pdmif_zrng3q517_fx2_1300_airup20_cont_long_universe,
+        evaluate_pdsvmxs_zsp3s414_fx2_1630_airdn20_cont_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    new_sigs = (
+        "pdhmbgd_zsgp3x19_nofx4_1340_airdn45_cont_short",
+        "pdgdsv_zsw2x19_fx2_1030_airup20_fade_short",
+        "pdhomb_zsfp3q19_fx2_1130_airup30_cont_long",
+        "pdmif_zrng3q517_fx2_1300_airup20_cont_long",
+        "pdsvmxs_zsp3s414_fx2_1630_airdn20_cont_short",
+    )
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+
+    hr_a = {600 + 10 * i: float((i * 7) % 19 - 9) * 3.0 for i in range(18)}
+    hr_b = {600 + 10 * i: float((i * 5 + 3) % 17 - 8) * 2.5 for i in range(18)}
+    hr_c = {600 + 10 * i: float((i * 3 + 5) % 13 - 6) * 2.0 for i in range(18)}
+    pv = _pair_s19_from_rets_218(
+        hr_a, hr_b, min_bars=10, max_em=900, step_mod=10, mode="zswish2xl_chs25"
+    )
+    assert pv is not None and math.isfinite(pv)
+    for mode in ("zsigp3xl_chs55", "zsoftp3_q5c25"):
+        tv = _triple_s19_from_rets_218(
+            hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, mode=mode
+        )
+        assert tv is not None and math.isfinite(tv)
+    rv = _triple_zrng3_q5s45_from_rets_218(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10)
+    sv = _triple_zsp3_s4q_from_rets_218(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10)
+    assert rv is not None and math.isfinite(rv)
+    assert sv is not None and math.isfinite(sv)
+
+    flat = {600 + 10 * i: 1.0 for i in range(18)}
+    assert _pair_s19_from_rets_218(flat, hr_b, min_bars=10, max_em=900, step_mod=10, mode="zswish2xl_chs25") is None
+    assert _triple_s19_from_rets_218(flat, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, mode="zsigp3xl_chs55") is None
+    assert _triple_zrng3_q5s45_from_rets_218(flat, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10) is None
+    assert _triple_zsp3_s4q_from_rets_218(flat, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 11, 55, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdhmbgd_zsgp3x19_nofx4_1340_airdn45_cont_short_universe,
+        evaluate_pdgdsv_zsw2x19_fx2_1030_airup20_fade_short_universe,
+        evaluate_pdhomb_zsfp3q19_fx2_1130_airup30_cont_long_universe,
+        evaluate_pdmif_zrng3q517_fx2_1300_airup20_cont_long_universe,
+        evaluate_pdsvmxs_zsp3s414_fx2_1630_airdn20_cont_short_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter219_smooth20_smooth19u_and_fx2() -> None:
+    """Iter 219 (#616..#621): FIRST SMOOTH20 lag-2 + 4x SMOOTH19u + FX2 reserve + 6x reuse sizing."""
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _triple_s19u_from_rets_219,
+        _triple_s20_zsigp3xl2_chs35_from_rets_219,
+        evaluate_pdgdsi_zck53t12_fx2_1200_airup15_cont_long_universe,
+        evaluate_pdgdsvcr_zsw3s719_nofx4_1720_airup35_fade_short_universe,
+        evaluate_pdhods_zsgm3x19_fx2_1500_airup30_fade_short_universe,
+        evaluate_pdhomb_zsw3e19_fx2_1020_airdn15_cont_short_universe,
+        evaluate_pdmif_zsgp3x20_fx2_1430_airup20_cont_long_universe,
+        evaluate_pdmxrisi_zsfp3ch19_fx2_1600_airup15_fade_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    new_sigs = (
+        "pdmif_zsgp3x20_fx2_1430_airup20_cont_long",
+        "pdhomb_zsw3e19_fx2_1020_airdn15_cont_short",
+        "pdgdsvcr_zsw3s719_nofx4_1720_airup35_fade_short",
+        "pdmxrisi_zsfp3ch19_fx2_1600_airup15_fade_short",
+        "pdhods_zsgm3x19_fx2_1500_airup30_fade_short",
+        "pdgdsi_zck53t12_fx2_1200_airup15_cont_long",
+    )
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+
+    hr_a = {600 + 10 * i: float((i * 7) % 19 - 9) * 3.0 for i in range(18)}
+    hr_b = {600 + 10 * i: float((i * 5 + 3) % 17 - 8) * 2.5 for i in range(18)}
+    hr_c = {600 + 10 * i: float((i * 3 + 5) % 13 - 6) * 2.0 for i in range(18)}
+    v20 = _triple_s20_zsigp3xl2_chs35_from_rets_219(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10)
+    assert v20 is not None and math.isfinite(v20)
+    for mode in ("zswish3_erfs55", "zswish3_s7c45", "zsoftp3_chc25", "zsigm3xl_chc25"):
+        tv = _triple_s19u_from_rets_219(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, mode=mode)
+        assert tv is not None and math.isfinite(tv)
+
+    flat = {600 + 10 * i: 1.0 for i in range(18)}
+    assert _triple_s20_zsigp3xl2_chs35_from_rets_219(flat, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10) is None
+    for mode in ("zswish3_erfs55", "zswish3_s7c45", "zsoftp3_chc25", "zsigm3xl_chc25"):
+        assert _triple_s19u_from_rets_219(flat, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, mode=mode) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 11, 55, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdmif_zsgp3x20_fx2_1430_airup20_cont_long_universe,
+        evaluate_pdhomb_zsw3e19_fx2_1020_airdn15_cont_short_universe,
+        evaluate_pdgdsvcr_zsw3s719_nofx4_1720_airup35_fade_short_universe,
+        evaluate_pdmxrisi_zsfp3ch19_fx2_1600_airup15_fade_short_universe,
+        evaluate_pdhods_zsgm3x19_fx2_1500_airup30_fade_short_universe,
+        evaluate_pdgdsi_zck53t12_fx2_1200_airup15_cont_long_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter220_smooth20_idx2_r2_and_reserves() -> None:
+    """Iter 220 (#622..#628): SMOOTH20 IDX2 + FIRST r2 SMOOTH20 FX2 + 5x FX2 reserve + 7x reuse sizing."""
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _pair_cll1_from_rets_220,
+        _pair_s20_zswish2xl2_chs35_from_rets_220,
+        _triple_s20_zslc3xl2_chs35_from_rets_220,
+        evaluate_pdgdsvcr_zrng3q517_fx2_1300_airdn20_fade_long_universe,
+        evaluate_pdhobm_zsfp3ch19_fx2_1230_airup30_cont_long_universe,
+        evaluate_pdif_zmn9_fx2_1050_airup30_fade_short_universe,
+        evaluate_pdsvmx_cll1_fx2_1530_airup20_fade_short_universe,
+        evaluate_pdsvmxsi_zrng310_fx2_1020_airdn15_cont_short_universe,
+        evaluate_pdsvmxsi_zslc3x20_idx2_1200_airup35_cont_long_universe,
+        evaluate_r2svmx_zsw2x20_fx2_1530_airdn15_cont_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    new_sigs = (
+        "pdsvmxsi_zslc3x20_idx2_1200_airup35_cont_long",
+        "r2svmx_zsw2x20_fx2_1530_airdn15_cont_short",
+        "pdgdsvcr_zrng3q517_fx2_1300_airdn20_fade_long",
+        "pdhobm_zsfp3ch19_fx2_1230_airup30_cont_long",
+        "pdsvmx_cll1_fx2_1530_airup20_fade_short",
+        "pdif_zmn9_fx2_1050_airup30_fade_short",
+        "pdsvmxsi_zrng310_fx2_1020_airdn15_cont_short",
+    )
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+
+    hr_a = {600 + 10 * i: float((i * 7) % 19 - 9) * 3.0 for i in range(18)}
+    hr_b = {600 + 10 * i: float((i * 5 + 3) % 17 - 8) * 2.5 for i in range(18)}
+    hr_c = {600 + 10 * i: float((i * 3 + 5) % 13 - 6) * 2.0 for i in range(18)}
+    v_t = _triple_s20_zslc3xl2_chs35_from_rets_220(hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10)
+    v_p = _pair_s20_zswish2xl2_chs35_from_rets_220(hr_a, hr_b, min_bars=10, max_em=900, step_mod=10)
+    v_c = _pair_cll1_from_rets_220(hr_a, hr_b, min_bars=10, max_em=900, step_mod=10)
+    assert v_t is not None and math.isfinite(v_t)
+    assert v_p is not None and math.isfinite(v_p)
+    assert v_c is not None and math.isfinite(v_c)
+
+    flat = {600 + 10 * i: 1.0 for i in range(18)}
+    assert _triple_s20_zslc3xl2_chs35_from_rets_220(flat, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10) is None
+    assert _pair_s20_zswish2xl2_chs35_from_rets_220(flat, hr_b, min_bars=10, max_em=900, step_mod=10) is None
+    assert _pair_cll1_from_rets_220(flat, hr_b, min_bars=10, max_em=900, step_mod=10) is None
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 11, 55, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdsvmxsi_zslc3x20_idx2_1200_airup35_cont_long_universe,
+        evaluate_r2svmx_zsw2x20_fx2_1530_airdn15_cont_short_universe,
+        evaluate_pdgdsvcr_zrng3q517_fx2_1300_airdn20_fade_long_universe,
+        evaluate_pdhobm_zsfp3ch19_fx2_1230_airup30_cont_long_universe,
+        evaluate_pdsvmx_cll1_fx2_1530_airup20_fade_short_universe,
+        evaluate_pdif_zmn9_fx2_1050_airup30_fade_short_universe,
+        evaluate_pdsvmxsi_zrng310_fx2_1020_airdn15_cont_short_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter221_smooth22_and_reserve_detectors() -> None:
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _lag2_unit_221,
+        _triple_s22_lag2_from_rets_221,
+        evaluate_pdgdmx_ddcor_fx2_1600_airup20_fade_short_universe,
+        evaluate_pdhods_zcp3l22_fx2_1600_airdn20_cont_short_universe,
+        evaluate_pdsicrmx_zcp3l22_fx2_1050_airup30_fade_short_universe,
+        evaluate_pdsicrmx_zcu3l22_fx2_1510_airup20_fade_short_universe,
+        evaluate_r2gdricr_zw3l22_fx2_1640_airdn20_cont_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    new_sigs = (
+        "pdsicrmx_zcp3l22_fx2_1050_airup30_fade_short",
+        "pdhods_zcp3l22_fx2_1600_airdn20_cont_short",
+        "pdgdmx_ddcor_fx2_1600_airup20_fade_short",
+        "r2gdricr_zw3l22_fx2_1640_airdn20_cont_short",
+        "pdsicrmx_zcu3l22_fx2_1510_airup20_fade_short",
+    )
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+
+    w = _lag2_unit_221(18)
+    assert len(w) == 18
+    assert abs(sum(w) / len(w)) < 1e-12
+    assert abs(math.sqrt(sum(v * v for v in w) / len(w)) - 1.0) < 1e-12
+
+    hr_a = {600 + 10 * i: float((i * 7) % 19 - 9) * 3.0 for i in range(18)}
+    hr_b = {600 + 10 * i: float((i * 5 + 3) % 17 - 8) * 2.5 for i in range(18)}
+    hr_c = {600 + 10 * i: float((i * 3 + 5) % 13 - 6) * 2.0 for i in range(18)}
+    for mode in ("cop", "wel", "cau"):
+        val = _triple_s22_lag2_from_rets_221(
+            hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, mode=mode
+        )
+        assert val is not None and math.isfinite(val)
+
+    flat = {600 + 10 * i: 1.0 for i in range(18)}
+    for mode in ("cop", "wel", "cau"):
+        assert (
+            _triple_s22_lag2_from_rets_221(
+                flat, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, mode=mode
+            )
+            is None
+        )
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 11, 55, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdsicrmx_zcp3l22_fx2_1050_airup30_fade_short_universe,
+        evaluate_pdhods_zcp3l22_fx2_1600_airdn20_cont_short_universe,
+        evaluate_pdgdmx_ddcor_fx2_1600_airup20_fade_short_universe,
+        evaluate_r2gdricr_zw3l22_fx2_1640_airdn20_cont_short_universe,
+        evaluate_pdsicrmx_zcu3l22_fx2_1510_airup20_fade_short_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter222_smooth23_detectors() -> None:
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _s23_basis_unit_222,
+        _triple_s23_lag2_from_rets_222,
+        evaluate_pdhobm_zsgprl_fx2_1400_airdn30_fade_long_universe,
+        evaluate_pdhobm_zsilbw_fx2_1100_airup15_fade_short_universe,
+        evaluate_pdhoms_zsm3la_fx2_1540_airdn15_cont_short_universe,
+        evaluate_pdmetifx_zsm3ct3_fx2_1610_airup30_cont_long_universe,
+        evaluate_r2mxricr_zsp3lg1_fx2_1210_airdn20_fade_long_universe,
+        evaluate_r2mxrigd_zsilct4_fx2_1640_airdn30_cont_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    new_sigs = (
+        "r2mxricr_zsp3lg1_fx2_1210_airdn20_fade_long",
+        "pdmetifx_zsm3ct3_fx2_1610_airup30_cont_long",
+        "pdhobm_zsgprl_fx2_1400_airdn30_fade_long",
+        "r2mxrigd_zsilct4_fx2_1640_airdn30_cont_short",
+        "pdhobm_zsilbw_fx2_1100_airup15_fade_short",
+        "pdhoms_zsm3la_fx2_1540_airdn15_cont_short",
+    )
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+
+    for basis in ("lg1s7", "lg2a1s5", "rlg2s5", "chebT3", "chebT4", "bsp3W"):
+        w = _s23_basis_unit_222(18, basis)
+        assert len(w) == 18
+        assert abs(sum(w) / len(w)) < 1e-12
+        assert abs(math.sqrt(sum(v * v for v in w) / len(w)) - 1.0) < 1e-12
+
+    hr_a = {600 + 10 * i: float((i * 7) % 19 - 9) * 3.0 for i in range(18)}
+    hr_b = {600 + 10 * i: float((i * 5 + 3) % 17 - 8) * 2.5 for i in range(18)}
+    hr_c = {600 + 10 * i: float((i * 3 + 5) % 13 - 6) * 2.0 for i in range(18)}
+    combos = (
+        ("sp", "lg1s7"),
+        ("sigm", "chebT3"),
+        ("sigp", "rlg2s5"),
+        ("silu", "chebT4"),
+        ("silu", "bsp3W"),
+        ("sigm", "lg2a1s5"),
+    )
+    for kernel, basis in combos:
+        val = _triple_s23_lag2_from_rets_222(
+            hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, kernel=kernel, basis=basis
+        )
+        assert val is not None and math.isfinite(val)
+
+    flat = {600 + 10 * i: 1.0 for i in range(18)}
+    for kernel, basis in combos:
+        assert (
+            _triple_s23_lag2_from_rets_222(
+                flat, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, kernel=kernel, basis=basis
+            )
+            is None
+        )
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 11, 55, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_r2mxricr_zsp3lg1_fx2_1210_airdn20_fade_long_universe,
+        evaluate_pdmetifx_zsm3ct3_fx2_1610_airup30_cont_long_universe,
+        evaluate_pdhobm_zsgprl_fx2_1400_airdn30_fade_long_universe,
+        evaluate_r2mxrigd_zsilct4_fx2_1640_airdn30_cont_short_universe,
+        evaluate_pdhobm_zsilbw_fx2_1100_airup15_fade_short_universe,
+        evaluate_pdhoms_zsm3la_fx2_1540_airdn15_cont_short_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter223_smooth24_detectors() -> None:
+    import math
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        TradeBar5m,
+        _s24_basis_unit_223,
+        _triple_s24_lag2_from_rets_223,
+        evaluate_pdgdmxsi_zsgpw5_fx2_1010_airdn15_cont_short_universe,
+        evaluate_pdgdricr_zcp3rk_fx2_1650_airdn20_cont_short_universe,
+        evaluate_pdgdricr_zsgpw5_fx2_1710_airup30_cont_long_universe,
+        evaluate_pdgdsvsi_zsm3r3_fx2_1610_airdn20_cont_short_universe,
+        evaluate_pdsicrmx_zw3rd2_fx2_1010_airup15_fade_short_universe,
+        evaluate_pdsvcrmx_zw3rd2_fx2_1420_airup20_cont_long_universe,
+        evaluate_r2gdmxsi_zw3rd2_fx2_1340_airdn15_fade_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    new_sigs = (
+        "r2gdmxsi_zw3rd2_fx2_1340_airdn15_fade_long",
+        "pdsvcrmx_zw3rd2_fx2_1420_airup20_cont_long",
+        "pdgdricr_zsgpw5_fx2_1710_airup30_cont_long",
+        "pdgdmxsi_zsgpw5_fx2_1010_airdn15_cont_short",
+        "pdgdsvsi_zsm3r3_fx2_1610_airdn20_cont_short",
+        "pdgdricr_zcp3rk_fx2_1650_airdn20_cont_short",
+        "pdsicrmx_zw3rd2_fx2_1010_airup15_fade_short",
+    )
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+
+    for basis in ("rad2", "rad3", "wal5", "rickL"):
+        w = _s24_basis_unit_223(18, basis)
+        assert len(w) == 18
+        assert abs(sum(w) / len(w)) < 1e-12
+        assert abs(math.sqrt(sum(v * v for v in w) / len(w)) - 1.0) < 1e-12
+
+    hr_a = {600 + 10 * i: float((i * 7) % 19 - 9) * 3.0 for i in range(18)}
+    hr_b = {600 + 10 * i: float((i * 5 + 3) % 17 - 8) * 2.5 for i in range(18)}
+    hr_c = {600 + 10 * i: float((i * 3 + 5) % 13 - 6) * 2.0 for i in range(18)}
+    combos = (
+        ("wel", "rad2"),
+        ("sigp", "wal5"),
+        ("sigm", "rad3"),
+        ("cop", "rickL"),
+    )
+    for kernel, basis in combos:
+        val = _triple_s24_lag2_from_rets_223(
+            hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, kernel=kernel, basis=basis
+        )
+        assert val is not None and math.isfinite(val)
+
+    flat = {600 + 10 * i: 1.0 for i in range(18)}
+    for kernel, basis in combos:
+        assert (
+            _triple_s24_lag2_from_rets_223(
+                flat, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, kernel=kernel, basis=basis
+            )
+            is None
+        )
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 11, 55, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_r2gdmxsi_zw3rd2_fx2_1340_airdn15_fade_long_universe,
+        evaluate_pdsvcrmx_zw3rd2_fx2_1420_airup20_cont_long_universe,
+        evaluate_pdgdricr_zsgpw5_fx2_1710_airup30_cont_long_universe,
+        evaluate_pdgdmxsi_zsgpw5_fx2_1010_airdn15_cont_short_universe,
+        evaluate_pdgdsvsi_zsm3r3_fx2_1610_airdn20_cont_short_universe,
+        evaluate_pdgdricr_zcp3rk_fx2_1650_airdn20_cont_short_universe,
+        evaluate_pdsicrmx_zw3rd2_fx2_1010_airup15_fade_short_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter224_smooth25_detectors() -> None:
+    """Verify SMOOTH25 Hilbert analytic envelope R2, Walsh W9, and SMOOTH23 lg2a1s5 reserve (#647..#650)."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _s25_wal9_unit_224,
+        _triple_s25_lag2_from_rets_224,
+        evaluate_pdgdsvcr_zc2hr2_fx2_1420_airup20_cont_long_universe,
+        evaluate_pdmxrigd_zsm3la_fx2_1640_airdn20_cont_short_universe,
+        evaluate_pdmxrisi_zspw9_fx2_1640_airup15_cont_long_universe,
+        evaluate_pdsicrgd_zc2hr2_fx2_1530_airdn15_cont_short_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    new_sigs = (
+        "pdgdsvcr_zc2hr2_fx2_1420_airup20_cont_long",
+        "pdmxrisi_zspw9_fx2_1640_airup15_cont_long",
+        "pdsicrgd_zc2hr2_fx2_1530_airdn15_cont_short",
+        "pdmxrigd_zsm3la_fx2_1640_airdn20_cont_short",
+    )
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig in new_sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+
+    w9 = _s25_wal9_unit_224(24)
+    assert len(w9) == 24
+    assert abs(sum(w9) / len(w9)) < 1e-12
+    assert abs(math.sqrt(sum(v * v for v in w9) / len(w9)) - 1.0) < 1e-12
+
+    hr_a = {600 + 10 * i: float((i * 7) % 19 - 9) * 3.0 for i in range(18)}
+    hr_b = {600 + 10 * i: float((i * 5 + 3) % 17 - 8) * 2.5 for i in range(18)}
+    hr_c = {600 + 10 * i: float((i * 3 + 5) % 13 - 6) * 2.0 for i in range(18)}
+    for kernel, mode in (("cau", "henv_r2"), ("sp", "wal9")):
+        val = _triple_s25_lag2_from_rets_224(
+            hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, kernel=kernel, mode=mode
+        )
+        assert val is not None and math.isfinite(val)
+
+    flat = {600 + 10 * i: 1.0 for i in range(18)}
+    for kernel, mode in (("cau", "henv_r2"), ("sp", "wal9")):
+        assert (
+            _triple_s25_lag2_from_rets_224(
+                flat, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, kernel=kernel, mode=mode
+            )
+            is None
+        )
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 11, 55, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_pdgdsvcr_zc2hr2_fx2_1420_airup20_cont_long_universe,
+        evaluate_pdmxrisi_zspw9_fx2_1640_airup15_cont_long_universe,
+        evaluate_pdsicrgd_zc2hr2_fx2_1530_airdn15_cont_short_universe,
+        evaluate_pdmxrigd_zsm3la_fx2_1640_airdn20_cont_short_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter225_smooth26_dpss_dst2_m35_and_sizings() -> None:
+    """Smoke & boundary tests for Iter 225 (#651..#654 SMOOTH26 DST-II / DPSS tql2 / Morlet w0=3.5)."""
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        _s26_basis_unit_225,
+        _tql2_tridiag_225,
+        _triple_s26_lag2_from_rets_225,
+        evaluate_pdgdcrmx_zspm35_gdsv_1700_airup30_fade_short_universe,
+        evaluate_pdsicrmx_zsgm35_mxri_1330_airup20_fade_short_universe,
+        evaluate_r2gdsvcr_zsgpd5_gdsv_1400_airdn20_fade_long_universe,
+        evaluate_r2metifx_zsm3dp4_gdsv_1700_airdn30_fade_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    sigs = (
+        "r2gdsvcr_zsgpd5_gdsv_1400_airdn20_fade_long",
+        "r2metifx_zsm3dp4_gdsv_1700_airdn30_fade_long",
+        "pdgdcrmx_zspm35_gdsv_1700_airup30_fade_short",
+        "pdsicrmx_zsgm35_mxri_1330_airup20_fade_short",
+    )
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig in sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+
+    # Verify EISPACK tql2 DPSS orthonormality on n=48, NW=3.0
+    n = 48
+    w = 3.0 / float(n)
+    cw = math.cos(2.0 * math.pi * w)
+    half = 0.5 * (n - 1)
+    diag = [((half - i) ** 2) * cw for i in range(n)]
+    off = [0.5 * (i + 1) * (n - 1 - i) for i in range(n - 1)]
+    evals, evecs = _tql2_tridiag_225(diag, off)
+    assert len(evals) == n and len(evecs) == n
+    for i in range(5):
+        assert abs(sum(v * v for v in evecs[i]) - 1.0) < 1e-12
+        for j in range(i + 1, 5):
+            assert abs(sum(evecs[i][k] * evecs[j][k] for k in range(n))) < 1e-12
+
+    for basis in ("dst2_5", "dpss30_4", "m35R_re"):
+        vec = _s26_basis_unit_225(basis, 32)
+        assert len(vec) == 32
+        assert abs(sum(vec) / 32.0) < 1e-12
+        assert abs(math.sqrt(sum(v * v for v in vec) / 32.0) - 1.0) < 1e-12
+
+    hr_a = {600 + 10 * i: 15.0 * math.sin(0.31 * i + 0.1) for i in range(30)}
+    hr_b = {600 + 10 * i: 12.0 * math.cos(0.27 * i - 0.3) for i in range(30)}
+    hr_c = {600 + 10 * i: 10.0 * math.sin(0.41 * i + 0.8) for i in range(30)}
+    for kernel, basis in (("sigp", "dst2_5"), ("sigm", "dpss30_4"), ("sp", "m35R_re"), ("sigp", "m35R_re")):
+        val = _triple_s26_lag2_from_rets_225(
+            hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, kernel=kernel, basis=basis
+        )
+        assert val is not None and math.isfinite(val)
+
+    flat = {600 + 10 * i: 0.0 for i in range(30)}
+    for kernel, basis in (("sigp", "dst2_5"), ("sigm", "dpss30_4"), ("sp", "m35R_re")):
+        assert (
+            _triple_s26_lag2_from_rets_225(
+                flat, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, kernel=kernel, basis=basis
+            )
+            is None
+        )
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "GDH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 11, 55, 99.0)],
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 11, 55, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_r2gdsvcr_zsgpd5_gdsv_1400_airdn20_fade_long_universe,
+        evaluate_r2metifx_zsm3dp4_gdsv_1700_airdn30_fade_long_universe,
+        evaluate_pdgdcrmx_zspm35_gdsv_1700_airup30_fade_short_universe,
+        evaluate_pdsicrmx_zsgm35_mxri_1330_airup20_fade_short_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter226_smooth27_six_detectors_contract() -> None:
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        ALPHA_LAB_SHADOW_SIGNAL_TYPES,
+        _triple_s27_lag2_from_rets_226,
+        evaluate_pdgdricr_zslmk2_gdsv_1500_airdn20_cont_short_universe,
+        evaluate_pdgdsvsi_zslmk2_mxri_1600_airdn20_cont_short_universe,
+        evaluate_pdsicrgd_zsgpfc4_mxri_1600_airup30_cont_long_universe,
+        evaluate_r2gdrisi_zsgpfc4_gdsv_1600_airup20_fade_short_universe,
+        evaluate_r2gdsvsi_zsm3se_gdsv_1520_airup45_fade_short_universe,
+        evaluate_r2mxrigd_zsm3hd4_gdsv_1230_airup20_cont_long_universe,
+    )
+    from tinvest_signal_engine.domain.recent_signals_view import signal_type_label_ru
+    from tinvest_signal_engine.domain.signal_catalog import GROUP_SHADOW, SIGNAL_PLAYBOOKS
+
+    sigs = (
+        "r2mxrigd_zsm3hd4_gdsv_1230_airup20_cont_long",
+        "r2gdsvsi_zsm3se_gdsv_1520_airup45_fade_short",
+        "r2gdrisi_zsgpfc4_gdsv_1600_airup20_fade_short",
+        "pdgdricr_zslmk2_gdsv_1500_airdn20_cont_short",
+        "pdsicrgd_zsgpfc4_mxri_1600_airup30_cont_long",
+        "pdgdsvsi_zslmk2_mxri_1600_airdn20_cont_short",
+    )
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig in sigs:
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+        assert sig in SIGNAL_PLAYBOOKS
+        assert SIGNAL_PLAYBOOKS[sig][0] == GROUP_SHADOW
+        assert signal_type_label_ru(sig) != sig
+
+    hr_a = {600 + 10 * i: 20.0 * math.sin(i * 0.43) + 2.5 * i for i in range(24)}
+    hr_b = {600 + 10 * i: 18.0 * math.cos(i * 0.37) - 1.5 * i for i in range(24)}
+    hr_c = {600 + 10 * i: 15.0 * math.sin(i * 0.61 + 0.7) + 1.0 * i for i in range(24)}
+    flat = {600 + 10 * i: 0.0 for i in range(24)}
+    for kernel, mode in (
+        ("sigm", "henv_d4"),
+        ("sigm", "spec_ent"),
+        ("sigp", "fej_c4"),
+        ("silu", "mtim_k2"),
+    ):
+        val = _triple_s27_lag2_from_rets_226(
+            hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, kernel=kernel, mode=mode
+        )
+        assert val is not None and math.isfinite(val)
+        assert (
+            _triple_s27_lag2_from_rets_226(
+                flat, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, kernel=kernel, mode=mode
+            )
+            is None
+        )
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "GDH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 11, 55, 99.0)],
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 11, 55, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_r2mxrigd_zsm3hd4_gdsv_1230_airup20_cont_long_universe,
+        evaluate_r2gdsvsi_zsm3se_gdsv_1520_airup45_fade_short_universe,
+        evaluate_r2gdrisi_zsgpfc4_gdsv_1600_airup20_fade_short_universe,
+        evaluate_pdgdricr_zslmk2_gdsv_1500_airdn20_cont_short_universe,
+        evaluate_pdsicrgd_zsgpfc4_mxri_1600_airup30_cont_long_universe,
+        evaluate_pdgdsvsi_zslmk2_mxri_1600_airdn20_cont_short_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
+
+
+def test_iter227_smooth28_and_kb8_primitives_and_cbr_guard() -> None:
+    from datetime import UTC, date, datetime, timedelta
+
+    from tinvest_signal_engine.domain.indicators.alpha_lab_patterns import (
+        _bessel_i0_227,
+        _s27_basis_unit_226,
+        _triple_s28_lag2_from_rets_227,
+        evaluate_pdgdcrmx_zsgst2_gdsv_1340_airup30_fade_short_universe,
+        evaluate_pdgdcrmx_zspst2_gdsv_1040_airdn20_cont_short_universe,
+        evaluate_pdgdricr_zslmk3_mxri_1700_airup30_cont_long_universe,
+        evaluate_r2gdcrmx_zsgpkb8_gdsv_1600_airdn20_fade_long_universe,
+        evaluate_r2metifx_zwmga23_all6_1330_airdn45_cont_long_universe,
+        evaluate_r2sicrmx_zsm3hd4_mxri_1300_airup45_fade_short_universe,
+        evaluate_r2svcrmx_zslmk3_mxri_1520_airdn30_cont_short_universe,
+        evaluate_r2svcrmx_zspst2_gdsv_1520_airup20_fade_short_universe,
+        evaluate_r2svmxsi_zcpk3_gdsv_1250_airup45_cont_long_universe,
+    )
+
+    assert len(ALPHA_LAB_SHADOW_SIGNAL_TYPES) == 669
+    for sig in (
+        "r2metifx_zwmga23_all6_1330_airdn45_cont_long",
+        "pdgdcrmx_zspst2_gdsv_1040_airdn20_cont_short",
+        "r2svmxsi_zcpk3_gdsv_1250_airup45_cont_long",
+        "r2svcrmx_zspst2_gdsv_1520_airup20_fade_short",
+        "pdgdcrmx_zsgst2_gdsv_1340_airup30_fade_short",
+        "r2gdcrmx_zsgpkb8_gdsv_1600_airdn20_fade_long",
+        "pdgdricr_zslmk3_mxri_1700_airup30_cont_long",
+        "r2svcrmx_zslmk3_mxri_1520_airdn30_cont_short",
+        "r2sicrmx_zsm3hd4_mxri_1300_airup45_fade_short",
+    ):
+        assert sig in ALPHA_LAB_SHADOW_SIGNAL_TYPES
+
+    assert abs(_bessel_i0_227(0.0) - 1.0) < 1e-14
+    assert abs(_bessel_i0_227(5.0) - 27.239871823604443) < 1e-10
+    kb = _s27_basis_unit_226("kb8_c4", 24)
+    assert len(kb) == 24 and abs(sum(v * v for v in kb) / 24.0 - 1.0) < 1e-9
+
+    em_grid = [600 + 10 * k for k in range(31)]
+    hr_a = {em: math.sin(0.31 * k) * 20.0 + 0.4 * k for k, em in enumerate(em_grid)}
+    hr_b = {em: math.cos(0.27 * k) * 18.0 - 0.3 * k for k, em in enumerate(em_grid)}
+    hr_c = {em: math.sin(0.19 * k + 0.7) * 22.0 + 0.2 * k for k, em in enumerate(em_grid)}
+    flat = {em: 1.0 for em in em_grid}
+    for kernel, mode in (
+        ("wel", "mtgd_a23"),
+        ("cop", "mtre_k3"),
+        ("silu", "mtre_k3"),
+        ("sp", "spec_tsal2"),
+        ("sigp", "spec_tsal2"),
+    ):
+        val = _triple_s28_lag2_from_rets_227(
+            hr_a, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, kernel=kernel, mode=mode
+        )
+        assert val is not None and math.isfinite(val)
+        assert (
+            _triple_s28_lag2_from_rets_227(
+                flat, hr_b, hr_c, min_bars=10, max_em=900, step_mod=10, kernel=kernel, mode=mode
+            )
+            is None
+        )
+
+    def _bar(d: date, hr: int, mn: int, px: float, qty: float = 100.0) -> TradeBar5m:
+        return TradeBar5m(
+            ts=datetime(d.year, d.month, d.day, hr, mn, tzinfo=UTC) - timedelta(hours=3),
+            close=px,
+            sum_qty=qty,
+            sum_pv=px * qty,
+            n_trades=10,
+            spread_bps=2.0,
+        )
+
+    cur_d = date(2026, 12, 22)
+    cbr = frozenset({cur_d.isoformat()})
+    uni: dict[str, list[TradeBar5m]] = {
+        "GDH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 11, 55, 99.0)],
+        "MXH7_SPBFUT": [_bar(cur_d, 10, 0, 100.0), _bar(cur_d, 11, 55, 99.0)],
+    }
+    for eval_fn in (
+        evaluate_r2metifx_zwmga23_all6_1330_airdn45_cont_long_universe,
+        evaluate_pdgdcrmx_zspst2_gdsv_1040_airdn20_cont_short_universe,
+        evaluate_r2svmxsi_zcpk3_gdsv_1250_airup45_cont_long_universe,
+        evaluate_r2svcrmx_zspst2_gdsv_1520_airup20_fade_short_universe,
+        evaluate_pdgdcrmx_zsgst2_gdsv_1340_airup30_fade_short_universe,
+        evaluate_r2gdcrmx_zsgpkb8_gdsv_1600_airdn20_fade_long_universe,
+        evaluate_pdgdricr_zslmk3_mxri_1700_airup30_cont_long_universe,
+        evaluate_r2svcrmx_zslmk3_mxri_1520_airdn30_cont_short_universe,
+        evaluate_r2sicrmx_zsm3hd4_mxri_1300_airup45_fade_short_universe,
+    ):
+        assert eval_fn(uni, cbr_key_rate_dates=cbr, max_entry_spread_bps=20.0) == []
 
 
 def test_fast_bar_helpers_match_exact_msk_bounds_and_edge_cases() -> None:
