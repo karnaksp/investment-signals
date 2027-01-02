@@ -868,6 +868,11 @@ SWING_SIGNAL_TYPES: frozenset[str] = frozenset(
         "swing_owsp_ktcv_20_lem05123_atr14_42_d5_tq_hi_dry90_twzr_top_short",
         "swing_swk_hbah_12_ge11946_vr20_q5_d5_okx_hi_none_brk5_red_crypto_short",
         "swing_bpr_qskh_24_lem04494_ret_ac1_20_okx_lo_none_doji30_r5n_crypto_long",
+        "swing_rasy_racd_12_lem052121_rv10_30_tq_hi_dry90_shoot_short",
+        "swing_abdr_lch3_15_lem055803_rv10_30_tq_hi_dry90_bull_harami_long",
+        "swing_rsdr_sm3h_25_lem241123_rv10_30_tq_hi_dry90_maru_grn_long",
+        "swing_swk_qskh_15_ge058285_vr20_q5_d5_tq_hi_dry85_mstar_long",
+        "swing_brsk_lch4_20_ge076142_skew_r20_okx_lo_none_nr4_grn_crypto_long",
     }
     | BOND_LAB_SHADOW_SIGNAL_TYPES
 )
@@ -1616,6 +1621,11 @@ SWING_SIGNAL_LABELS_RU: dict[str, str] = {
     "swing_owsp_ktcv_20_lem05123_atr14_42_d5_tq_hi_dry90_twzr_top_short": "Кривизна Кендалла/Тейла спреда открытия/тени (20д, ≤−0.51) × Δ5д ATR14/42≥+0.0907 + DRY90 + вершина пинцет (TQBR, шорт)",
     "swing_swk_hbah_12_ge11946_vr20_q5_d5_okx_hi_none_brk5_red_crypto_short": "Сдвиг асимметрии Huber асимметрии тела/теней (12д, ≥+1.19) × Δ5д VR(20,q=5)≥+0.1994 + красный пробой 5д мин., крипто (шорт)",
     "swing_bpr_qskh_24_lem04494_ret_ac1_20_okx_lo_none_doji30_r5n_crypto_long": "Сдвиг квартильн. асимметрии позиции тела (24д, ≤−0.45) × AC1(20)≤−0.1991 + доджи после снижения, крипто (лонг)",
+    "swing_rasy_racd_12_lem052121_rv10_30_tq_hi_dry90_shoot_short": "ΔAC_rank(1−3) асимметрии размаха (12д, ≤−0.52) × RV(10/30)≥1.1676 + DRY90 + падающая звезда (TQBR, шорт)",
+    "swing_abdr_lch3_15_lem055803_rv10_30_tq_hi_dry90_bull_harami_long": "Сдвиг tanh·log-cosh спреда Абди–Ранальдо (15д, ≤−0.56) × RV(10/30)≥1.1676 + DRY90 + бычье харами (TQBR, лонг)",
+    "swing_rsdr_sm3h_25_lem241123_rv10_30_tq_hi_dry90_maru_grn_long": "Сдвиг терцильн. асимметрии RS/размах (25д, ≤−2.41) × RV(10/30)≥1.1676 + DRY90 + зелёное марубозу (TQBR, лонг)",
+    "swing_swk_qskh_15_ge058285_vr20_q5_d5_tq_hi_dry85_mstar_long": "Сдвиг квартильн. асимметрии тела/теней (15д, ≥+0.58) × Δ5д VR(20,q=5)≥+0.2095 + DRY85 + утренняя звезда (TQBR, лонг)",
+    "swing_brsk_lch4_20_ge076142_skew_r20_okx_lo_none_nr4_grn_crypto_long": "Сдвиг log-cosh² асимметрии тела/теней (20д, ≥+0.76) × Skew(r1,20)≤−0.409 + зелёный NR4, крипто (лонг)",
     "swing_pb2_hv10_s50_crypto_short": "Фейд отскока после 2 красных свечей выше SMA(50) на объёме ≥1.00× (крипто 24/7, шорт)",
     "swing_tax_bwick20_short": "Налоговый период РФ (18–28 число) + прокол 20д мин. с нижней тенью ≥45% и красным закрытием (TQBR, шорт)",
     "swing_bwick20_grn_short": "Ловушка зелёного молота: прокол 20д мин. с нижней тенью ≥45% и зелёным закрытием (TQBR, шорт)",
