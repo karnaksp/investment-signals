@@ -3737,6 +3737,41 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Лонг",
         "PDGDSI_ZCK53T12 (SMOOTH12 zck53t_c1 для 10m путей GD·Si прошлой сессии, FX2 резерв Итерации 218 → 219, 0 весов!) FORTS 10:00→12:00 МСК FX2 UP15 LONG: pd_GD_Si_s12_zck53t_c1 ≤ -0.010106, AIR ∈ [+15, +500) б.п. (продолжение→LONG, 120м до 14:00 МСК). TRUE 22d EX_ADJ30 vs 615: OV=1/44 REM=43(24d,15+) ALL +20.11 TR +21.8 OOS +17.8 w5 WR 61.1% PF 5.65 D=0.44 P0=0.9920 dr3=+9.9 lodo=+16.9 loto=+15.2 y3=True ttl=4:+10.2. CH 5m: A=93.2% corr=+0.8424 TP=7. Sizing (100% REUSE hdiv, na=0, 5/5): r2_sm_GD_CR_hdiv ≤ -0.25 (d=+10.76, P=1.0000, hi=33:+31.9, lo=11:-11.9, lodo=+9.65, ttl=4:+4.08, CH A=91.3% corr=+0.9615). Строго SHADOW 0/5.",
     ),
+    "pdsvmxsi_zslc3x20_idx2_1200_airup35_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "PDSVMXSI_ZSLC3X20 (lag-2 t→t+2 3-ногий signed log-cosh · sin(3.5π·ch(u)) на Chebyshev arcsin для 10m путей SV·MX·Si прошлой сессии, SMOOTH20 zslc3xl2_chs35 max|r|=0.5481!, IDX2 MX/RI 12:00, Итерация 220, 0 весов!) FORTS 10:00→12:00 МСК IDX2 UP35 LONG: pd_SV_MX_Si_s20_zslc3xl2_chs35 ≤ -0.025657, AIR ∈ [+35, +500) б.п. (продолжение→LONG, 120м до 14:00 МСК). TRUE 22d EX_ADJ30 vs 621: OV=5/31 REM=26(18d,11+) ALL +28.60 TR +21.4 OOS +38.4 w5 WR 72.7% PF 6.02 D=0.47 P0=0.9955 dr3=+13.5 lodo=+21.1 loto=+28.6 y3=True ttl=5:+51.4. CH 5m: A=88.1% corr=+0.8197 TP=4. Sizing (100% REUSE zpcov_c3q, na=0, 5/5): pd_GD_RI_Si_s15_zpcov_c3q ≤ +0.10 (d=+15.83, P=1.0000, hi=23:+45.3, lo=8:-23.1, lodo=+13.66, ttl=6:+26.52, CH A=96.6% corr=+0.8954). Строго SHADOW 0/5.",
+    ),
+    "r2svmx_zsw2x20_fx2_1530_airdn15_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "R2SVMX_ZSW2X20 (внутридневной lag-2 t→t+2 симметричный ограниченный SiLU/Swish · sin(3.5π·ch(u)) для 10m путей SV·MX, ПЕРВЫЙ r2_* SMOOTH20 zswish2xl2_chs35, FX2 Si/CR 15:30, Итерация 220, 0 весов!) FORTS 13:00→15:30 МСК FX2 DN15 SHORT: r2_SV_MX_s20_zswish2xl2_chs35 ≤ -0.041086, AIR ∈ (-500, -15] б.п. (продолжение→SHORT, 120м до 17:30 МСК). TRUE 22d EX_ADJ30 vs 621: OV=3/28 REM=25(19d,14+) ALL +18.31 TR +20.7 OOS +14.7 w4 WR 60.0% PF 2.38 D=0.38 P0=0.9905 dr3=+10.2 lodo=+15.1 loto=+1.5 y3=True ttl=5:+27.7. CH 5m: A=87.9% corr=+0.9029 TP=8. Sizing (100% REUSE hdiv, na=0, 5/5): r2_sm_GD_SV_hdiv ≤ +0.45 (d=+11.03, P=1.0000, hi=21:+34.2, lo=7:-7.7, lodo=+9.08, ttl=4:+4.21, CH A=94.8% corr=+0.9104). Строго SHADOW 0/5.",
+    ),
+    "pdgdsvcr_zrng3q517_fx2_1300_airdn20_fade_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "PDGDSVCR_ZRNG3Q517 (SMOOTH17b zrng3_q5s45 для 10m путей GD·SV·CR прошлой сессии, FX2 резерв Итерации 218 → 220, 0 весов!) FORTS 11:00→13:00 МСК FX2 DN20 LONG: pd_GD_SV_CR_s17b_zrng3_q5s45 ≥ +0.637048, AIR ∈ (-500, -20] б.п. (FADE→LONG, 120м до 15:00 МСК). TRUE 22d EX_ADJ30 vs 621: OV=5/38 REM=33(22d,13+) ALL +21.06 TR +16.5 OOS +27.3 w4 WR 78.6% PF 21.01 D=0.24 P0=0.9950 dr3=+9.4 lodo=+17.4 loto=+21.1 y3=True ttl=2:+25.6. CH 5m: A=93.2% corr=+0.9020 TP=8. Sizing (100% REUSE ddcor, na=0, 5/5): pd_sm_GD_SV_ddcor ≥ +0.30 (d=+10.27, P=1.0000, hi=32:+26.9, lo=6:-19.0, lodo=+9.10, ttl=2:+10.24, CH A=100.0% corr=+0.8645). Строго SHADOW 0/5.",
+    ),
+    "pdhobm_zsfp3ch19_fx2_1230_airup30_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "PDHOBM_ZSFP3CH19 (SMOOTH19u zsoftp3_chc25 для часовых путей OIL·BANK·MX прошлой сессии, FX2 резерв Итерации 219 → 220, 0 весов!) FORTS 10:00→12:30 МСК FX2 UP30 LONG: pd_h_oil_bank_MX_s19_zsoftp3_chc25 ≥ +0.579906, AIR ∈ [+30, +500) б.п. (продолжение→LONG, 120м до 14:30 МСК). TRUE 22d EX_ADJ30 vs 621: OV=2/28 REM=26(17d,11+) ALL +20.01 TR +21.0 OOS +18.7 w5 WR 72.7% PF 3.99 D=0.51 P0=0.9850 dr3=+4.7 lodo=+15.9 loto=+17.0 y3=True ttl=4:+12.1. CH 5m: A=88.9% corr=+0.8936 TP=4. Sizing (100% REUSE zhr_co4, na=0, 5/5): pd_MX_Si_s8_zhr_co4 ≥ +0.15 (d=+10.38, P=1.0000, hi=18:+34.9, lo=10:-9.9, lodo=+9.04, ttl=4:+4.85, CH A=89.8% corr=+0.8000). Строго SHADOW 0/5.",
+    ),
+    "pdsvmx_cll1_fx2_1530_airup20_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDSVMX_CLL1 (SMOOTH1 cll1 — антисимметричная кумулятивная lag-1 корреляция для 10m путей SV·MX прошлой сессии, FX2 резерв Итерации 219 → 220, 0 весов!) FORTS 13:00→15:30 МСК FX2 UP20 SHORT: pd_sm_SV_MX_cll1 ≤ -0.076884, AIR ∈ [+20, +500) б.п. (FADE→SHORT, 120м до 17:30 МСК). TRUE 22d EX_ADJ30 vs 621: OV=9/36 REM=27(19d,13+) ALL +29.85 TR +32.3 OOS +26.3 w4 WR 63.6% PF 5.44 D=0.38 P0=0.9990 dr3=+16.0 lodo=+21.2 loto=+23.2 y3=True ttl=2:+16.6. CH 5m: A=89.8% corr=+0.8041 TP=8. Sizing (100% REUSE zsoftp3_q5c25, na=0, 5/5): pd_MX_RI_CR_s19_zsoftp3_q5c25 ≤ +0.45 (d=+15.57, P=1.0000, hi=30:+44.1, lo=6:-13.1, lodo=+13.15, ttl=2:+6.63, CH A=96.6% corr=+0.9080). Строго SHADOW 0/5.",
+    ),
+    "pdif_zmn9_fx2_1050_airup30_fade_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDIF_ZMN9 (SMOOTH9 zmn_c2sq — нижняя ко-огибающая min(za,zb)·cos(2πu²) для 10m корзин IDX·FX прошлой сессии, FX2 резерв Итерации 219 → 220, 0 весов!) FORTS 10:00→10:50 МСК FX2 UP30 SHORT: pd_IDX_FX_s9_zmn_c2sq ≥ +0.005177, AIR ∈ [+30, +500) б.п. (FADE→SHORT, 120м до 12:50 МСК). TRUE 22d EX_ADJ30 vs 621: OV=5/34 REM=29(18d,13+) ALL +24.97 TR +21.6 OOS +29.8 w5 WR 75.0% PF 3.93 D=0.38 P0=0.9945 dr3=+10.7 lodo=+20.1 loto=+13.8 y3=True ttl=2:+8.8. CH 5m: A=89.8% corr=+0.8613 TP=7. Sizing (100% REUSE zst_21, na=0, 5/5): pd_MX_Si_s7_zst_21 ≥ -0.30 (d=+12.26, P=1.0000, hi=26:+35.6, lo=8:-14.5, lodo=+10.46, ttl=2:+3.54, CH A=88.1% corr=+0.8180). Строго SHADOW 0/5.",
+    ),
+    "pdsvmxsi_zrng310_fx2_1020_airdn15_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDSVMXSI_ZRNG310 (SMOOTH10 zrng3_s1 — 3-ногий размах (max−min)·sin(πu) для 10m путей SV·MX·Si прошлой сессии, FX2 резерв Итерации 219 → 220, 0 весов!) FORTS 10:00→10:20 МСК FX2 DN15 SHORT: pd_SV_MX_Si_s10_zrng3_s1 ≤ +0.749865, AIR ∈ (-500, -15] б.п. (продолжение→SHORT, 120м до 12:20 МСК). TRUE 22d EX_ADJ30 vs 621: OV=6/33 REM=27(19d,14+) ALL +24.76 TR +31.8 OOS +14.5 w5 WR 54.5% PF 2.19 D=0.48 P0=0.9640 dr3=+6.4 lodo=+20.1 loto=+22.6 y3=True ttl=3:+44.9. CH 5m: A=94.9% corr=+0.8064 TP=6. Sizing (100% REUSE zco_c2, na=0, 5/5): pd_MX_RI_s7_zco_c2 ≥ +0.15 (d=+13.82, P=1.0000, hi=20:+48.4, lo=13:-13.3, lodo=+12.56, ttl=4:+13.38, CH A=91.5% corr=+0.9316). Строго SHADOW 0/5.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
