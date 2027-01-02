@@ -3862,6 +3862,26 @@ SIGNAL_PLAYBOOKS: dict[str, tuple[str, str, str, str]] = {
         "Шорт",
         "PDSICRMX_ZW3RD2 (SMOOTH24 zwel3xl2_rad2 — 3-ногое ядро Welsch lag-2 × Радемахер R2 для 10m путей Si·CR·MX прошлой сессии, Итерация 223, 0 весов!) FORTS 10:00→10:10 МСК FX2 UP15 SHORT: pd_Si_CR_MX_s24_zwel3xl2_rad2 ≤ -0.077768, AIR ∈ [+15, +500) б.п. (FADE→SHORT, 120м до 12:10 МСК). TRUE 22d EX_ADJ30 vs 639: OV=11/43 REM=32(24d,18+) ALL +29.05 TR +36.8 OOS +17.8 w5 WR 69.2% PF 3.38 D=0.46 P0=1.0000 dr3=+13.8 lodo=+19.8 loto=+25.1 y3=True ttl=2:+17.2. CH 5m: A=93.2% corr=+0.9097 TP=8. Sizing (100% REUSE zl3_c2sq, na=0, 5/5): pd_GD_MX_Si_s11_zl3_c2sq ≤ +0.15 (d=+13.43, P=1.0000, hi=32:+41.3, lo=11:-11.3, lodo=+10.80, ttl=3:+3.00, CH A=94.9% corr=+0.9084). Строго SHADOW 0/5.",
     ),
+    "pdgdsvcr_zc2hr2_fx2_1420_airup20_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "PDGDSVCR_ZC2HR2 (FIRST SMOOTH25 zcau3xl2_henv_r2 — дискретная FIR-огибающая Гильберта, спроецированная на базис Радемахера R2, для 3-ногого ядра Коши lag-2 по 10m путям GD·SV·CR прошлой сессии, Итерация 224, 0 весов!) FORTS 11:00→14:20 МСК FX2 UP20 LONG: pd_GD_SV_CR_s25_zcau3xl2_henv_r2 ≥ +0.044794, AIR ∈ [+20, +500) б.п. (продолжение→LONG, 120м до 16:20 МСК). TRUE 22d EX_ADJ30 vs 646: OV=4/30 REM=26(19d,10+) ALL +21.62 TR +19.6 OOS +24.4 w5 WR 72.7% PF 6.62 D=0.39 P0=0.9715 dr3=+3.2 lodo=+13.8 loto=+7.8 y3=True ttl=2:+3.8. CH 5m: A=91.5% corr=+0.7821 TP=7. Sizing (100% REUSE zl3_c2sq, na=0, 5/5): r2_GD_RI_Si_s11_zl3_c2sq ≤ +0.20 (d=+13.60, P=1.0000, hi=22:+41.6, lo=8:-13.2, lodo=+11.26, ttl=2:+1.52, CH A=89.3% corr=+0.8753). Строго SHADOW 0/5.",
+    ),
+    "pdmxrisi_zspw9_fx2_1640_airup15_cont_long": (
+        GROUP_SHADOW,
+        "Лонг",
+        "PDMXRISI_ZSPW9 (FIRST SMOOTH25 zsp3xl2_wal9 — кусочно-постоянная функция Уолша старшей секвенции W9 = R1·R4 на 3-ногом ядре softplus lag-2 по 10m путям MX·RI·Si прошлой сессии, Итерация 224, 0 весов!) FORTS 10:00→16:40 МСК FX2 UP15 LONG: pd_MX_RI_Si_s25_zsp3xl2_wal9 ≤ -0.030602, AIR ∈ [+15, +500) б.п. (продолжение→LONG, 120м до 18:40 МСК). TRUE 22d EX_ADJ30 vs 646: OV=5/37 REM=32(22d,17+) ALL +22.68 TR +27.3 OOS +16.0 w4 WR 76.9% PF 6.65 D=0.33 P0=1.0000 dr3=+14.7 lodo=+18.3 loto=+17.7 y3=True ttl=3:+0.1. CH 5m: A=88.1% corr=+0.8705 TP=3. Sizing (100% REUSE hdiv, na=0, 5/5): pd_sm_GD_SV_hdiv ≥ -0.05 (d=+10.31, P=1.0000, hi=31:+30.5, lo=6:-1.3, lodo=+8.87, ttl=3:+0.02, CH A=89.8% corr=+0.9475). Строго SHADOW 0/5.",
+    ),
+    "pdsicrgd_zc2hr2_fx2_1530_airdn15_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDSICRGD_ZC2HR2 (SMOOTH25 zcau3xl2_henv_r2 — дискретная FIR-огибающая Гильберта, спроецированная на базис Радемахера R2, для 3-ногого ядра Коши lag-2 по 10m путям Si·CR·GD прошлой сессии, Итерация 224, 0 весов!) FORTS 13:00→15:30 МСК FX2 DN15 SHORT: pd_Si_CR_GD_s25_zcau3xl2_henv_r2 ≥ +0.063247, AIR ∈ (-500, -15] б.п. (продолжение→SHORT, 120м до 17:30 МСК). TRUE 22d EX_ADJ30 vs 646: OV=9/35 REM=26(22d,12+) ALL +17.97 TR +16.6 OOS +19.9 w5 WR 63.6% PF 7.92 D=0.39 P0=0.9975 dr3=+7.9 lodo=+14.8 loto=+17.4 y3=True ttl=4:+28.2. CH 5m: A=86.4% corr=+0.8358 TP=4. Sizing (100% REUSE hdiv, na=0, 5/5): r2_sm_IDX_FX_hdiv ≥ +0.15 (d=+10.58, P=1.0000, hi=28:+31.1, lo=7:-7.7, lodo=+9.01, ttl=3:+3.44, CH A=96.6% corr=+0.9005). Строго SHADOW 0/5.",
+    ),
+    "pdmxrigd_zsm3la_fx2_1640_airdn20_cont_short": (
+        GROUP_SHADOW,
+        "Шорт",
+        "PDMXRIGD_ZSM3LA (SMOOTH23 zsigm3xl2_lg2a1s5 — резерв Ит. 222, (1-sigmoid) lag-2 × усиленно затухающий Лагерр L2(5u)·exp(-3.75u) по 10m путям MX·RI·GD прошлой сессии, Итерация 224, 0 весов!) FORTS 12:00→16:40 МСК FX2 DN20 SHORT: pd_MX_RI_GD_s23_zsigm3xl2_lg2a1s5 ≥ +0.036446, AIR ∈ (-500, -20] б.п. (продолжение→SHORT, 120м до 18:40 МСК). TRUE 22d EX_ADJ30 vs 646: OV=4/34 REM=30(18d,13+) ALL +22.33 TR +27.3 OOS +14.9 w5 WR 66.7% PF 3.28 D=0.43 P0=1.0000 dr3=+11.8 lodo=+15.7 loto=+18.0 y3=True ttl=2:+5.0. CH 5m: A=91.5% corr=+0.9058 TP=7. Sizing (100% REUSE zck31_c2, na=0, 5/5): r2_MET_IDX_s11_zck31_c2 ≥ -0.35 (d=+13.05, P=1.0000, hi=28:+36.2, lo=6:-16.0, lodo=+10.99, ttl=2:+1.99, CH A=93.2% corr=+0.8684). Строго SHADOW 0/5.",
+    ),
     "cbr_presser_1600_mom_long": (
         GROUP_SHADOW,
         "Лонг",
