@@ -657,6 +657,13 @@ ALPHA_LAB_SHADOW_SIGNAL_TYPES: frozenset[str] = frozenset(
         "r2mxrigd_zsilct4_fx2_1640_airdn30_cont_short",
         "pdhobm_zsilbw_fx2_1100_airup15_fade_short",
         "pdhoms_zsm3la_fx2_1540_airdn15_cont_short",
+        "r2gdmxsi_zw3rd2_fx2_1340_airdn15_fade_long",
+        "pdsvcrmx_zw3rd2_fx2_1420_airup20_cont_long",
+        "pdgdricr_zsgpw5_fx2_1710_airup30_cont_long",
+        "pdgdmxsi_zsgpw5_fx2_1010_airdn15_cont_short",
+        "pdgdsvsi_zsm3r3_fx2_1610_airdn20_cont_short",
+        "pdgdricr_zcp3rk_fx2_1650_airdn20_cont_short",
+        "pdsicrmx_zw3rd2_fx2_1010_airup15_fade_short",
         "okx_moex_basis_z_mr_long",
         "okx_moex_basis_z_mr_short",
         "okx_moex_fast_basis_rsj_long",
@@ -3407,6 +3414,13 @@ def evaluate_alpha_lab_iter5_5m_universe(
         detections.extend(evaluate_r2mxrigd_zsilct4_fx2_1640_airdn30_cont_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
         detections.extend(evaluate_pdhobm_zsilbw_fx2_1100_airup15_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
         detections.extend(evaluate_pdhoms_zsm3la_fx2_1540_airdn15_cont_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_r2gdmxsi_zw3rd2_fx2_1340_airdn15_fade_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_pdsvcrmx_zw3rd2_fx2_1420_airup20_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_pdgdricr_zsgpw5_fx2_1710_airup30_cont_long_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_pdgdmxsi_zsgpw5_fx2_1010_airdn15_cont_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_pdgdsvsi_zsm3r3_fx2_1610_airdn20_cont_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_pdgdricr_zcp3rk_fx2_1650_airdn20_cont_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
+        detections.extend(evaluate_pdsicrmx_zw3rd2_fx2_1010_airup15_fade_short_universe(bars_by_inst, cbr_key_rate_dates=_cbr_dates_144, max_entry_spread_bps=max_entry_spread_bps))
 
         # 2. Stateless L2 models on MOEX-33 (require LOO CORE-25 market grid).
         grid_ctx = _build_loo_market_grid(bars_by_inst)
@@ -91032,4 +91046,511 @@ def evaluate_pdhoms_zsm3la_fx2_1540_airdn15_cont_short_universe(
         sz_op_ge=False,
         sz_thr=0.45,
         sz_label="pd_sm_MX_CR_hdiv",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Iteration 223 — FIRST SMOOTH24 piecewise-constant (Rademacher/Walsh) &
+# Ricker (Mexican hat) wavelet bases on robust lag-2 kernels (Welsch, sigmoid,
+# 1-sigmoid, Gaussian copula). Pure stdlib, 0 weights, 0/0/0/0/0/0/0 SAME_WIN
+# mutual overlap, 7/7 100% REUSE na=0 5/5 P=1.0000 solo sizing!
+#   #640 r2gdmxsi_zw3rd2_fx2_1340_airdn15_fade_long   (FIRST rad2 + Welsch r2 LONG)
+#   #641 pdsvcrmx_zw3rd2_fx2_1420_airup20_cont_long   (rad2 + Welsch empty 14:20 LONG)
+#   #642 pdgdricr_zsgpw5_fx2_1710_airup30_cont_long   (FIRST wal5 + sig empty 17:10 OV=1 LONG)
+#   #643 pdgdmxsi_zsgpw5_fx2_1010_airdn15_cont_short  (wal5 + sig 10:10 DN15 WR=92.3% SHORT)
+#   #644 pdgdsvsi_zsm3r3_fx2_1610_airdn20_cont_short  (FIRST rad3 + 1-sig 16:10 SHORT)
+#   #645 pdgdricr_zcp3rk_fx2_1650_airdn20_cont_short  (FIRST rickL + copula 16:50 OV=2 SHORT)
+#   #646 pdsicrmx_zw3rd2_fx2_1010_airup15_fade_short  (rad2 + Welsch 10:10 UP15 SHORT)
+# ---------------------------------------------------------------------------
+
+_INV_SQRT2_223 = 1.0 / math.sqrt(2.0)
+
+
+def _s24_basis_unit_223(n: int, basis: str) -> list[float]:
+    """Zero-mean unit-std SMOOTH24 basis vector of length n (pure stdlib, Iter 223)."""
+    inv_nm1 = 1.0 / (n - 1) if n > 1 else 0.0
+    raw: list[float] = []
+    for i in range(n):
+        u = i * inv_nm1 if n > 1 else 0.5
+        if basis == "rad2":
+            idx = min(3, max(0, int(u * 4)))
+            raw.append(1.0 if (idx % 2 == 0) else -1.0)
+        elif basis == "rad3":
+            idx = min(7, max(0, int(u * 8)))
+            raw.append(1.0 if (idx % 2 == 0) else -1.0)
+        elif basis == "wal5":
+            r1 = 1.0 if u < 0.5 else -1.0
+            idx = min(7, max(0, int(u * 8)))
+            r3 = 1.0 if (idx % 2 == 0) else -1.0
+            raw.append(r1 * r3)
+        elif basis == "rickL":
+            s = (u - 0.28) / 0.16
+            s2 = s * s
+            raw.append((1.0 - s2) * math.exp(-0.5 * s2))
+        else:
+            raise ValueError(f"Unknown SMOOTH24 basis: {basis}")
+    mu = sum(raw) / n
+    dv = [v - mu for v in raw]
+    sd = math.sqrt(sum(v * v for v in dv) / n)
+    if sd <= 1e-12:
+        return [0.0] * n
+    inv = 1.0 / sd
+    return [v * inv for v in dv]
+
+
+def _triple_s24_lag2_from_rets_223(
+    rets_a: Mapping[int, float],
+    rets_b: Mapping[int, float],
+    rets_c: Mapping[int, float],
+    *,
+    min_bars: int,
+    max_em: int,
+    step_mod: int = 10,
+    kernel: str,
+    basis: str,
+) -> float | None:
+    """SMOOTH24 symmetric cyclic lag-2 3-leg robust kernel on Rademacher/Walsh/Ricker basis (Iter 223)."""
+    tri = _znorm_triple_209(
+        rets_a, rets_b, rets_c, min_bars=min_bars, max_em=max_em, step_mod=step_mod
+    )
+    if tri is None:
+        return None
+    za, zb, zc = tri
+    n = len(za)
+    if n < 4:
+        return None
+    m2 = n - 2
+    w = _s24_basis_unit_223(m2, basis)
+
+    def _cl(x: float, lim: float) -> float:
+        return lim if x > lim else (-lim if x < -lim else x)
+
+    def _sig(x: float) -> float:
+        return 1.0 / (1.0 + math.exp(-_cl(x, 20.0)))
+
+    def _tr(x: float) -> float:
+        if kernel == "wel":
+            xc = _cl(x, 6.0)
+            return xc * math.exp(-0.25 * xc * xc)
+        if kernel == "cop":
+            return math.erf(_cl(x, 6.0) * _INV_SQRT2_223)
+        if kernel == "sigp":
+            return _sig(x)
+        if kernel == "sigm":
+            return 1.0 - _sig(x)
+        raise ValueError(f"Unknown SMOOTH24 kernel: {kernel}")
+
+    ta = [_tr(x) for x in za]
+    tb = [_tr(x) for x in zb]
+    tc = [_tr(x) for x in zc]
+    inv3 = 1.0 / 3.0
+    acc = 0.0
+    for i in range(m2):
+        j = i + 2
+        v = (ta[i] * tb[j] * tc[j] + tb[i] * tc[j] * ta[j] + tc[i] * ta[j] * tb[j]) * inv3
+        acc += v * w[i]
+    out = acc / m2
+    return out if math.isfinite(out) else None
+
+
+def evaluate_r2gdmxsi_zw3rd2_fx2_1340_airdn15_fade_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    max_r2_gd_mx_si_zwel3xl2_rad2: float = -0.062350,
+    min_dn_bps: float = 15.0,
+    max_dn_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Intraday 10m GD·MX·Si Welsch lag-2 × Rademacher R2 (FIRST SMOOTH24 rad2 r2 LONG, Iter 223).
+
+    FORTS FX2 (Si/CR) 12:00->13:40 MSK DN15 FADE->LONG (native h=120m to 15:40 MSK).
+    TRUE 22d EX_ADJ30 vs 639: OV=5/37 REM=32(21d,14+) ALL +20.76 TR +23.4 OOS +16.9 w4
+    WR=69.2% PF=8.10 D=0.55 P0=0.9675 dr3=+2.8 lodo=+7.5 loto=+14.2 y3=True ttl=2:+8.6.
+    CH=(89.3%,0.8485,4). Sizing (100% REUSE ddcor, na=0, 5/5): r2_sm_GD_MX_ddcor >= -0.20 (d=+12.59 P=1.0000 ttl=2:+3.43 CH A=96.4% r=+0.8975).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="r2gdmxsi_zw3rd2_fx2_1340_airdn15_fade_long",
+        direction="long",
+        anchor_min_end=720,
+        cur_min_end=820,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_dn_bps,
+        max_abs_res_bps_exclusive=max_dn_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_cur_fut_triple_214(
+            bars_by_inst,
+            d,
+            "GD",
+            "MX",
+            "SI",
+            820,
+            lambda a, b, c, **kw: _triple_s24_lag2_from_rets_223(
+                a, b, c, kernel="wel", basis="rad2", **kw
+            ),
+        ),
+        op_ge=False,
+        thr=max_r2_gd_mx_si_zwel3xl2_rad2,
+        scale_div=0.065169,
+        target_mult=1.008,
+        stop_mult=0.992,
+        res_up=False,
+        allowed_roots=("SI", "CR"),
+        reason_prefix="13:40 МСК FX2 r2 GD·MX·Si zwel3xl2_rad2",
+        horizon_note="откат (лонг, 120м до 15:40; FIRST SMOOTH24 rad2+Welsch r2 REM=32 +20.76 w4)",
+        sz_fn=lambda d: _compute_r2_fut_pair_ddcor_206(bars_by_inst, d, "GD", "MX", 820),
+        sz_op_ge=True,
+        sz_thr=-0.20,
+        sz_label="r2_sm_GD_MX_ddcor",
+    )
+
+
+def evaluate_pdsvcrmx_zw3rd2_fx2_1420_airup20_cont_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    max_pd_sv_cr_mx_zwel3xl2_rad2: float = -0.064572,
+    min_up_bps: float = 20.0,
+    max_up_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-session 10m SV·CR·MX Welsch lag-2 × Rademacher R2 (SMOOTH24 empty 14:20 LONG, Iter 223).
+
+    FORTS FX2 (Si/CR) 13:00->14:20 MSK UP20 CONT->LONG (native h=120m to 16:20 MSK).
+    TRUE 22d EX_ADJ30 vs 639: OV=4/29 REM=25(17d,11+) ALL +19.37 TR +22.9 OOS +14.1 w5
+    WR=70.0% PF=2.83 D=0.55 P0=0.9935 dr3=+8.6 lodo=+12.9 loto=+3.1 y3=True ttl=3:+1.1.
+    CH=(89.8%,0.8724,10). Sizing (100% REUSE zsoftp3_q5c25, na=0, 5/5): pd_MX_RI_CR_s19_zsoftp3_q5c25 <= +0.45 (d=+14.14 P=1.0000 ttl=3:+0.43 CH A=96.6% r=+0.9080).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdsvcrmx_zw3rd2_fx2_1420_airup20_cont_long",
+        direction="long",
+        anchor_min_end=780,
+        cur_min_end=860,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_up_bps,
+        max_abs_res_bps_exclusive=max_up_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_fut_triple_s12_211(
+            bars_by_inst,
+            d,
+            "SV",
+            "CR",
+            "MX",
+            lambda a, b, c, **kw: _triple_s24_lag2_from_rets_223(
+                a, b, c, kernel="wel", basis="rad2", **kw
+            ),
+        ),
+        op_ge=False,
+        thr=max_pd_sv_cr_mx_zwel3xl2_rad2,
+        scale_div=0.068101,
+        target_mult=1.008,
+        stop_mult=0.992,
+        res_up=True,
+        allowed_roots=("SI", "CR"),
+        reason_prefix="14:20 МСК FX2 prev SV·CR·MX zwel3xl2_rad2",
+        horizon_note="продолж. (лонг, 120м до 16:20; SMOOTH24 rad2+Welsch empty 14:20 REM=25 +19.37 w5)",
+        sz_fn=lambda d: _compute_prev_fut_triple_s12_211(
+            bars_by_inst,
+            d,
+            "MX",
+            "RI",
+            "CR",
+            lambda a, b, c, **kw: _triple_s19_from_rets_218(
+                a, b, c, mode="zsoftp3_q5c25", **kw
+            ),
+        ),
+        sz_op_ge=False,
+        sz_thr=0.45,
+        sz_label="pd_MX_RI_CR_s19_zsoftp3_q5c25",
+    )
+
+
+def evaluate_pdgdricr_zsgpw5_fx2_1710_airup30_cont_long_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    max_pd_gd_ri_cr_zsigp3xl2_wal5: float = -0.015897,
+    min_up_bps: float = 30.0,
+    max_up_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-session 10m GD·RI·CR sigmoid lag-2 × Walsh W5 (FIRST SMOOTH24 wal5 empty 17:10 OV=1 LONG, Iter 223).
+
+    FORTS FX2 (Si/CR) 10:00->17:10 MSK UP30 CONT->LONG (native h=120m to 19:10 MSK).
+    TRUE 22d EX_ADJ30 vs 639: OV=1/38 REM=37(25d,15+) ALL +17.86 TR +19.8 OOS +15.1 w5
+    WR=60.0% PF=3.40 D=0.44 P0=0.9505 dr3=+5.3 lodo=+14.9 loto=+17.8 y3=True ttl=7:+6.4.
+    CH=(93.2%,0.8192,7). Sizing (100% REUSE zst_21, na=0, 5/5): pd_MX_RI_s7_zst_21 >= -0.45 (d=+10.47 P=1.0000 ttl=5:+5.74 CH A=94.9% r=+0.7910).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdgdricr_zsgpw5_fx2_1710_airup30_cont_long",
+        direction="long",
+        anchor_min_end=600,
+        cur_min_end=1030,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_up_bps,
+        max_abs_res_bps_exclusive=max_up_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_fut_triple_s12_211(
+            bars_by_inst,
+            d,
+            "GD",
+            "RI",
+            "CR",
+            lambda a, b, c, **kw: _triple_s24_lag2_from_rets_223(
+                a, b, c, kernel="sigp", basis="wal5", **kw
+            ),
+        ),
+        op_ge=False,
+        thr=max_pd_gd_ri_cr_zsigp3xl2_wal5,
+        scale_div=0.016077,
+        target_mult=1.008,
+        stop_mult=0.992,
+        res_up=True,
+        allowed_roots=("SI", "CR"),
+        reason_prefix="17:10 МСК FX2 prev GD·RI·CR zsigp3xl2_wal5",
+        horizon_note="продолж. (лонг, 120м до 19:10; FIRST SMOOTH24 wal5 empty 17:10 OV=1 REM=37 +17.86 w5)",
+        sz_fn=lambda d: _compute_prev_fut_pair_s12_211(
+            bars_by_inst, d, "MX", "RI", _pair_zst_21_from_rets_206
+        ),
+        sz_op_ge=True,
+        sz_thr=-0.45,
+        sz_label="pd_MX_RI_s7_zst_21",
+    )
+
+
+def evaluate_pdgdmxsi_zsgpw5_fx2_1010_airdn15_cont_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    min_pd_gd_mx_si_zsigp3xl2_wal5: float = 0.019283,
+    min_dn_bps: float = 15.0,
+    max_dn_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-session 10m GD·MX·Si sigmoid lag-2 × Walsh W5 (SMOOTH24 10:10 DN15 WR=92.3% SHORT, Iter 223).
+
+    FORTS FX2 (Si/CR) 10:00->10:10 MSK DN15 CONT->SHORT (native h=120m to 12:10 MSK).
+    TRUE 22d EX_ADJ30 vs 639: OV=3/34 REM=31(21d,15+) ALL +18.23 TR +8.0 OOS +32.4 w4
+    WR=92.3% PF=438.35 D=0.25 P0=0.9875 dr3=+7.0 lodo=+14.9 loto=+17.6 y3=True ttl=3:+9.7.
+    CH=(91.5%,0.8184,5). Sizing (100% REUSE ddcor, na=0, 5/5): pd_sm_MET_FX_ddcor >= +0.00 (d=+12.81 P=1.0000 ttl=4:+0.90 CH A=88.1% r=+0.9042).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdgdmxsi_zsgpw5_fx2_1010_airdn15_cont_short",
+        direction="short",
+        anchor_min_end=600,
+        cur_min_end=610,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_dn_bps,
+        max_abs_res_bps_exclusive=max_dn_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_fut_triple_s12_211(
+            bars_by_inst,
+            d,
+            "GD",
+            "MX",
+            "SI",
+            lambda a, b, c, **kw: _triple_s24_lag2_from_rets_223(
+                a, b, c, kernel="sigp", basis="wal5", **kw
+            ),
+        ),
+        op_ge=True,
+        thr=min_pd_gd_mx_si_zsigp3xl2_wal5,
+        scale_div=0.020129,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=False,
+        allowed_roots=("SI", "CR"),
+        reason_prefix="10:10 МСК FX2 prev GD·MX·Si zsigp3xl2_wal5",
+        horizon_note="продолж. (шорт, 120м до 12:10; SMOOTH24 wal5 10:10 DN15 WR=92.3% REM=31 +18.23 w4)",
+        sz_fn=lambda d: _compute_prev_basket_pair_213(
+            bars_by_inst, d, ("GD", "SV"), ("SI", "CR"), _pair_ddcor_10m_200
+        ),
+        sz_op_ge=True,
+        sz_thr=0.0,
+        sz_label="pd_sm_MET_FX_ddcor",
+    )
+
+
+def evaluate_pdgdsvsi_zsm3r3_fx2_1610_airdn20_cont_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    min_pd_gd_sv_si_zsigm3xl2_rad3: float = 0.021905,
+    min_dn_bps: float = 20.0,
+    max_dn_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-session 10m GD·SV·Si (1-sigmoid) lag-2 × Rademacher R3 (FIRST SMOOTH24 rad3 16:10 SHORT, Iter 223).
+
+    FORTS FX2 (Si/CR) 14:00->16:10 MSK DN20 CONT->SHORT (native h=120m to 18:10 MSK).
+    TRUE 22d EX_ADJ30 vs 639: OV=7/32 REM=25(18d,15+) ALL +20.20 TR +22.1 OOS +17.4 w5
+    WR=70.0% PF=3.44 D=0.37 P0=0.9990 dr3=+14.6 lodo=+16.9 loto=+20.1 y3=True ttl=5:+9.8.
+    CH=(94.9%,0.8077,9). Sizing (100% REUSE ddcor, na=0, 5/5): pd_sm_GD_Si_ddcor <= +0.45 (d=+10.42 P=1.0000 ttl=6:+12.47 CH A=91.5% r=+0.8862).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdgdsvsi_zsm3r3_fx2_1610_airdn20_cont_short",
+        direction="short",
+        anchor_min_end=840,
+        cur_min_end=970,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_dn_bps,
+        max_abs_res_bps_exclusive=max_dn_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_fut_triple_s12_211(
+            bars_by_inst,
+            d,
+            "GD",
+            "SV",
+            "SI",
+            lambda a, b, c, **kw: _triple_s24_lag2_from_rets_223(
+                a, b, c, kernel="sigm", basis="rad3", **kw
+            ),
+        ),
+        op_ge=True,
+        thr=min_pd_gd_sv_si_zsigm3xl2_rad3,
+        scale_div=0.024151,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=False,
+        allowed_roots=("SI", "CR"),
+        reason_prefix="16:10 МСК FX2 prev GD·SV·Si zsigm3xl2_rad3",
+        horizon_note="продолж. (шорт, 120м до 18:10; FIRST SMOOTH24 rad3 8-octant REM=25 +20.20 w5)",
+        sz_fn=lambda d: _compute_prev_fut_pair_ddcor_207(bars_by_inst, d, "GD", "SI"),
+        sz_op_ge=False,
+        sz_thr=0.45,
+        sz_label="pd_sm_GD_Si_ddcor",
+    )
+
+
+def evaluate_pdgdricr_zcp3rk_fx2_1650_airdn20_cont_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    max_pd_gd_ri_cr_zcop3xl2_rickl: float = -0.045190,
+    min_dn_bps: float = 20.0,
+    max_dn_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-session 10m GD·RI·CR copula lag-2 × Ricker wavelet rickL (FIRST SMOOTH24 rickL empty 16:50 OV=2 SHORT, Iter 223).
+
+    FORTS FX2 (Si/CR) 10:00->16:50 MSK DN20 CONT->SHORT (native h=120m to 18:50 MSK).
+    TRUE 22d EX_ADJ30 vs 639: OV=2/41 REM=39(22d,16+) ALL +30.36 TR +30.4 OOS +30.3 w5
+    WR=75.0% PF=11.47 D=0.24 P0=1.0000 dr3=+19.8 lodo=+26.2 loto=+29.7 y3=True ttl=5:+5.0.
+    CH=(89.8%,0.8275,7). Sizing (100% REUSE zhr_co4, na=0, 5/5): r2_IDX_FX_s8_zhr_co4 <= +0.45 (d=+13.68 P=1.0000 ttl=6:+9.78 CH A=93.2% r=+0.8410).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdgdricr_zcp3rk_fx2_1650_airdn20_cont_short",
+        direction="short",
+        anchor_min_end=600,
+        cur_min_end=1010,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_dn_bps,
+        max_abs_res_bps_exclusive=max_dn_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_fut_triple_s12_211(
+            bars_by_inst,
+            d,
+            "GD",
+            "RI",
+            "CR",
+            lambda a, b, c, **kw: _triple_s24_lag2_from_rets_223(
+                a, b, c, kernel="cop", basis="rickL", **kw
+            ),
+        ),
+        op_ge=False,
+        thr=max_pd_gd_ri_cr_zcop3xl2_rickl,
+        scale_div=0.047175,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=False,
+        allowed_roots=("SI", "CR"),
+        reason_prefix="16:50 МСК FX2 prev GD·RI·CR zcop3xl2_rickL",
+        horizon_note="продолж. (шорт, 120м до 18:50; FIRST SMOOTH24 rickL+copula empty 16:50 OV=2 REM=39 +30.36 w5)",
+        sz_fn=lambda d: _compute_cur_basket_pair_214(
+            bars_by_inst, d, ("MX", "RI"), ("SI", "CR"), 1010, _pair_zhr_co4_from_rets_207
+        ),
+        sz_op_ge=False,
+        sz_thr=0.45,
+        sz_label="r2_IDX_FX_s8_zhr_co4",
+    )
+
+
+def evaluate_pdsicrmx_zw3rd2_fx2_1010_airup15_fade_short_universe(
+    bars_by_inst: Mapping[str, Sequence[TradeBar5m]],
+    *,
+    cbr_key_rate_dates: frozenset[str] = frozenset(),
+    max_entry_spread_bps: float = 20.0,
+    max_pd_si_cr_mx_zwel3xl2_rad2: float = -0.077768,
+    min_up_bps: float = 15.0,
+    max_up_bps_exclusive: float = 500.0,
+    min_roots: int = 5,
+) -> list[AlphaLabDetection]:
+    """Previous-session 10m Si·CR·MX Welsch lag-2 × Rademacher R2 (SMOOTH24 10:10 UP15 SHORT, Iter 223).
+
+    FORTS FX2 (Si/CR) 10:00->10:10 MSK UP15 FADE->SHORT (native h=120m to 12:10 MSK).
+    TRUE 22d EX_ADJ30 vs 639: OV=11/43 REM=32(24d,18+) ALL +29.05 TR +36.8 OOS +17.8 w5
+    WR=69.2% PF=3.38 D=0.46 P0=1.0000 dr3=+13.8 lodo=+19.8 loto=+25.1 y3=True ttl=2:+17.2.
+    CH=(93.2%,0.9097,8). Sizing (100% REUSE zl3_c2sq, na=0, 5/5): pd_GD_MX_Si_s11_zl3_c2sq <= +0.15 (d=+13.43 P=1.0000 ttl=3:+3.00 CH A=94.9% r=+0.9084).
+    Strictly SHADOW 0/5!
+    """
+    return _eval_forts_air_151(
+        bars_by_inst,
+        signal_type="pdsicrmx_zw3rd2_fx2_1010_airup15_fade_short",
+        direction="short",
+        anchor_min_end=600,
+        cur_min_end=610,
+        cbr_key_rate_dates=cbr_key_rate_dates,
+        max_entry_spread_bps=max_entry_spread_bps,
+        min_abs_res_bps=min_up_bps,
+        max_abs_res_bps_exclusive=max_up_bps_exclusive,
+        min_roots=min_roots,
+        feat_fn=lambda d: _compute_prev_fut_triple_s12_211(
+            bars_by_inst,
+            d,
+            "SI",
+            "CR",
+            "MX",
+            lambda a, b, c, **kw: _triple_s24_lag2_from_rets_223(
+                a, b, c, kernel="wel", basis="rad2", **kw
+            ),
+        ),
+        op_ge=False,
+        thr=max_pd_si_cr_mx_zwel3xl2_rad2,
+        scale_div=0.082957,
+        target_mult=0.992,
+        stop_mult=1.008,
+        res_up=True,
+        allowed_roots=("SI", "CR"),
+        reason_prefix="10:10 МСК FX2 prev Si·CR·MX zwel3xl2_rad2",
+        horizon_note="откат (шорт, 120м до 12:10; SMOOTH24 rad2+Welsch 10:10 UP15 REM=32 +29.05 w5)",
+        sz_fn=lambda d: _compute_prev_fut_triple_s12_211(
+            bars_by_inst, d, "GD", "MX", "SI", _triple_zl3_c2sq_from_rets_210
+        ),
+        sz_op_ge=False,
+        sz_thr=0.15,
+        sz_label="pd_GD_MX_Si_s11_zl3_c2sq",
     )
